@@ -11,7 +11,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -20,10 +19,16 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.*
+import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.ui.PlayerView
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -34,9 +39,16 @@ import com.primeott.app.data.repository.OttRepository
 import com.primeott.app.data.repository.RoomSyncResult
 import com.primeott.app.domain.model.StreamSource
 import com.primeott.app.presentation.player.PrimePlayerEngine
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.util.*
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
@@ -58,10 +70,6 @@ class WatchTogetherController(
     private lateinit var localUserId: String
     private lateinit var localUserName: String
     private lateinit var authToken: String
-
-    private val activeRoomsList = mutableListOf<WatchRoomModel>()
-    private val filteredRoomsList = mutableListOf<WatchRoomModel>()
-    private var currentLobbyFilter = "ALL"
 
     var currentRoom: WatchRoomModel? = null
     private val participantsMap = ConcurrentHashMap<String, ParticipantModel>()
@@ -88,19 +96,10 @@ class WatchTogetherController(
     private lateinit var playerUI: WatchRoomPlayerUI
     private lateinit var dialogsManager: WatchRoomDialogs
     private lateinit var syncClient: WatchRoomSyncClient
+    private lateinit var lobbyManager: WatchLobbyManager
 
     private lateinit var playerFrameContainer: FrameLayout
-    private lateinit var layoutLobbyContainer: LinearLayout
     private lateinit var layoutActiveRoomContainer: LinearLayout
-    private lateinit var etJoinByCodeInput: EditText
-    private lateinit var etRoomSearch: EditText
-    private lateinit var tvLobbyStatsSummary: TextView
-    private lateinit var rvActiveRooms: RecyclerView
-    private lateinit var tvEmptyRoomsHint: View
-    private lateinit var chipFilterAll: TextView
-    private lateinit var chipFilterPublic: TextView
-    private lateinit var chipFilterPrivate: TextView
-    private lateinit var chipFilterChannels: TextView
 
     private lateinit var tvRoomHeaderTitle: TextView
     private lateinit var tvRoomCodeBadge: TextView
@@ -140,12 +139,20 @@ class WatchTogetherController(
     private lateinit var tvRoomDetailedStats: TextView
     private lateinit var rvRoomEventLogs: RecyclerView
 
-    private lateinit var activeRoomsAdapter: ActiveRoomsAdapter
     private lateinit var chatAdapter: ChatAdapter
     private lateinit var participantsAdapter: ParticipantsAdapter
     private lateinit var mediaPickerAdapter: MediaPickerAdapter
     private lateinit var eventLogsAdapter: EventLogsAdapter
 
+    private val resetPlaybackSpeedRunnable = Runnable {
+        playerEngine.player?.let { p ->
+            if (p.playbackParameters.speed != 1.0f) {
+                p.playbackParameters = PlaybackParameters(1.0f)
+            }
+        }
+    }
+
+    // مزامنة HTTP التكيفية: كل 8 ثوانٍ إذا كان WebSocket متصلاً، وكل ثانيتين إذا انقطع
     private val syncAndHeartbeatRunnable = object : Runnable {
         override fun run() {
             if (isDestroyed) return
@@ -159,9 +166,24 @@ class WatchTogetherController(
                     lastSyncedMessageId = lastSyncedMessageId,
                     isMicMuted = voiceChatManager?.isMuted() ?: true
                 )
+            }
+            val nextDelay = if (this@WatchTogetherController::syncClient.isInitialized && syncClient.isWebSocketConnected) {
+                8000L
+            } else {
+                2000L
+            }
+            mainHandler.postDelayed(this, nextDelay)
+        }
+    }
+
+    // مؤقت خفيف للعد التنازلي للغرفة كل ثانية بدون أي ضغط على الشبكة
+    private val countdownTickRunnable = object : Runnable {
+        override fun run() {
+            if (isDestroyed) return
+            if (currentRoom != null) {
                 updateExpirationCountdownUI()
             }
-            mainHandler.postDelayed(this, 2500L)
+            mainHandler.postDelayed(this, 1000L)
         }
     }
 
@@ -170,12 +192,13 @@ class WatchTogetherController(
         bindViews()
         eliminateBottomEmptySpace()
         initSubModules()
+        setupLobby()
         setupRecyclerViews()
-        setupLobbyListeners()
         setupRoomListeners()
         loadRealAppCatalog()
-        fetchActiveRoomsDirectory(cleanOldSelfRooms = true)
+        lobbyManager.fetchActiveRoomsDirectory(cleanOldSelfRooms = true)
         mainHandler.post(syncAndHeartbeatRunnable)
+        mainHandler.post(countdownTickRunnable)
     }
 
     private fun initIdentityAndPreferences() {
@@ -192,22 +215,7 @@ class WatchTogetherController(
     }
 
     private fun bindViews() {
-        layoutLobbyContainer = rootView.findViewById(R.id.layoutLobbyContainer)
         layoutActiveRoomContainer = rootView.findViewById(R.id.layoutActiveRoomContainer)
-
-        val btnLobbyBack = rootView.findViewById<View>(R.id.btnLobbyBack)
-        btnLobbyBack.visibility = if (isStandaloneActivity) View.VISIBLE else View.GONE
-        btnLobbyBack.setOnClickListener { hostActivity?.finish() }
-
-        etJoinByCodeInput = rootView.findViewById(R.id.etJoinByCodeInput)
-        etRoomSearch = rootView.findViewById(R.id.etRoomSearch)
-        tvLobbyStatsSummary = rootView.findViewById(R.id.tvLobbyStatsSummary)
-        rvActiveRooms = rootView.findViewById(R.id.rvActiveRooms)
-        tvEmptyRoomsHint = rootView.findViewById(R.id.tvEmptyRoomsHint)
-        chipFilterAll = rootView.findViewById(R.id.chipFilterAll)
-        chipFilterPublic = rootView.findViewById(R.id.chipFilterPublic)
-        chipFilterPrivate = rootView.findViewById(R.id.chipFilterPrivate)
-        chipFilterChannels = rootView.findViewById(R.id.chipFilterChannels)
 
         tvRoomHeaderTitle = rootView.findViewById(R.id.tvRoomHeaderTitle)
         tvRoomCodeBadge = rootView.findViewById(R.id.tvRoomCodeBadge)
@@ -259,6 +267,28 @@ class WatchTogetherController(
         rvRoomEventLogs = rootView.findViewById(R.id.rvRoomEventLogs)
     }
 
+    private fun setupLobby() {
+        lobbyManager = WatchLobbyManager(
+            hostContext = hostContext,
+            rootView = rootView,
+            hostActivity = hostActivity,
+            isStandaloneActivity = isStandaloneActivity,
+            scope = controllerScope,
+            localUserId = localUserId,
+            localUserName = localUserName,
+            dialogsManager = dialogsManager,
+            blockedUserIds = blockedUserIds,
+            isInActiveRoom = { currentRoom != null },
+            onEnterRoom = { model, isHost, initialSync ->
+                enterWatchRoom(model, isHost)
+                if (initialSync != null) {
+                    applyServerSyncResult(initialSync)
+                }
+            }
+        )
+        lobbyManager.bindAndSetup()
+    }
+
     private fun initSubModules() {
         dialogsManager = WatchRoomDialogs(hostContext, httpClient, controllerScope)
         subtitleManager = WatchRoomSubtitleManager(hostContext, httpClient, controllerScope)
@@ -274,11 +304,14 @@ class WatchTogetherController(
             onChatMessageReceived = { msg -> appendChatMessage(msg) },
             onEmojiReceived = { emoji -> spawnFloatingEmoji(emoji) },
             onSyncResultReceived = { res -> applyServerSyncResult(res) },
-            onRealtimePlaybackSync = { packedUrl, streamId, title, isPlaying, posMs ->
-                handleRealtimePlaybackFromHost(packedUrl, streamId, title, isPlaying, posMs)
+            onRealtimePlaybackSync = { packedUrl, streamId, title, isPlaying, posMs, sentAt ->
+                handleRealtimePlaybackFromHost(packedUrl, streamId, title, isPlaying, posMs, sentAt)
             },
             onRemoteSpeakerChanged = { speakerId, speakerName, isSpeaking ->
                 handleRemoteSpeakerIndicator(speakerId, speakerName, isSpeaking)
+            },
+            onVoiceFrameReceived = { senderId, pcm ->
+                voiceChatManager?.playIncomingWebSocketVoice(senderId, pcm)
             },
             onImmediateSyncRequested = {
                 val room = currentRoom
@@ -294,12 +327,18 @@ class WatchTogetherController(
                 }
             },
             onForceMuteReceived = {
-                voiceChatManager?.setMuted(true)
+                voiceChatManager?.setHostForceMuted(true)
                 participantsMap[localUserId]?.isMuted = true
                 btnToggleMic.text = "🔇 مكتوم"
                 btnToggleMic.setTextColor(Color.parseColor("#FF8A80"))
-                participantsAdapter.notifyDataSetChanged()
+                submitParticipantsList()
                 Toast.makeText(hostContext, "قام المضيف بكتم الميكروفون للجميع", Toast.LENGTH_SHORT).show()
+            },
+            onRoomClosedByHost = {
+                if (currentRoom != null) {
+                    Toast.makeText(hostContext, "🛑 تم إغلاق الغرفة من طرف المضيف", Toast.LENGTH_LONG).show()
+                    leaveCurrentRoom(closePermanently = false)
+                }
             }
         )
 
@@ -348,7 +387,7 @@ class WatchTogetherController(
                     val room = currentRoom
                     val exo = playerEngine.player
                     if (room != null && exo != null) {
-                        if (room.hostId != localUserId && room.playbackPositionMs > 2000L && abs(exo.currentPosition - room.playbackPositionMs) > 2500L) {
+                        if (room.hostId != localUserId && room.playbackPositionMs > 1500L && abs(exo.currentPosition - room.playbackPositionMs) > 1800L) {
                             exo.seekTo(room.playbackPositionMs)
                         }
                         if (room.hostId != localUserId && exo.isPlaying != room.isPlaying) {
@@ -410,6 +449,12 @@ class WatchTogetherController(
         playerUI.buildOverlayUI()
     }
 
+    private fun submitParticipantsList() {
+        if (!this::participantsAdapter.isInitialized) return
+        val sorted = participantsMap.values.sortedByDescending { it.role == "HOST" }
+        participantsAdapter.submitList(sorted)
+    }
+
     private val speakerClearRunnables = ConcurrentHashMap<String, Runnable>()
 
     private fun handleRemoteSpeakerIndicator(speakerId: String, speakerName: String, isSpeaking: Boolean) {
@@ -419,14 +464,14 @@ class WatchTogetherController(
             tvVoiceSpeakingIndicator.text = "🎙️ يتحدث: $speakerName"
             tvVoiceSpeakingIndicator.setTextColor(Color.parseColor("#00E676"))
         }
-        participantsAdapter.notifyDataSetChanged()
+        submitParticipantsList()
 
         speakerClearRunnables[speakerId]?.let { mainHandler.removeCallbacks(it) }
         if (isSpeaking) {
             val clearTask = Runnable {
                 participantsMap[speakerId]?.isSpeaking = false
                 updateSpeakingBannerText()
-                participantsAdapter.notifyDataSetChanged()
+                submitParticipantsList()
             }
             speakerClearRunnables[speakerId] = clearTask
             mainHandler.postDelayed(clearTask, 1400L)
@@ -450,35 +495,80 @@ class WatchTogetherController(
     private fun initVoiceEngineForRoom(roomCode: String) {
         voiceChatManager?.release()
         val roomIdForVoice = currentRoom?.roomCode?.ifBlank { roomCode } ?: roomCode
-        voiceChatManager = VoiceChatManager(
+        val vm = VoiceChatManager(
             context = hostContext,
             roomId = roomIdForVoice,
             userId = localUserId,
-            userName = localUserName
-        ) { isSpeaking, speakingId ->
-            mainHandler.post {
-                val room = currentRoom ?: return@post
-                val speakingIdStr = speakingId.toString()
-                if (speakingIdStr.isNotBlank() && speakingIdStr != "0" && speakingIdStr != localUserId) {
-                    val remotePeer = participantsMap.values.firstOrNull { it.userId == speakingIdStr || it.userName == speakingIdStr }
-                    if (remotePeer != null) {
-                        handleRemoteSpeakerIndicator(remotePeer.userId, remotePeer.userName, isSpeaking)
-                    } else {
-                        tvVoiceSpeakingIndicator.text = if (isSpeaking) "🎙️ يتحدث عضو..." else "🔊 صوت نقي"
-                    }
-                } else {
+            userName = localUserName,
+            isWebSocketActive = { syncClient.isWebSocketConnected },
+            onLocalSpeakingChanged = { isSpeaking, _ ->
+                mainHandler.post {
+                    val room = currentRoom ?: return@post
                     val prev = participantsMap[localUserId]?.isSpeaking ?: false
                     participantsMap[localUserId]?.isSpeaking = isSpeaking
                     if (prev != isSpeaking) {
                         syncClient.broadcastSpeakingState(room.roomCode, isSpeaking)
-                        participantsAdapter.notifyDataSetChanged()
+                        submitParticipantsList()
                     }
                     updateSpeakingBannerText()
                 }
             }
+        )
+        vm.onOutgoingVoiceFrame = { pcmBytes ->
+            val code = currentRoom?.roomCode
+            if (!code.isNullOrBlank()) {
+                syncClient.broadcastVoiceFrame(code, pcmBytes)
+            } else {
+                false
+            }
         }
+        voiceChatManager = vm
         if (ContextCompat.checkSelfPermission(hostContext, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            voiceChatManager?.startVoiceChat()
+            vm.startVoiceChat()
+        }
+    }
+
+    /**
+     * مزامنة ذكية بدون تقطيع:
+     * - تعويض تأخير الشبكة (sentAt)
+     * - فروقات < 450ms: تجاهل (لا تقطيع)
+     * - فروقات 450ms..1800ms: تعديل سرعة التشغيل مؤقتاً (1.06x / 0.94x) للحاق بسلاسة بدون seek
+     * - فروقات > 1800ms: seekTo فوري
+     */
+    private fun applySmartPlaybackDriftCorrection(targetPosMs: Long, isPlaying: Boolean) {
+        val player = playerEngine.player ?: return
+        if (player.isPlaying != isPlaying) {
+            player.playWhenReady = isPlaying
+            playerUI.updatePlayPauseIcon(isPlaying)
+        }
+        if (targetPosMs <= 0L) return
+
+        val drift = targetPosMs - player.currentPosition
+        val absDrift = abs(drift)
+
+        when {
+            absDrift > 1800L -> {
+                mainHandler.removeCallbacks(resetPlaybackSpeedRunnable)
+                if (player.playbackParameters.speed != 1.0f) {
+                    player.playbackParameters = PlaybackParameters(1.0f)
+                }
+                player.seekTo(targetPosMs)
+                playerUI.updateSeekProgressUI(targetPosMs, player.duration)
+            }
+            absDrift in 450L..1800L && isPlaying && currentRoom?.isMovie == true -> {
+                val targetSpeed = if (drift > 0) 1.06f else 0.94f
+                if (player.playbackParameters.speed != targetSpeed) {
+                    player.playbackParameters = PlaybackParameters(targetSpeed)
+                }
+                mainHandler.removeCallbacks(resetPlaybackSpeedRunnable)
+                mainHandler.postDelayed(resetPlaybackSpeedRunnable, 1500L)
+            }
+            else -> {
+                if (player.playbackParameters.speed != 1.0f) {
+                    mainHandler.removeCallbacks(resetPlaybackSpeedRunnable)
+                    player.playbackParameters = PlaybackParameters(1.0f)
+                }
+            }
         }
     }
 
@@ -487,16 +577,20 @@ class WatchTogetherController(
         streamId: String,
         title: String,
         isPlaying: Boolean,
-        posMs: Long
+        posMs: Long,
+        sentAt: Long
     ) {
         val room = currentRoom ?: return
         if (room.hostId == localUserId || streamSniffer.isExtractingNewMovie) return
+
+        val transitDelayMs = if (sentAt > 0L) (System.currentTimeMillis() - sentAt).coerceIn(0L, 4000L) else 0L
+        val compensatedPosMs = if (isPlaying && posMs > 0L) posMs + transitDelayMs else posMs
 
         val (srvCleanUrl, srvRef) = WatchRoomStreamSniffer.unpackUrlAndReferer(packedUrl)
         if (title.isNotBlank()) room.streamTitle = title
         if (streamId.isNotBlank()) room.streamId = streamId
         room.isPlaying = isPlaying
-        room.playbackPositionMs = posMs
+        room.playbackPositionMs = compensatedPosMs
         room.status = if (isPlaying) "LIVE" else "PAUSED"
 
         if (srvCleanUrl.isNotEmpty() && srvCleanUrl != room.streamUrl) {
@@ -508,21 +602,12 @@ class WatchTogetherController(
                 referer = room.streamReferer,
                 isDirectStream = true
             )
-            playStreamSourceInEngine(guestSource, room.streamTitle, posMs)
+            playStreamSourceInEngine(guestSource, room.streamTitle, compensatedPosMs)
             if (room.streamId.isNotBlank() && room.streamId != "0") {
                 subtitleManager.loadSubtitlesForMovieAutomatically(room.streamId)
             }
         } else {
-            playerEngine.player?.let { player ->
-                if (player.isPlaying != isPlaying) {
-                    player.playWhenReady = isPlaying
-                    playerUI.updatePlayPauseIcon(isPlaying)
-                }
-                if (posMs > 0L && abs(player.currentPosition - posMs) > 2200L) {
-                    player.seekTo(posMs)
-                    playerUI.updateSeekProgressUI(posMs, player.duration)
-                }
-            }
+            applySmartPlaybackDriftCorrection(compensatedPosMs, isPlaying)
         }
         updateRoomHeaderAndPermissionsUI()
     }
@@ -614,22 +699,19 @@ class WatchTogetherController(
     }
 
     private fun setupRecyclerViews() {
-        activeRoomsAdapter = ActiveRoomsAdapter(hostContext, filteredRoomsList) { room -> joinRoomByCodeOrLink(room.roomCode) }
-        rvActiveRooms.layoutManager = LinearLayoutManager(hostContext)
-        rvActiveRooms.adapter = activeRoomsAdapter
-
         chatAdapter = ChatAdapter(hostContext, chatHistory) { msg -> showUserInteractionDialog(msg.senderId, msg.senderName) }
         rvChatMessages.layoutManager = LinearLayoutManager(hostContext)
         rvChatMessages.adapter = chatAdapter
 
-        participantsAdapter = ParticipantsAdapter(
-            hostContext,
-            getList = { participantsMap.values.sortedByDescending { it.role == "HOST" } }
-        ) { participant -> openParticipantDialog(participant) }
+        participantsAdapter = ParticipantsAdapter(hostContext) { participant ->
+            openParticipantDialog(participant)
+        }
         rvParticipantsList.layoutManager = LinearLayoutManager(hostContext)
         rvParticipantsList.adapter = participantsAdapter
 
-        mediaPickerAdapter = MediaPickerAdapter(hostContext, httpClient, controllerScope, displayedMediaList) { mediaOption -> selectMediaForRoom(mediaOption) }
+        mediaPickerAdapter = MediaPickerAdapter(hostContext, httpClient, controllerScope, displayedMediaList) { mediaOption ->
+            selectMediaForRoom(mediaOption)
+        }
         updateMediaPickerLayoutManager()
         rvMediaPickerList.adapter = mediaPickerAdapter
 
@@ -664,191 +746,10 @@ class WatchTogetherController(
         )
     }
 
-    private fun setupLobbyListeners() {
-        rootView.findViewById<View>(R.id.btnBlockedUsersLobby).setOnClickListener {
-            dialogsManager.showBlockedUsersDialog(blockedUserIds)
-        }
-        rootView.findViewById<View>(R.id.btnCreateRoomOpen).setOnClickListener {
-            dialogsManager.showCreateRoomDialog(localUserName) { title, isPriv, rawPass ->
-                createNewRoomOnServer(title, isPriv, rawPass)
-            }
-        }
-        rootView.findViewById<View>(R.id.btnRefreshRooms).setOnClickListener {
-            Toast.makeText(hostContext, "🔄 جاري تحديث الغرف النشطة...", Toast.LENGTH_SHORT).show()
-            fetchActiveRoomsDirectory(cleanOldSelfRooms = false)
-        }
-
-        rootView.findViewById<View>(R.id.btnJoinByCodeSubmit).setOnClickListener {
-            val raw = etJoinByCodeInput.text.toString().trim()
-            if (raw.isEmpty()) {
-                Toast.makeText(hostContext, "🔑 أدخل رمز الغرفة أولاً", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
-            joinRoomByCodeOrLink(raw)
-        }
-
-        etRoomSearch.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { applyRoomSearchAndFilters() }
-            override fun afterTextChanged(s: Editable?) {}
-        })
-
-        val filterClick = View.OnClickListener { v ->
-            currentLobbyFilter = when (v.id) {
-                R.id.chipFilterPublic -> "PUBLIC"
-                R.id.chipFilterPrivate -> "PRIVATE"
-                R.id.chipFilterChannels -> "CHANNELS"
-                else -> "ALL"
-            }
-            updateFilterChipsUI()
-            applyRoomSearchAndFilters()
-        }
-        chipFilterAll.setOnClickListener(filterClick)
-        chipFilterPublic.setOnClickListener(filterClick)
-        chipFilterPrivate.setOnClickListener(filterClick)
-        chipFilterChannels.setOnClickListener(filterClick)
-    }
-
-    private fun createNewRoomOnServer(title: String, isPriv: Boolean, rawPass: String) {
-        controllerScope.launch {
-            val (ok, serverCode) = OttRepository.createWatchRoom(
-                deviceId = localUserId,
-                userName = localUserName,
-                roomName = title,
-                roomIcon = "🎬",
-                isPrivate = isPriv,
-                password = rawPass,
-                allowGuestsControl = true,
-                contentType = "VOD",
-                streamId = "0",
-                contentTitle = "اختر فيلماً أو قناة للبدء",
-                contentPoster = "",
-                streamUrl = ""
-            )
-
-            val finalCode = if (ok && serverCode.isNotEmpty()) serverCode else generateRoomCode()
-            val newRoom = WatchRoomModel(
-                roomId = finalCode,
-                roomCode = finalCode,
-                roomName = title,
-                hostId = localUserId,
-                hostName = localUserName,
-                isPrivate = isPriv,
-                passwordHash = if (isPriv && rawPass.isNotEmpty()) WatchRoomUtils.sha256(rawPass) else "",
-                onlineCount = 1,
-                status = "LIVE",
-                streamUrl = "",
-                streamTitle = "اختر فيلماً أو قناة للبدء",
-                isPlaying = false
-            )
-            enterWatchRoom(newRoom, isHost = true)
-        }
-    }
-
-    private fun updateFilterChipsUI() {
-        val chips = listOf(
-            chipFilterAll to "ALL",
-            chipFilterPublic to "PUBLIC",
-            chipFilterPrivate to "PRIVATE",
-            chipFilterChannels to "CHANNELS"
-        )
-        for ((chip, key) in chips) {
-            if (currentLobbyFilter == key) {
-                chip.setBackgroundResource(R.drawable.wt_bg_badge_live)
-                chip.setTextColor(Color.WHITE)
-            } else {
-                chip.setBackgroundResource(R.drawable.wt_bg_badge_dark)
-                chip.setTextColor(Color.parseColor("#D0D7E2"))
-            }
-        }
-    }
-
-    private fun applyRoomSearchAndFilters() {
-        val query = etRoomSearch.text.toString().trim().lowercase(Locale.getDefault())
-        filteredRoomsList.clear()
-
-        for (room in activeRoomsList) {
-            val matchesFilter = when (currentLobbyFilter) {
-                "PUBLIC" -> !room.isPrivate
-                "PRIVATE" -> room.isPrivate
-                "CHANNELS" -> !room.isMovie
-                else -> true
-            }
-            if (!matchesFilter) continue
-
-            val matchesQuery = query.isEmpty() ||
-                    room.roomName.lowercase(Locale.getDefault()).contains(query) ||
-                    room.hostName.lowercase(Locale.getDefault()).contains(query) ||
-                    room.streamTitle.lowercase(Locale.getDefault()).contains(query) ||
-                    room.roomCode.lowercase(Locale.getDefault()).contains(query)
-
-            if (matchesQuery) filteredRoomsList.add(room)
-        }
-        activeRoomsAdapter.notifyDataSetChanged()
-        tvEmptyRoomsHint.visibility = if (filteredRoomsList.isEmpty()) View.VISIBLE else View.GONE
-        val totalViewers = filteredRoomsList.sumOf { it.onlineCount }
-        tvLobbyStatsSummary.text = "${filteredRoomsList.size} غرف نشطة • $totalViewers متصل"
-    }
-
-    private fun generateRoomCode(): String {
-        val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-        return (1..6).map { chars[Random.nextInt(chars.length)] }.joinToString("")
-    }
-
-    fun joinRoomByCodeOrLink(input: String, password: String = "") {
-        var extractedCode = input.uppercase(Locale.US)
-        if (input.contains("code=")) {
-            extractedCode = Uri.parse(input).getQueryParameter("code")?.uppercase(Locale.US) ?: extractedCode
-        } else if (input.contains("room=")) {
-            extractedCode = Uri.parse(input).getQueryParameter("room") ?: extractedCode
-        }
-        extractedCode = extractedCode.replace("#", "").trim()
-
-        Toast.makeText(hostContext, "🔍 جاري الاتصال بالغرفة #$extractedCode...", Toast.LENGTH_SHORT).show()
-
-        controllerScope.launch {
-            val res = OttRepository.joinWatchRoom(
-                codeOrId = extractedCode,
-                deviceId = localUserId,
-                userName = localUserName,
-                password = password
-            )
-            if (res.status == "success" && res.room != null) {
-                val r = res.room
-                val (parsedUrl, parsedRef) = WatchRoomStreamSniffer.unpackUrlAndReferer(r.streamUrl)
-                val model = WatchRoomModel(
-                    roomId = r.roomId.ifEmpty { r.roomCode },
-                    roomCode = r.roomCode.ifEmpty { extractedCode },
-                    roomName = r.roomName,
-                    hostId = if (r.isHost) localUserId else "HOST_${r.roomCode}",
-                    hostName = r.hostName,
-                    isPrivate = r.isPrivate,
-                    onlineCount = res.participants.size.coerceAtLeast(1),
-                    status = if (r.isPlaying) "LIVE" else "PAUSED",
-                    streamId = r.streamId,
-                    streamUrl = parsedUrl,
-                    streamReferer = parsedRef,
-                    streamTitle = r.contentTitle.ifEmpty { "بث مشترك" },
-                    isMovie = r.contentType == "VOD",
-                    isPlaying = r.isPlaying,
-                    playbackPositionMs = r.playbackPositionMs
-                )
-                enterWatchRoom(model, isHost = r.isHost)
-                applyServerSyncResult(res)
-            } else if (res.requirePassword) {
-                dialogsManager.promptServerRoomPassword(extractedCode) { code, pass ->
-                    joinRoomByCodeOrLink(code, pass)
-                }
-            } else {
-                Toast.makeText(hostContext, "❌ لم يتم العثور على الغرفة", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
     fun enterWatchRoom(room: WatchRoomModel, isHost: Boolean) {
         currentRoom = room
         lastSyncedMessageId = 0L
-        layoutLobbyContainer.visibility = View.GONE
+        lobbyManager.hideLobby()
         layoutActiveRoomContainer.visibility = View.VISIBLE
         eliminateBottomEmptySpace()
 
@@ -933,7 +834,7 @@ class WatchTogetherController(
 
         btnHostControlsOpen.visibility = if (isHost) View.VISIBLE else View.GONE
         btnCloseRoomHost.visibility = if (isHost) View.VISIBLE else View.GONE
-        participantsAdapter.notifyDataSetChanged()
+        submitParticipantsList()
     }
 
     private fun playStreamSourceInEngine(source: StreamSource, title: String, seekMs: Long = 0L) {
@@ -977,11 +878,11 @@ class WatchTogetherController(
 
             allMoviesList.clear()
             val moviesCombined = (
-                    homeCatalog.trendingToday +
-                            homeCatalog.popularMovies +
-                            homeCatalog.topRatedMovies +
-                            homeCatalog.actionMovies
-                    ).filter { !it.isSeries }.distinctBy { it.id }
+                homeCatalog.trendingToday +
+                    homeCatalog.popularMovies +
+                    homeCatalog.topRatedMovies +
+                    homeCatalog.actionMovies
+                ).filter { !it.isSeries }.distinctBy { it.id }
 
             for (vod in moviesCombined) {
                 allMoviesList.add(
@@ -1125,13 +1026,11 @@ class WatchTogetherController(
         room.streamTitle = title
         room.isMovie = isMovie
         room.isPlaying = true
-        
-        if (room.hostId != localUserId && room.playbackPositionMs > 0L) {
-            // الحفاظ على الوقت الحالي للضيف أثناء الجلب
-        } else {
+
+        if (room.hostId == localUserId || room.playbackPositionMs <= 0L) {
             room.playbackPositionMs = 0L
         }
-        
+
         room.status = "LIVE"
 
         switchRoomInternalTab("CHAT")
@@ -1190,15 +1089,15 @@ class WatchTogetherController(
                 triggerPlaybackSyncBroadcast()
                 Toast.makeText(hostContext, "✅ تمت مزامنة المشغل لدى الجميع", Toast.LENGTH_SHORT).show()
             } else {
-                val src = StreamSource(
-                    label = room.streamServerLabel,
-                    url = room.streamUrl,
-                    referer = room.streamReferer,
-                    origin = room.streamOrigin,
-                    isDirectStream = true
+                syncClient.performCloudflareRoomSync(
+                    room = room,
+                    isHost = false,
+                    isPlaying = playerEngine.isPlaying(),
+                    currentPosMs = playerEngine.player?.currentPosition ?: 0L,
+                    lastSyncedMessageId = lastSyncedMessageId,
+                    isMicMuted = voiceChatManager?.isMuted() ?: true
                 )
-                playStreamSourceInEngine(src, room.streamTitle, room.playbackPositionMs)
-                Toast.makeText(hostContext, "🔄 تمت المزامنة مع المضيف", Toast.LENGTH_SHORT).show()
+                Toast.makeText(hostContext, "🔄 جاري المزامنة مع المضيف...", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -1310,6 +1209,10 @@ class WatchTogetherController(
 
     private fun sendChatMessage() {
         val room = currentRoom ?: return
+        if (room.isChatLocked && room.hostId != localUserId) {
+            Toast.makeText(hostContext, "🔒 الدردشة مقفلة من طرف المضيف", Toast.LENGTH_SHORT).show()
+            return
+        }
         val text = etChatMessageInput.text.toString().trim()
         if (text.isEmpty()) return
         etChatMessageInput.setText("")
@@ -1347,7 +1250,7 @@ class WatchTogetherController(
         chatAdapter.notifyItemInserted(chatHistory.size - 1)
         rvChatMessages.scrollToPosition(chatHistory.size - 1)
         eventLogs.add(0, RoomEventLogItem(System.currentTimeMillis(), "EVENT", text))
-        if (this::eventLogsAdapter.isInitialized) eventLogsAdapter.notifyDataSetChanged()
+        if (this::eventLogsAdapter.isInitialized) eventLogsAdapter.notifyItemInserted(0)
     }
 
     private fun sendEmojiReaction(emoji: String) {
@@ -1390,6 +1293,10 @@ class WatchTogetherController(
             return
         }
         vm.startVoiceChat()
+        if (vm.isForceMutedByHost()) {
+            Toast.makeText(hostContext, "🔇 قام المضيف بكتم الميكروفون", Toast.LENGTH_SHORT).show()
+            return
+        }
         val newMuted = !vm.isMuted()
         vm.setMuted(newMuted)
         participantsMap[localUserId]?.isMuted = newMuted
@@ -1400,7 +1307,7 @@ class WatchTogetherController(
             btnToggleMic.text = "🎙️ متصل"
             btnToggleMic.setTextColor(Color.parseColor("#00E676"))
         }
-        participantsAdapter.notifyDataSetChanged()
+        submitParticipantsList()
     }
 
     private fun applyServerSyncResult(res: RoomSyncResult) {
@@ -1486,16 +1393,7 @@ class WatchTogetherController(
                         subtitleManager.loadSubtitlesForMovieAutomatically(cleanTmdbId)
                     }
                 } else {
-                    playerEngine.player?.let { player ->
-                        if (player.isPlaying != srvRoom.isPlaying) {
-                            player.playWhenReady = srvRoom.isPlaying
-                            playerUI.updatePlayPauseIcon(srvRoom.isPlaying)
-                        }
-                        if (srvRoom.playbackPositionMs > 0 && abs(player.currentPosition - srvRoom.playbackPositionMs) > 2500L) {
-                            player.seekTo(srvRoom.playbackPositionMs)
-                            playerUI.updateSeekProgressUI(srvRoom.playbackPositionMs, player.duration)
-                        }
-                    }
+                    applySmartPlaybackDriftCorrection(srvRoom.playbackPositionMs, srvRoom.isPlaying)
                 }
             } finally {
                 mainHandler.postDelayed({ isHandlingRemoteSync = false }, 350L)
@@ -1503,45 +1401,6 @@ class WatchTogetherController(
         }
         updateRoomHeaderAndPermissionsUI()
         updateDetailedStatsUI()
-    }
-
-    private fun fetchActiveRoomsDirectory(cleanOldSelfRooms: Boolean = false) {
-        controllerScope.launch {
-            val rooms = OttRepository.fetchActiveWatchRooms()
-            activeRoomsList.clear()
-
-            for (r in rooms) {
-                val rId = r.roomId.ifEmpty { r.roomCode }
-                val isMyAbandonedRoom = cleanOldSelfRooms &&
-                        currentRoom == null &&
-                        (r.hostName == localUserName || r.hostName == "Prime User") &&
-                        r.participantCount <= 1
-
-                val isCompletelyDead = r.participantCount <= 0
-
-                if (isMyAbandonedRoom || isCompletelyDead) {
-                    launch { OttRepository.manageWatchRoom(rId, localUserId, "CLOSE_ROOM") }
-                    continue
-                }
-
-                activeRoomsList.add(
-                    WatchRoomModel(
-                        roomId = rId,
-                        roomCode = r.roomCode,
-                        roomName = r.roomName,
-                        hostId = "",
-                        hostName = r.hostName,
-                        isPrivate = r.isPrivate,
-                        onlineCount = r.participantCount.coerceAtLeast(1),
-                        status = "LIVE",
-                        streamUrl = "",
-                        streamTitle = r.contentTitle.ifEmpty { "بث مشترك" },
-                        isMovie = r.contentType == "VOD"
-                    )
-                )
-            }
-            applyRoomSearchAndFilters()
-        }
     }
 
     private fun openParticipantDialog(target: ParticipantModel) {
@@ -1606,19 +1465,24 @@ class WatchTogetherController(
         if (playerUI.isFullscreenPlayer) playerUI.toggleFullscreen(false)
         val room = currentRoom
         if (room != null) {
-            val action = if (closePermanently || room.hostId == localUserId) "CLOSE_ROOM" else "LEAVE"
+            val isClosing = closePermanently || room.hostId == localUserId
+            if (isClosing) {
+                syncClient.broadcastRoomEvent(room.roomCode, "ROOM_CLOSED", JSONObject())
+            }
+            val action = if (isClosing) "CLOSE_ROOM" else "LEAVE"
             controllerScope.launch {
                 OttRepository.manageWatchRoom(room.roomId, localUserId, action)
-                fetchActiveRoomsDirectory(cleanOldSelfRooms = false)
+                lobbyManager.fetchActiveRoomsDirectory(cleanOldSelfRooms = false)
             }
         }
+        mainHandler.removeCallbacks(resetPlaybackSpeedRunnable)
         streamSniffer.cleanupHeadlessSniffer()
         playerEngine.pauseAndReleaseSocket()
         voiceChatManager?.stopVoiceChat()
         syncClient.disconnectWebSocket()
         currentRoom = null
         layoutActiveRoomContainer.visibility = View.GONE
-        layoutLobbyContainer.visibility = View.VISIBLE
+        lobbyManager.showLobby()
     }
 
     private fun updateExpirationCountdownUI() {
@@ -1633,7 +1497,8 @@ class WatchTogetherController(
     private fun updateDetailedStatsUI() {
         val room = currentRoom ?: return
         val up = ((System.currentTimeMillis() - room.createdAt) / 60_000L).coerceAtLeast(1)
-        tvRoomDetailedStats.text = "📊 الغرفة: #${room.roomCode} | المتصلون: ${participantsMap.size} | الذروة: $statPeakViewers | الرسائل: $statTotalMessages | المزامنة: $statSyncCount | مدة النشاط: $up د"
+        val wsState = if (syncClient.isWebSocketConnected) "⚡ فوري" else "🔄 احتياطي"
+        tvRoomDetailedStats.text = "📊 الغرفة: #${room.roomCode} ($wsState) | المتصلون: ${participantsMap.size} | الذروة: $statPeakViewers | الرسائل: $statTotalMessages | المزامنة: $statSyncCount | مدة النشاط: $up د"
     }
 
     fun handleIntent(intent: Intent?) {
@@ -1642,7 +1507,7 @@ class WatchTogetherController(
         if (data != null) {
             val code = data.getQueryParameter("code") ?: data.getQueryParameter("room")
             if (!code.isNullOrEmpty()) {
-                joinRoomByCodeOrLink(code)
+                lobbyManager.joinRoomByCodeOrLink(code)
                 return
             }
         }
@@ -1692,7 +1557,7 @@ class WatchTogetherController(
                         contentPoster = "",
                         streamUrl = if (isDirectValid) passedUrl else ""
                     )
-                    if (ok && srvCode.isNotEmpty()) srvCode else generateRoomCode()
+                    if (ok && srvCode.isNotEmpty()) srvCode else lobbyManager.generateRoomCode()
                 }
 
                 val directRoom = WatchRoomModel(
@@ -1733,7 +1598,7 @@ class WatchTogetherController(
                 }
             }
         } else if (passedCode.isNotEmpty()) {
-            joinRoomByCodeOrLink(passedCode)
+            lobbyManager.joinRoomByCodeOrLink(passedCode)
         }
     }
 
@@ -1741,7 +1606,8 @@ class WatchTogetherController(
         isDestroyed = true
         val room = currentRoom
         if (room != null && room.hostId == localUserId) {
-            GlobalScope.launch(Dispatchers.IO) {
+            syncClient.broadcastRoomEvent(room.roomCode, "ROOM_CLOSED", JSONObject())
+            CoroutineScope(Dispatchers.IO).launch {
                 OttRepository.manageWatchRoom(room.roomId, localUserId, "CLOSE_ROOM")
             }
         }

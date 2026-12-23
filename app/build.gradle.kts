@@ -22,8 +22,8 @@ android {
         applicationId = "com.primeott.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.2.1"
 
         buildConfigField("String", "API_BASE_URL", "\"${secret("API_BASE_URL", "https://prime-ott-panel.prime-ott-stream.workers.dev")}\"")
         buildConfigField("String", "TMDB_API_KEY", "\"${secret("TMDB_API_KEY", "8265bd1679663a7ea12ac168da84d2e8")}\"")

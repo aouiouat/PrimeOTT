@@ -21,12 +21,37 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private val chatTimeFormatter = object : ThreadLocal<SimpleDateFormat>() {
+    override fun initialValue(): SimpleDateFormat = SimpleDateFormat("HH:mm", Locale.US)
+}
+
+private val logTimeFormatter = object : ThreadLocal<SimpleDateFormat>() {
+    override fun initialValue(): SimpleDateFormat = SimpleDateFormat("HH:mm:ss", Locale.US)
+}
+
 class ActiveRoomsAdapter(
     private val context: Context,
-    private val items: List<WatchRoomModel>,
+    private val items: MutableList<WatchRoomModel>,
     private val onJoinClick: (WatchRoomModel) -> Unit
 ) : RecyclerView.Adapter<ActiveRoomsAdapter.VH>() {
     inner class VH(val root: LinearLayout, val tvTitle: TextView, val tvMeta: TextView, val tvStream: TextView, val btnJoin: AppCompatButton) : RecyclerView.ViewHolder(root)
+
+    fun submitList(newItems: List<WatchRoomModel>) {
+        val diff = androidx.recyclerview.widget.DiffUtil.calculateDiff(object : androidx.recyclerview.widget.DiffUtil.Callback() {
+            override fun getOldListSize() = items.size
+            override fun getNewListSize() = newItems.size
+            override fun areItemsTheSame(oldPos: Int, newPos: Int) = items[oldPos].roomCode == newItems[newPos].roomCode
+            override fun areContentsTheSame(oldPos: Int, newPos: Int) =
+                items[oldPos].roomName == newItems[newPos].roomName &&
+                items[oldPos].onlineCount == newItems[newPos].onlineCount &&
+                items[oldPos].streamTitle == newItems[newPos].streamTitle &&
+                items[oldPos].isPrivate == newItems[newPos].isPrivate
+        })
+        items.clear()
+        items.addAll(newItems)
+        diff.dispatchUpdatesTo(this)
+    }
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -78,10 +103,11 @@ class ChatAdapter(
     }
     override fun onBindViewHolder(holder: VH, position: Int) {
         val m = items[position]
-        val timeStr = SimpleDateFormat("HH:mm", Locale.US).format(Date(m.timestamp))
+        val timeStr = chatTimeFormatter.get()?.format(Date(m.timestamp)) ?: ""
         if (m.isSystemEvent) {
             holder.tv.setTextColor(Color.parseColor("#FFE082"))
             holder.tv.text = "[$timeStr] ${m.text}"
+            holder.tv.setOnClickListener(null)
         } else {
             val badge = if (m.senderRole == "HOST") "👑 " else "👤 "
             holder.tv.setTextColor(Color.WHITE)
@@ -94,9 +120,23 @@ class ChatAdapter(
 
 class ParticipantsAdapter(
     private val context: Context,
-    private val getList: () -> List<ParticipantModel>,
     private val onItemClick: (ParticipantModel) -> Unit
 ) : RecyclerView.Adapter<ParticipantsAdapter.VH>() {
+    private val items = mutableListOf<ParticipantModel>()
+
+    fun submitList(newItems: List<ParticipantModel>) {
+        val snapshot = newItems.map { it.copy() }
+        val diff = androidx.recyclerview.widget.DiffUtil.calculateDiff(object : androidx.recyclerview.widget.DiffUtil.Callback() {
+            override fun getOldListSize() = items.size
+            override fun getNewListSize() = snapshot.size
+            override fun areItemsTheSame(oldPos: Int, newPos: Int) = items[oldPos].userId == snapshot[newPos].userId
+            override fun areContentsTheSame(oldPos: Int, newPos: Int) = items[oldPos] == snapshot[newPos]
+        })
+        items.clear()
+        items.addAll(snapshot)
+        diff.dispatchUpdatesTo(this)
+    }
+
     inner class VH(val tv: TextView) : RecyclerView.ViewHolder(tv)
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val tv = TextView(context).apply {
@@ -106,13 +146,13 @@ class ParticipantsAdapter(
         return VH(tv)
     }
     override fun onBindViewHolder(holder: VH, position: Int) {
-        val p = getList()[position]
+        val p = items[position]
         val roleBadge = if (p.role == "HOST") "👑 مضيف" else "مشاهد"
         val micBadge = if (p.isSpeaking) "🟢 يتحدث الآن..." else if (p.isMuted) "🎤 مكتوم" else "🎙️ متصل"
         holder.tv.text = "${p.userName} ($roleBadge)   •   $micBadge"
         holder.tv.setOnClickListener { onItemClick(p) }
     }
-    override fun getItemCount(): Int = getList().size
+    override fun getItemCount(): Int = items.size
 }
 
 class MediaPickerAdapter(
@@ -249,7 +289,7 @@ class EventLogsAdapter(private val context: Context, private val items: List<Roo
     }
     override fun onBindViewHolder(holder: VH, position: Int) {
         val log = items[position]
-        val timeStr = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(log.timestamp))
+        val timeStr = logTimeFormatter.get()?.format(Date(log.timestamp)) ?: ""
         holder.tv.text = "[$timeStr] [${log.type}] ${log.detail}"
     }
     override fun getItemCount(): Int = items.size

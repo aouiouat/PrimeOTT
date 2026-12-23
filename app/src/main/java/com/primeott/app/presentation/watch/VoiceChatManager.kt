@@ -11,20 +11,24 @@ import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.sqrt
 
 /**
- * VoiceChatManager - محرك الدردشة الصوتية اللحظية مع إلغاء الصدى والضجيج،
- * كشف المتحدث، وكتم المشاركين الفردي أو الجماعي.
+ * VoiceChatManager - محرك الدردشة الصوتية اللحظية مع:
+ * - إرسال غير متزامن (لا يوقف AudioRecord أبداً)
+ * - أولوية للبث عبر WebSocket ثم HTTP fallback
+ * - إلغاء الصدى والضجيج وكشف المتحدث
  */
 class VoiceChatManager(
     private val context: Context,
     private val roomId: String,
     private val userId: String,
     private val userName: String = "مشاهد",
-    private val onSpeakingStateChanged: ((Boolean, Int) -> Unit)? = null
+    private val isWebSocketActive: () -> Boolean = { false },
+    private val onLocalSpeakingChanged: ((Boolean, Int) -> Unit)? = null
 ) {
 
     private val sampleRate = 16000
@@ -34,6 +38,7 @@ class VoiceChatManager(
     private val isSpeakerMuted = AtomicBoolean(false)
 
     private val locallyMutedParticipants = ConcurrentHashMap.newKeySet<String>()
+    private val httpUploadQueue = ArrayBlockingQueue<ByteArray>(6)
 
     private var audioRecord: AudioRecord? = null
     private var audioTrack: AudioTrack? = null
@@ -42,9 +47,11 @@ class VoiceChatManager(
     private var gainControl: AutomaticGainControl? = null
 
     private var recordThread: Thread? = null
+    private var httpSenderThread: Thread? = null
     private var playThread: Thread? = null
 
-    var onOutgoingVoiceFrame: ((ByteArray) -> Unit)? = null
+    /** يُستدعى من خيط التسجيل لإرسال الصوت فوراً عبر WebSocket; يُرجع true إذا تم الإرسال */
+    var onOutgoingVoiceFrame: ((ByteArray) -> Boolean)? = null
 
     @SuppressLint("MissingPermission")
     fun startVoiceChat() {
@@ -109,54 +116,90 @@ class VoiceChatManager(
             audioRecord?.startRecording()
             audioTrack?.play()
 
+            // خيط التسجيل: لا يقوم بأي اتصال شبكة مباشرة لمنع أي تأخير أو تقطيع في الصوت
             recordThread = Thread {
                 val buf = ByteArray(1600)
+                var wasRecordingActive = true
                 while (isRunning.get()) {
                     try {
                         if (isMicMuted.get() || isHostForceMuted.get()) {
-                            onSpeakingStateChanged?.invoke(false, 0)
-                            Thread.sleep(80)
+                            if (wasRecordingActive) {
+                                wasRecordingActive = false
+                                onLocalSpeakingChanged?.invoke(false, 0)
+                            }
+                            Thread.sleep(100)
                             continue
                         }
+                        wasRecordingActive = true
                         val read = audioRecord?.read(buf, 0, buf.size) ?: 0
                         if (read > 0) {
                             val chunk = buf.copyOf(read)
                             val level = calculateRmsLevel(chunk)
                             val speaking = level > 350
-                            onSpeakingStateChanged?.invoke(speaking, level)
+                            onLocalSpeakingChanged?.invoke(speaking, level)
                             if (speaking) {
-                                onOutgoingVoiceFrame?.invoke(chunk)
-                                VoiceSyncHelper.pushAudioChunk(roomId, userId, userName, chunk)
+                                val sentOverWs = onOutgoingVoiceFrame?.invoke(chunk) == true
+                                if (!sentOverWs) {
+                                    // إذا امتلأ الطابور نحذف أقدم مقطع لتفادي تراكم التأخير (Zero Lag)
+                                    if (!httpUploadQueue.offer(chunk)) {
+                                        httpUploadQueue.poll()
+                                        httpUploadQueue.offer(chunk)
+                                    }
+                                }
                             }
                         }
+                    } catch (_: InterruptedException) {
+                        break
                     } catch (_: Exception) {
                     }
                 }
-            }.apply { isDaemon = true; start() }
+            }.apply { isDaemon = true; name = "PrimeVoiceRecord"; start() }
 
-            playThread = Thread {
-                var lastTs = System.currentTimeMillis() - 1000
+            // خيط إرسال HTTP الاحتياطي عند غياب WebSocket
+            httpSenderThread = Thread {
                 while (isRunning.get()) {
                     try {
+                        val chunk = httpUploadQueue.take()
+                        VoiceSyncHelper.pushAudioChunk(roomId, userId, userName, chunk)
+                    } catch (_: InterruptedException) {
+                        break
+                    } catch (_: Exception) {
+                    }
+                }
+            }.apply { isDaemon = true; name = "PrimeVoiceHttpPush"; start() }
+
+            // خيط استقبال الصوت الاحتياطي (يعمل فقط عندما لا يكون WebSocket نشطاً أو بفاصل متباعد)
+            playThread = Thread {
+                var lastServerTs = System.currentTimeMillis() - 1000L
+                while (isRunning.get()) {
+                    try {
+                        if (isWebSocketActive()) {
+                            Thread.sleep(800)
+                            continue
+                        }
                         if (!isSpeakerMuted.get()) {
                             val chunks = VoiceSyncHelper.pullAudioChunks(
                                 roomId = roomId,
                                 excludeUserId = userId,
-                                sinceTs = lastTs,
+                                sinceTs = lastServerTs,
                                 mutedUserIds = locallyMutedParticipants
                             )
-                            lastTs = System.currentTimeMillis()
-                            for ((senderId, pcm) in chunks) {
-                                if (!locallyMutedParticipants.contains(senderId)) {
-                                    audioTrack?.write(pcm, 0, pcm.size)
+                            for (pkt in chunks) {
+                                if (pkt.timestamp > lastServerTs) {
+                                    lastServerTs = pkt.timestamp
+                                }
+                                if (!locallyMutedParticipants.contains(pkt.senderId)) {
+                                    audioTrack?.write(pkt.pcmBytes, 0, pkt.pcmBytes.size)
                                 }
                             }
                         }
-                        Thread.sleep(120)
+                        Thread.sleep(110)
+                    } catch (_: InterruptedException) {
+                        break
                     } catch (_: Exception) {
                     }
                 }
-            }.apply { isDaemon = true; start() }
+            }.apply { isDaemon = true; name = "PrimeVoiceHttpPull"; start() }
 
         } catch (_: Exception) {
             isRunning.set(false)
@@ -188,14 +231,18 @@ class VoiceChatManager(
     fun setMuted(muted: Boolean) {
         if (isHostForceMuted.get() && !muted) return
         isMicMuted.set(muted)
-        if (muted) onSpeakingStateChanged?.invoke(false, 0)
+        if (muted) {
+            httpUploadQueue.clear()
+            onLocalSpeakingChanged?.invoke(false, 0)
+        }
     }
 
     fun setHostForceMuted(forceMuted: Boolean) {
         isHostForceMuted.set(forceMuted)
         if (forceMuted) {
             isMicMuted.set(true)
-            onSpeakingStateChanged?.invoke(false, 0)
+            httpUploadQueue.clear()
+            onLocalSpeakingChanged?.invoke(false, 0)
         }
     }
 
@@ -219,7 +266,9 @@ class VoiceChatManager(
 
     fun stopVoiceChat() {
         isRunning.set(false)
+        httpUploadQueue.clear()
         try { recordThread?.interrupt() } catch (_: Exception) {}
+        try { httpSenderThread?.interrupt() } catch (_: Exception) {}
         try { playThread?.interrupt() } catch (_: Exception) {}
         try { echoCanceler?.release() } catch (_: Exception) {}
         try { noiseSuppressor?.release() } catch (_: Exception) {}
