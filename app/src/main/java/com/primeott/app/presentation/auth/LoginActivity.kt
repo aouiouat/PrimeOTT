@@ -168,7 +168,7 @@ class LoginActivity : AppCompatActivity() {
             }
 
             btnLoginSubmit.isEnabled = false
-            btnLoginSubmit.text = "جاري التحقق..."
+            btnLoginSubmit.text = getString(R.string.auth_checking)
 
             Thread {
                 val usersArr = JSONArray(prefs.getString("registered_users", "[]"))
@@ -221,7 +221,7 @@ class LoginActivity : AppCompatActivity() {
 
                 mainHandler.post {
                     btnLoginSubmit.isEnabled = true
-                    btnLoginSubmit.text = "دخول إلى حسابي"
+                    btnLoginSubmit.text = getString(R.string.auth_login_cta)
 
                     if (googleOnlyNoPass) {
                         showSystemMessage("ℹ️ هذا الحساب مسجل عبر Google ولم تُعيّن له كلمة مرور بعد. ادخل عبر زر Google ثم أنشئ كلمة مرور من البروفايل.", isError = true)
@@ -578,7 +578,7 @@ class LoginActivity : AppCompatActivity() {
         container.addView(tvBadge)
 
         val tvTitle = TextView(this).apply {
-            text = "يريد تطبيق Royal TV الوصول إلى حسابك على Google"
+            text = "يريد تطبيق REYZO الوصول إلى حسابك على Google"
             setTextColor(Color.WHITE)
             textSize = 16f
             setTypeface(typeface, Typeface.BOLD)
@@ -597,7 +597,7 @@ class LoginActivity : AppCompatActivity() {
         container.addView(tvEmailChip)
 
         val tvPermissions = TextView(this).apply {
-            text = "سيسمح هذا التفويض لتطبيق Royal TV بما يلي:\n\n" +
+            text = "سيسمح هذا التفويض لتطبيق REYZO بما يلي:\n\n" +
                 "• التحقق من هويتك وعنوان بريدك الإلكتروني الأساسي.\n" +
                 "• إنشاء وربط ملفك الشخصي المستقل (الاسم والصورة الشخصية) بهذا البريد.\n" +
                 "• حفظ إعداداتك الخاصة ومزامنة غرف المشاهدة الجماعية."

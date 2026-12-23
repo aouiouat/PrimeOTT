@@ -21,7 +21,8 @@ data class FriendEntry(
     val isOnline: Boolean = false,
     val lastSeenAt: Long = 0L,
     val activeRoomCode: String = "",
-    val activeRoomTitle: String = ""
+    val activeRoomTitle: String = "",
+    val avatarBase64: String = ""
 )
 
 data class FriendRequestEntry(
@@ -281,7 +282,8 @@ object FriendsManager {
                     isOnline = o.optBoolean("isOnline", false),
                     lastSeenAt = o.optLong("lastSeenAt", 0L),
                     activeRoomCode = o.optString("activeRoomCode"),
-                    activeRoomTitle = o.optString("activeRoomTitle")
+                    activeRoomTitle = o.optString("activeRoomTitle"),
+                    avatarBase64 = o.optString("avatarBase64")
                 )
             )
         }

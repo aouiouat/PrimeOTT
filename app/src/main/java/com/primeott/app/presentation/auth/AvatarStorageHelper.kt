@@ -162,6 +162,83 @@ object AvatarStorageHelper {
         }.start()
     }
 
+    /**
+     * عرض صورة صديق من Base64 (القادمة مع قائمة الأصدقاء) أو من الكاش المحلي / السحابة.
+     */
+    fun loadBase64OrRemoteAvatar(
+        context: Context,
+        userKey: String,
+        avatarBase64: String,
+        ivPhoto: ImageView?,
+        tvFallback: TextView?,
+        fallbackText: String
+    ) {
+        if (ivPhoto == null) return
+        if (avatarBase64.isNotEmpty()) {
+            val bmp = runCatching {
+                val bytes = Base64.decode(avatarBase64, Base64.NO_WRAP)
+                runCatching { FileOutputStream(getLocalAvatarFile(context, userKey)).use { it.write(bytes) } }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            }.getOrNull()
+            if (bmp != null) {
+                ivPhoto.setImageBitmap(bmp)
+                ivPhoto.visibility = View.VISIBLE
+                tvFallback?.visibility = View.GONE
+                return
+            }
+        }
+        loadAvatarInto(context, userKey, ivPhoto, tvFallback, fallbackText)
+    }
+
+    /**
+     * نقل صورة البروفايل محلياً وسحابياً عند تغيير اسم المستخدم حتى لا تختفي الصورة أبداً.
+     */
+    fun migrateAvatar(context: Context, oldUserKey: String, newUserKey: String, email: String = "") {
+        val oldClean = sanitizeKey(oldUserKey)
+        val newClean = sanitizeKey(newUserKey)
+        if (oldClean == newClean) return
+
+        val oldFile = getLocalAvatarFile(context, oldUserKey)
+        val newFile = getLocalAvatarFile(context, newUserKey)
+        var localBytes: ByteArray? = null
+        if (oldFile.exists() && oldFile.length() > 100) {
+            runCatching {
+                localBytes = oldFile.readBytes()
+                FileOutputStream(newFile).use { it.write(localBytes!!) }
+            }
+        }
+
+        Thread {
+            try {
+                // 1. ترحيل السحابة (الصورة + الأصدقاء + خريطة البريد)
+                val migPayload = JSONObject().apply {
+                    put("oldUsername", oldUserKey)
+                    put("newUsername", newUserKey)
+                    put("email", email)
+                }
+                val migReq = Request.Builder()
+                    .url("${AppConfig.SOCIAL_API_URL.trimEnd('/')}/user/avatar/migrate")
+                    .post(migPayload.toString().toRequestBody(jsonMedia))
+                    .build()
+                OttRepository.okHttpClient.newCall(migReq).execute().close()
+
+                // 2. إذا كانت الصورة محفوظة محلياً فقط، نرفعها أيضاً تحت الاسم الجديد لضمان ظهورها للأصدقاء
+                if (localBytes != null && localBytes!!.isNotEmpty()) {
+                    val b64 = Base64.encodeToString(localBytes, Base64.NO_WRAP)
+                    val upPayload = JSONObject().apply {
+                        put("username", newUserKey)
+                        put("avatarBase64", b64)
+                    }
+                    val upReq = Request.Builder()
+                        .url("${AppConfig.SOCIAL_API_URL.trimEnd('/')}/user/avatar")
+                        .post(upPayload.toString().toRequestBody(jsonMedia))
+                        .build()
+                    OttRepository.okHttpClient.newCall(upReq).execute().close()
+                }
+            } catch (_: Exception) {}
+        }.start()
+    }
+
     fun clearAvatar(context: Context, userKey: String) {
         runCatching { getLocalAvatarFile(context, userKey).delete() }
         Thread {

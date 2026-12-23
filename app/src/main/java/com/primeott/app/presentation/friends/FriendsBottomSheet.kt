@@ -216,11 +216,11 @@ object FriendsBottomSheet {
                                 ).apply { bottomMargin = dp(8) }
                             }
 
-                            // Avatar + online indicator dot
+                            // Avatar photo (circular) + fallback initial + online indicator dot
                             val avatarWrap = FrameLayout(context).apply {
                                 layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(12) }
                             }
-                            avatarWrap.addView(TextView(context).apply {
+                            val tvInitial = TextView(context).apply {
                                 setBackgroundResource(R.drawable.wt_bg_avatar_circle)
                                 text = f.displayName.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "F" }
                                 setTextColor(Color.WHITE)
@@ -228,11 +228,32 @@ object FriendsBottomSheet {
                                 typeface = fontBold ?: Typeface.DEFAULT_BOLD
                                 gravity = Gravity.CENTER
                                 layoutParams = FrameLayout.LayoutParams(dp(40), dp(40))
-                            })
+                            }
+                            val ivAvatar = android.widget.ImageView(context).apply {
+                                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                                visibility = View.GONE
+                                outlineProvider = object : android.view.ViewOutlineProvider() {
+                                    override fun getOutline(view: View, outline: android.graphics.Outline) {
+                                        outline.setOval(0, 0, view.width, view.height)
+                                    }
+                                }
+                                clipToOutline = true
+                                layoutParams = FrameLayout.LayoutParams(dp(40), dp(40))
+                            }
+                            avatarWrap.addView(tvInitial)
+                            avatarWrap.addView(ivAvatar)
                             avatarWrap.addView(View(context).apply {
                                 setBackgroundResource(if (f.isOnline) R.drawable.wt_bg_online_dot else R.drawable.wt_bg_offline_dot)
                                 layoutParams = FrameLayout.LayoutParams(dp(12), dp(12), Gravity.BOTTOM or Gravity.END)
                             })
+                            com.primeott.app.presentation.auth.AvatarStorageHelper.loadBase64OrRemoteAvatar(
+                                context = context,
+                                userKey = f.username,
+                                avatarBase64 = f.avatarBase64,
+                                ivPhoto = ivAvatar,
+                                tvFallback = tvInitial,
+                                fallbackText = f.displayName.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "F" }
+                            )
 
                             val textCol = LinearLayout(context).apply {
                                 orientation = LinearLayout.VERTICAL

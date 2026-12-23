@@ -12,16 +12,13 @@
         android:gravity="center"
         android:orientation="vertical">
 
-        <TextView
+        <ImageView
             android:id="@+id/tvSplashLogoIcon"
-            android:layout_width="86dp"
-            android:layout_height="86dp"
-            android:background="#E50914"
-            android:gravity="center"
-            android:text="▶"
-            android:textColor="#FFFFFF"
-            android:textSize="40sp"
-            android:textStyle="bold" />
+            android:layout_width="108dp"
+            android:layout_height="108dp"
+            android:contentDescription="REYZO"
+            android:scaleType="fitCenter"
+            android:src="@drawable/reyzo_app_logo" />
 
         <TextView
             android:layout_width="wrap_content"

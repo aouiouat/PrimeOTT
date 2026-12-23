@@ -436,9 +436,18 @@ object ProfileSettingsBinder {
                         return@makeSheetPrimaryBtn
                     }
                 }
+                val oldUserKey = FriendsManager.getCurrentUserKey(hostContext)
                 updateCurrentAccountInStorage(hostContext) { accObj ->
                     accObj.put("username", newName)
                     accObj.put("fullName", newName)
+                }
+                val newUserKey = FriendsManager.getCurrentUserKey(hostContext)
+                AvatarStorageHelper.migrateAvatar(hostContext, oldUserKey, newUserKey, currentEmail)
+                val migratedFile = AvatarStorageHelper.getLocalAvatarFile(hostContext, newUserKey)
+                if (migratedFile.exists() && migratedFile.length() > 100) {
+                    updateCurrentAccountInStorage(hostContext) { accObj ->
+                        accObj.put("photoUri", Uri.fromFile(migratedFile).toString())
+                    }
                 }
                 sheet.dismiss()
                 refreshProfileHeader()
@@ -569,7 +578,7 @@ object ProfileSettingsBinder {
         // 5. Support & About Sheet
         rootView.findViewById<View>(R.id.cardSectionSupport)?.setOnClickListener {
             val (sheet, root) = createStyledSheet(hostContext)
-            addSheetHeader(root, "الدعم الفني وحول التطبيق", "REYZO • v2.1.0")
+            addSheetHeader(root, "الدعم الفني وحول التطبيق", "REYZO • v2.2.0")
             root.addView(makeSheetOption("مراسلة الدعم عبر تيليجرام (@REYZO_Support)") {
                 sheet.dismiss()
                 runCatching { hostContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/REYZO_Support"))) }

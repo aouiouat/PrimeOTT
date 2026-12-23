@@ -540,6 +540,33 @@ export default {
       return jsonResp({ success: !!b64, avatarBase64: b64 || "" });
     }
 
+    if (path === "/user/avatar/migrate" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const oldKey = cleanKey(body.oldUsername);
+        const newKey = cleanKey(body.newUsername);
+        const email = cleanKey(body.email);
+        if (!oldKey || !newKey || oldKey === newKey || !env.PRIME_SOCIAL_KV) {
+          return jsonResp({ success: true, migrated: false });
+        }
+        const b64 = await env.PRIME_SOCIAL_KV.get("avatar:" + oldKey);
+        if (b64) {
+          await env.PRIME_SOCIAL_KV.put("avatar:" + newKey, b64);
+        }
+        const oldSocial = await getSocialState(env, oldKey);
+        const newSocial = await getSocialState(env, newKey);
+        if (newSocial.friends.length === 0 && (oldSocial.friends.length > 0 || oldSocial.requests.length > 0)) {
+          await saveSocialState(env, newKey, oldSocial);
+        }
+        if (email && email.includes("@")) {
+          await env.PRIME_SOCIAL_KV.put("email_map:" + email, newKey);
+        }
+        return jsonResp({ success: true, migrated: !!b64 });
+      } catch (e) {
+        return jsonResp({ success: false, message: e.message }, 400);
+      }
+    }
+
     // ==================== 3. FRIENDS & PRESENCE API ====================
     if (path === "/friends/heartbeat" && request.method === "POST") {
       try {
@@ -599,6 +626,10 @@ export default {
       for (const f of social.friends) {
         const p = await getPresence(env, f.username);
         const isOnline = !!(p && (now - (p.lastSeenAt || 0)) < 65000);
+        let avatarB64 = "";
+        if (env.PRIME_SOCIAL_KV) {
+          avatarB64 = (await env.PRIME_SOCIAL_KV.get("avatar:" + cleanKey(f.username))) || "";
+        }
         enrichedFriends.push({
           username: f.username,
           displayName: (p && p.displayName) || f.displayName || f.username,
@@ -606,7 +637,8 @@ export default {
           isOnline,
           lastSeenAt: (p && p.lastSeenAt) || 0,
           activeRoomCode: isOnline ? ((p && p.activeRoomCode) || "") : "",
-          activeRoomTitle: isOnline ? ((p && p.activeRoomTitle) || "") : ""
+          activeRoomTitle: isOnline ? ((p && p.activeRoomTitle) || "") : "",
+          avatarBase64: avatarB64
         });
       }
 

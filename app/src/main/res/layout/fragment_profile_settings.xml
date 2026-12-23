@@ -642,7 +642,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/product_sans_egular"
-                        android:text="REYZO • v2.1.0"
+                        android:text="REYZO • v2.2.0"
                         android:textColor="#7C889B"
                         android:textSize="11sp" />
                 </LinearLayout>
