@@ -1,8 +1,18 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("kotlin-parcelize")
 }
+
+// الأسرار تُقرأ من secrets.properties (غير مرفوع على Git). إذا لم يوجد الملف تُستعمل القيم الافتراضية الحالية.
+val secrets = Properties().apply {
+    val f = rootProject.file("secrets.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun secret(key: String, fallback: String): String =
+    (secrets.getProperty(key) ?: System.getenv(key) ?: fallback).trim()
 
 android {
     namespace = "com.primeott.app"
@@ -12,14 +22,31 @@ android {
         applicationId = "com.primeott.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
+
+        buildConfigField("String", "API_BASE_URL", "\"${secret("API_BASE_URL", "https://prime-ott-panel.prime-ott-stream.workers.dev")}\"")
+        buildConfigField("String", "TMDB_API_KEY", "\"${secret("TMDB_API_KEY", "8265bd1679663a7ea12ac168da84d2e8")}\"")
+        buildConfigField("String", "TMDB_API_KEY_ALT", "\"${secret("TMDB_API_KEY_ALT", "8476a7ab80ad76f0936744df0430e67c")}\"")
+    }
+
+    signingConfigs {
+        // توقيع release حقيقي إذا تم تعريف RELEASE_STORE_FILE في secrets.properties، وإلا نرجع لمفتاح debug
+        val storePath = secret("RELEASE_STORE_FILE", "")
+        if (storePath.isNotEmpty() && rootProject.file(storePath).exists()) {
+            create("release") {
+                storeFile = rootProject.file(storePath)
+                storePassword = secret("RELEASE_STORE_PASSWORD", "")
+                keyAlias = secret("RELEASE_KEY_ALIAS", "")
+                keyPassword = secret("RELEASE_KEY_PASSWORD", "")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
@@ -30,6 +57,7 @@ android {
 
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 
     compileOptions {

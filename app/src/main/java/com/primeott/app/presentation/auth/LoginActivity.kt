@@ -36,7 +36,7 @@ class LoginActivity : AppCompatActivity() {
     private var isPasswordVisible = false
     private lateinit var tvAuthMessageBanner: TextView
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val workerUrl = "https://prime-ott-panel.prime-ott-stream.workers.dev"
+    private val workerUrl = com.primeott.app.core.AppConfig.API_BASE_URL
 
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(7, TimeUnit.SECONDS)

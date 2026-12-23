@@ -1,4 +1,4 @@
-package com.primeott.app.presentation.watch
+package com.primeott.app.presentation.profile
 
 import android.app.Activity
 import android.os.Bundle
@@ -10,7 +10,7 @@ import androidx.fragment.app.Fragment
 import com.primeott.app.R
 import com.primeott.app.presentation.auth.ProfileSettingsBinder
 
-class WatchTogetherFragment : Fragment() {
+class ProfileFragment : Fragment() {
 
     private var rootViewRef: View? = null
 
@@ -43,6 +43,6 @@ class WatchTogetherFragment : Fragment() {
     }
 
     companion object {
-        fun newInstance(): WatchTogetherFragment = WatchTogetherFragment()
+        fun newInstance(): ProfileFragment = ProfileFragment()
     }
 }

@@ -34,8 +34,8 @@ import com.primeott.app.presentation.livetv.LiveTvFragment
 import com.primeott.app.presentation.sections.HomeFragment
 import com.primeott.app.presentation.sections.VodFragment
 import com.primeott.app.presentation.watch.WatchRoomActivity
-import com.primeott.app.presentation.watch.WatchTogetherFragment
-import com.primeott.app.presentation.watch.WatchTogetherTabFragment
+import com.primeott.app.presentation.profile.ProfileFragment
+import com.primeott.app.presentation.watch.WatchRoomsFragment
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sin
@@ -44,7 +44,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private var activeTag: String = ""
-    private val tabOrder = listOf("HOME", "MOVIES", "SERIES", "LIVE", "MATCHES", "WATCH")
+    private val tabOrder = listOf("HOME", "MOVIES", "SERIES", "LIVE", "ROOMS", "PROFILE")
     private var circleSlideAnimator: ValueAnimator? = null
     private var ambientColorAnimator: ValueAnimator? = null
 
@@ -99,8 +99,8 @@ class MainActivity : AppCompatActivity() {
         binding.navTabMovies.setOnClickListener { switchToTab("MOVIES", animate = true) }
         binding.navTabSeries.setOnClickListener { switchToTab("SERIES", animate = true) }
         binding.navTabLive.setOnClickListener { switchToTab("LIVE", animate = true) }
-        binding.navTabMatches.setOnClickListener { switchToTab("MATCHES", animate = true) }
-        binding.navTabWatch.setOnClickListener { switchToTab("WATCH", animate = true) }
+        binding.navTabMatches.setOnClickListener { switchToTab("ROOMS", animate = true) }
+        binding.navTabWatch.setOnClickListener { switchToTab("PROFILE", animate = true) }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -202,8 +202,8 @@ class MainActivity : AppCompatActivity() {
                 "MOVIES" -> VodFragment.newInstance(false)
                 "SERIES" -> VodFragment.newInstance(true)
                 "LIVE" -> LiveTvFragment()
-                "MATCHES" -> WatchTogetherTabFragment()
-                "WATCH" -> WatchTogetherFragment()
+                "ROOMS" -> WatchRoomsFragment()
+                "PROFILE" -> ProfileFragment()
                 else -> HomeFragment()
             }
             tx.add(R.id.fragmentContainer, target, tag)
@@ -256,8 +256,8 @@ class MainActivity : AppCompatActivity() {
             Triple("MOVIES", binding.navTabMovies, binding.ivNavMovies),
             Triple("SERIES", binding.navTabSeries, binding.ivNavSeries),
             Triple("LIVE", binding.navTabLive, binding.ivNavLive),
-            Triple("MATCHES", binding.navTabMatches, binding.ivNavMatches),
-            Triple("WATCH", binding.navTabWatch, binding.ivNavProfile)
+            Triple("ROOMS", binding.navTabMatches, binding.ivNavMatches),
+            Triple("PROFILE", binding.navTabWatch, binding.ivNavProfile)
         )
 
         var selectedTabView: View = binding.navTabHome

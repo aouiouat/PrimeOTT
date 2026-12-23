@@ -31,7 +31,7 @@ data class SeriesEpisode(
 
 object PrimeVodExtractor {
 
-    private const val TMDB_API_KEY = "8476a7ab80ad76f0936744df0430e67c"
+    private const val TMDB_API_KEY = com.primeott.app.core.AppConfig.TMDB_API_KEY_ALT
     private const val TMDB_POSTER_BASE = "https://image.tmdb.org/t/p/w500"
     private const val TMDB_STILL_BASE = "https://image.tmdb.org/t/p/w300"
     private const val BROWSER_UA =

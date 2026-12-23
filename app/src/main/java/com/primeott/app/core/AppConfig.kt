@@ -1,0 +1,35 @@
+package com.primeott.app.core
+
+import com.primeott.app.BuildConfig
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+/**
+ * مصدر واحد لكل الإعدادات الثابتة (روابط السيرفر ومفاتيح API).
+ * القيم تُحقن وقت البناء عبر BuildConfig (من secrets.properties أو القيم الافتراضية في app/build.gradle.kts).
+ */
+object AppConfig {
+    /** رابط Cloudflare Worker (لوحة التحكم / API) */
+    const val API_BASE_URL: String = BuildConfig.API_BASE_URL
+
+    /** مفتاح TMDB الأساسي (الكتالوج، البحث، التفاصيل) */
+    const val TMDB_API_KEY: String = BuildConfig.TMDB_API_KEY
+
+    /** مفتاح TMDB الثانوي (استخراج السيرفرات وصفحة التفاصيل) */
+    const val TMDB_API_KEY_ALT: String = BuildConfig.TMDB_API_KEY_ALT
+
+    const val TMDB_API_BASE = "https://api.themoviedb.org/3"
+    const val TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p"
+
+    /** تاريخ اليوم بصيغة yyyy-MM-dd (بدل التواريخ الثابتة القديمة في فلاتر TMDB) */
+    fun todayIso(): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+    /** تاريخ بعد عدد أيام من اليوم (للسماح بالأعمال التي تصدر قريباً جداً) */
+    fun isoDatePlusDays(days: Int): String {
+        val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, days) }
+        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
+    }
+}

@@ -7,7 +7,7 @@ import android.view.ViewGroup
 import androidx.fragment.app.Fragment
 import com.primeott.app.R
 
-class WatchTogetherTabFragment : Fragment() {
+class WatchRoomsFragment : Fragment() {
 
     private var controller: WatchTogetherController? = null
 
@@ -36,6 +36,6 @@ class WatchTogetherTabFragment : Fragment() {
     }
 
     companion object {
-        fun newInstance(): WatchTogetherTabFragment = WatchTogetherTabFragment()
+        fun newInstance(): WatchRoomsFragment = WatchRoomsFragment()
     }
 }

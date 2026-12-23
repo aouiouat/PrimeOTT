@@ -20,7 +20,7 @@ object VoiceSyncHelper {
         .writeTimeout(5, TimeUnit.SECONDS)
         .build()
 
-    var baseUrl: String = "https://prime-ott-panel.prime-ott-stream.workers.dev"
+    var baseUrl: String = com.primeott.app.core.AppConfig.API_BASE_URL
 
     fun pushAudioChunk(
         roomId: String,

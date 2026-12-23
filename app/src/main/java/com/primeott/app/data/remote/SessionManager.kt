@@ -20,7 +20,7 @@ object SessionManager {
     private const val KEY_WATCH_HISTORY_JSON = "watch_history_v2_json"
 
     const val CURRENT_APP_VERSION = 3
-    const val CLOUDFLARE_API_URL = "https://prime-ott-panel.prime-ott-stream.workers.dev"
+    const val CLOUDFLARE_API_URL = com.primeott.app.core.AppConfig.API_BASE_URL
 
     var XTREAM_BASE_URL = "http://kwick.cc:8080"
     var XTREAM_USER = "Harry123"

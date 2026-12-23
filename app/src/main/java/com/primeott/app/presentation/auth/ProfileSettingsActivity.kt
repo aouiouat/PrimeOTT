@@ -82,7 +82,7 @@ object ProfileSettingsBinder {
             Thread {
                 try {
                     val req = Request.Builder()
-                        .url("https://prime-ott-panel.prime-ott-stream.workers.dev/user/profile")
+                        .url("${com.primeott.app.core.AppConfig.API_BASE_URL}/user/profile")
                         .post(syncObj.toString().toRequestBody("application/json".toMediaTypeOrNull()))
                         .build()
                     httpClient.newCall(req).execute().close()
@@ -269,7 +269,7 @@ object ProfileSettingsBinder {
                                 put("fullName", chosenUsername)
                             }
                             val req = Request.Builder()
-                                .url("https://prime-ott-panel.prime-ott-stream.workers.dev/auth/register")
+                                .url("${com.primeott.app.core.AppConfig.API_BASE_URL}/auth/register")
                                 .post(syncPayload.toString().toRequestBody("application/json".toMediaTypeOrNull()))
                                 .build()
                             httpClient.newCall(req).execute().close()

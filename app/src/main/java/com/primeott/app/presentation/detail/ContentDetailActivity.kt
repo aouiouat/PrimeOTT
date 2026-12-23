@@ -109,7 +109,7 @@ class ContentDetailActivity : AppCompatActivity() {
         private const val SNIFFER_UA =
             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
 
-        private const val TMDB_API_KEY = "8476a7ab80ad76f0936744df0430e67c"
+        private const val TMDB_API_KEY = com.primeott.app.core.AppConfig.TMDB_API_KEY_ALT
 
         private val FLIX_INITIAL_LEFT_COLOR = "#233242".toColorInt()
         private val FLIX_INITIAL_RIGHT_COLOR = "#000000".toColorInt()
