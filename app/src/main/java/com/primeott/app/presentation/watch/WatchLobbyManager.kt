@@ -307,9 +307,9 @@ class WatchLobbyManager(
         tvEmptyRoomsHint.visibility = if (newFiltered.isEmpty()) View.VISIBLE else View.GONE
         val totalViewers = newFiltered.sumOf { it.onlineCount }
         tvLobbyStatsSummary.text = if (newFiltered.isEmpty()) {
-            "غرف مشاهدة مباشرة مع أصدقائك"
+            hostContext.getString(R.string.wt_subtitle)
         } else {
-            "${newFiltered.size} غرفة نشطة • $totalViewers مشاهد"
+            hostContext.getString(R.string.wt_stats_summary, newFiltered.size, totalViewers)
         }
     }
 

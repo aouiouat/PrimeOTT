@@ -44,7 +44,7 @@ class WatchRoomDialogs(
         val sheet = BottomSheetDialog(hostContext)
         val root = LinearLayout(hostContext).apply {
             orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = com.primeott.app.presentation.common.LocaleHelper.layoutDirection(hostContext)
             setBackgroundResource(R.drawable.wt_bg_sheet)
             setPadding(dp(20), dp(12), dp(20), dp(24))
         }

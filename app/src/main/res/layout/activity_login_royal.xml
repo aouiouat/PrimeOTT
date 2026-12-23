@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/wt_bg_hero_cinema"
     android:fillViewport="true"
-    android:layoutDirection="rtl">
+    android:layoutDirection="locale">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -41,7 +41,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="@font/product_sans_bold"
-                    android:text="سينما • بث مباشر"
+                    android:text="@string/auth_badge_cinema"
                     android:textColor="#FFFFFF"
                     android:textSize="11sp" />
             </LinearLayout>
@@ -52,6 +52,19 @@
                 android:layout_weight="1" />
 
             <TextView
+                android:id="@+id/btnLoginLangSwitch"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/wt_bg_btn_glass"
+                android:fontFamily="@font/product_sans_bold"
+                android:gravity="center"
+                android:paddingHorizontal="12dp"
+                android:text="AR / FR / EN"
+                android:textColor="#93C5FD"
+                android:textSize="11.5sp" />
+
+            <TextView
                 android:id="@+id/btnTopSkipGuest"
                 android:layout_width="wrap_content"
                 android:layout_height="34dp"
@@ -59,7 +72,7 @@
                 android:fontFamily="@font/product_sans_bold"
                 android:gravity="center"
                 android:paddingHorizontal="14dp"
-                android:text="تخطي كزائر"
+                android:text="@string/auth_skip_guest"
                 android:textColor="#E2E8F0"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -114,7 +127,7 @@
             android:layout_marginTop="6dp"
             android:fontFamily="@font/product_sans_egular"
             android:gravity="center"
-            android:text="أفلام، مسلسلات، قنوات مباشرة ومشاهدة جماعية مع أصدقائك"
+            android:text="@string/auth_tagline"
             android:textColor="#9AA5B8"
             android:textSize="12.5sp" />
 
@@ -146,7 +159,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/product_sans_bold"
-                android:text="تسجيل الدخول"
+                android:text="@string/auth_login_title"
                 android:textColor="#FFFFFF"
                 android:textSize="19sp"
                 android:textStyle="bold" />
@@ -157,7 +170,7 @@
                 android:layout_marginTop="2dp"
                 android:layout_marginBottom="16dp"
                 android:fontFamily="@font/product_sans_egular"
-                android:text="أدخل بيانات حسابك للمتابعة"
+                android:text="@string/auth_login_subtitle"
                 android:textColor="#7C889B"
                 android:textSize="12sp" />
 
@@ -184,7 +197,7 @@
                     android:layout_weight="1"
                     android:background="@null"
                     android:fontFamily="@font/product_sans_egular"
-                    android:hint="اسم المستخدم أو البريد الإلكتروني"
+                    android:hint="@string/auth_hint_user"
                     android:imeOptions="actionNext"
                     android:inputType="text"
                     android:singleLine="true"
@@ -217,7 +230,7 @@
                     android:layout_weight="1"
                     android:background="@null"
                     android:fontFamily="@font/product_sans_egular"
-                    android:hint="كلمة المرور"
+                    android:hint="@string/auth_hint_pass"
                     android:imeOptions="actionDone"
                     android:inputType="textPassword"
                     android:singleLine="true"
@@ -232,7 +245,7 @@
                     android:fontFamily="@font/product_sans_bold"
                     android:gravity="center"
                     android:paddingHorizontal="14dp"
-                    android:text="إظهار"
+                    android:text="@string/common_show"
                     android:textColor="#93C5FD"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -253,7 +266,7 @@
                     android:buttonTint="#E50914"
                     android:checked="true"
                     android:fontFamily="@font/product_sans_egular"
-                    android:text="تذكرني"
+                    android:text="@string/auth_remember_me"
                     android:textColor="#CBD5E1"
                     android:textSize="12.5sp" />
 
@@ -263,7 +276,7 @@
                     android:layout_height="wrap_content"
                     android:fontFamily="@font/product_sans_bold"
                     android:padding="4dp"
-                    android:text="نسيت كلمة المرور؟"
+                    android:text="@string/auth_forgot_pass"
                     android:textColor="#93C5FD"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -276,7 +289,7 @@
                 android:layout_marginTop="14dp"
                 android:background="@drawable/wt_bg_btn_crimson"
                 android:fontFamily="@font/product_sans_bold"
-                android:text="دخول إلى حسابي"
+                android:text="@string/auth_login_cta"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFF"
                 android:textSize="15sp"
@@ -301,7 +314,7 @@
                     android:layout_height="wrap_content"
                     android:fontFamily="@font/product_sans_egular"
                     android:paddingHorizontal="10dp"
-                    android:text="أو متابعة سريعة"
+                    android:text="@string/auth_or_quick"
                     android:textColor="#6E7B91"
                     android:textSize="11.5sp" />
 
@@ -326,7 +339,7 @@
                     android:layout_weight="1.25"
                     android:background="@drawable/wt_bg_btn_white"
                     android:fontFamily="@font/product_sans_bold"
-                    android:text="حساب Google"
+                    android:text="@string/auth_google_btn"
                     android:textAllCaps="false"
                     android:textColor="#0F172A"
                     android:textSize="13.5sp"
@@ -339,7 +352,7 @@
                     android:layout_weight="1"
                     android:background="@drawable/wt_bg_btn_glass"
                     android:fontFamily="@font/product_sans_bold"
-                    android:text="دخول كزائر"
+                    android:text="@string/auth_guest_btn"
                     android:textAllCaps="false"
                     android:textColor="#E2E8F0"
                     android:textSize="13sp" />
@@ -359,7 +372,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/product_sans_egular"
-                android:text="مستخدم جديد؟ "
+                android:text="@string/auth_new_user"
                 android:textColor="#8D99AE"
                 android:textSize="13sp" />
 
@@ -369,7 +382,7 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/product_sans_bold"
                 android:paddingHorizontal="6dp"
-                android:text="أنشئ حساباً الآن"
+                android:text="@string/auth_create_now"
                 android:textColor="#FF4D57"
                 android:textSize="13.5sp"
                 android:textStyle="bold" />
@@ -389,7 +402,7 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/product_sans_egular"
                 android:padding="6dp"
-                android:text="الدعم الفني"
+                android:text="@string/auth_support"
                 android:textColor="#6E7B91"
                 android:textSize="11.5sp" />
 
@@ -406,7 +419,7 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/product_sans_egular"
                 android:padding="6dp"
-                android:text="سياسة الخصوصية"
+                android:text="@string/auth_privacy"
                 android:textColor="#6E7B91"
                 android:textSize="11.5sp" />
         </LinearLayout>

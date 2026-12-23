@@ -659,15 +659,15 @@ class HomeFragment : Fragment() {
             }
 
             extraSectionsContainer?.removeAllViews()
-            addHomeRowSection("Popular TV Shows", sections.popularTvShows, true, "")
-            addHomeRowSection("Top Rated Movies", sections.topRatedMovies, false, "TOP_MOVIE")
-            addHomeRowSection("Top Rated TV", sections.topRatedTv, true, "TOP_TV")
-            addHomeRowSection("Turkish Drama", sections.turkishDrama, true, "TR")
-            addHomeRowSection("Korean Drama", sections.koreanDrama, true, "KR")
-            addHomeRowSection("Action & Thriller", sections.actionMovies, false, "ACTION")
-            addHomeRowSection("Anime & Animation", sections.animeShows, true, "ANIME")
-            addHomeRowSection("Sci-Fi & Fantasy", sections.sciFiMovies, false, "SCIFI")
-            addHomeRowSection("Documentaries", sections.documentaries, false, "DOC")
+            addHomeRowSection(getString(R.string.home_popular_tv), sections.popularTvShows, true, "")
+            addHomeRowSection(getString(R.string.home_top_movies), sections.topRatedMovies, false, "TOP_MOVIE")
+            addHomeRowSection(getString(R.string.home_top_tv), sections.topRatedTv, true, "TOP_TV")
+            addHomeRowSection(getString(R.string.home_turkish), sections.turkishDrama, true, "TR")
+            addHomeRowSection(getString(R.string.home_korean), sections.koreanDrama, true, "KR")
+            addHomeRowSection(getString(R.string.home_action), sections.actionMovies, false, "ACTION")
+            addHomeRowSection(getString(R.string.home_anime), sections.animeShows, true, "ANIME")
+            addHomeRowSection(getString(R.string.home_scifi), sections.sciFiMovies, false, "SCIFI")
+            addHomeRowSection(getString(R.string.home_docs), sections.documentaries, false, "DOC")
         }
 
         binding.btnWatchFeatured.setOnClickListener {

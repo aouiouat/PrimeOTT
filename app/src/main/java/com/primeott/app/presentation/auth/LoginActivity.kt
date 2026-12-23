@@ -71,6 +71,10 @@ class LoginActivity : AppCompatActivity() {
         }
     }
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.primeott.app.presentation.common.LocaleHelper.applyLocale(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -101,6 +105,25 @@ class LoginActivity : AppCompatActivity() {
         val tvContactSupport = findViewById<TextView>(R.id.tvContactSupport)
         val tvPrivacyPolicy = findViewById<TextView>(R.id.tvPrivacyPolicy)
 
+        com.primeott.app.presentation.common.LocaleHelper.applyLayoutDirection(this)
+        findViewById<TextView>(R.id.btnLoginLangSwitch)?.apply {
+            val cur = com.primeott.app.data.remote.SessionManager.getLanguage(this@LoginActivity)
+            text = when (cur) { "fr" -> "FR"; "en" -> "EN"; else -> "AR" }
+            setOnClickListener {
+                val next = when (com.primeott.app.data.remote.SessionManager.getLanguage(this@LoginActivity)) {
+                    "ar" -> "fr"
+                    "fr" -> "en"
+                    else -> "ar"
+                }
+                com.primeott.app.presentation.common.LocaleHelper.setAppLanguage(
+                    this@LoginActivity,
+                    next,
+                    restartToMain = false,
+                    hostActivity = this@LoginActivity
+                )
+            }
+        }
+
         findViewById<View>(R.id.authMainCard)?.let { card ->
             card.alpha = 0f
             card.translationY = 42f
@@ -117,10 +140,10 @@ class LoginActivity : AppCompatActivity() {
             isPasswordVisible = !isPasswordVisible
             if (isPasswordVisible) {
                 etPassword.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-                btnTogglePass.text = "إخفاء"
+                btnTogglePass.text = getString(R.string.common_hide)
             } else {
                 etPassword.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                btnTogglePass.text = "إظهار"
+                btnTogglePass.text = getString(R.string.common_show)
             }
             etPassword.setSelection(etPassword.text.length)
         }

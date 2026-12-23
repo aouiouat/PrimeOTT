@@ -142,7 +142,7 @@ object ProfileSettingsBinder {
         val sheet = BottomSheetDialog(context)
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = com.primeott.app.presentation.common.LocaleHelper.layoutDirection(context)
             setBackgroundResource(R.drawable.wt_bg_sheet)
             setPadding(dp(20), dp(12), dp(20), dp(24))
         }
@@ -274,7 +274,7 @@ object ProfileSettingsBinder {
 
             tvName?.text = displayName
             val friendHandle = FriendsManager.getCurrentUserKey(hostContext)
-            tvEmail?.text = if (isGuest) "وضع الزائر" else "@$friendHandle"
+            tvEmail?.text = if (isGuest) hostContext.getString(R.string.common_guest_mode) else "@$friendHandle"
 
             if (photoUri.isNotEmpty()) {
                 try {
@@ -302,19 +302,21 @@ object ProfileSettingsBinder {
             val qIdx = acc?.optInt("prefQualityIdx", 0) ?: 0
             val qShort = when (qIdx) { 1 -> "1080p"; 2 -> "720p"; 3 -> "480p"; else -> "Auto" }
             val qFull = when (qIdx) {
-                1 -> "جودة عالية (1080p Full HD)"
-                2 -> "جودة متوسطة (720p HD)"
-                3 -> "توفير البيانات (480p)"
-                else -> "تلقائي ذكي (Auto HD)"
+                1 -> hostContext.getString(R.string.profile_q_1080)
+                2 -> hostContext.getString(R.string.profile_q_720)
+                3 -> hostContext.getString(R.string.profile_q_480)
+                else -> hostContext.getString(R.string.profile_q_auto)
             }
             tvStatQuality?.text = qShort
             tvSubPlayback?.text = qFull
 
             val notif = acc?.optBoolean("notifEnabled", true) ?: true
             val voice = acc?.optBoolean("voiceClear", true) ?: true
-            tvSubAudio?.text = if (notif && voice) "الإشعارات ونقاء الصوت مفعّلة" else "إعدادات صوت مخصصة"
+            tvSubAudio?.text = hostContext.getString(
+                if (notif && voice) R.string.profile_sec_audio_on else R.string.profile_sec_audio_custom
+            )
 
-            val lang = acc?.optString("appLang", "ar") ?: "ar"
+            val lang = SessionManager.getLanguage(hostContext)
             tvSubLang?.text = when (lang) { "fr" -> "Français"; "en" -> "English"; else -> "العربية" }
         }
         refreshProfileHeader()
@@ -543,23 +545,27 @@ object ProfileSettingsBinder {
 
         // 4. Language & Cache Sheet
         rootView.findViewById<View>(R.id.cardSectionLanguageApp)?.setOnClickListener {
-            val acc = getCurrentAccountObject(prefs)
-            val currentLang = acc?.optString("appLang", "ar") ?: "ar"
+            val currentLang = SessionManager.getLanguage(hostContext)
             val (sheet, root) = createStyledSheet(hostContext)
-            addSheetHeader(root, "اللغة والذاكرة المؤقتة")
+            addSheetHeader(root, hostContext.getString(R.string.profile_sec_lang))
             val langs = listOf("ar" to "العربية", "fr" to "Français", "en" to "English")
             for ((code, label) in langs) {
                 root.addView(makeSheetOption(label, isActive = currentLang == code) {
                     updateCurrentAccountInStorage(hostContext) { it.put("appLang", code) }
                     sheet.dismiss()
-                    refreshProfileHeader()
-                    Toast.makeText(hostContext, "تم حفظ اللغة: $label", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(hostContext, hostContext.getString(R.string.profile_lang_saved), Toast.LENGTH_SHORT).show()
+                    com.primeott.app.presentation.common.LocaleHelper.setAppLanguage(
+                        context = hostContext,
+                        langCode = code,
+                        restartToMain = true,
+                        hostActivity = hostActivity
+                    )
                 })
             }
-            root.addView(makeSheetOption("مسح الذاكرة المؤقتة (Cache) لتسريع التطبيق", textColor = Color.parseColor("#93C5FD")) {
+            root.addView(makeSheetOption(hostContext.getString(R.string.profile_clear_cache), textColor = Color.parseColor("#93C5FD")) {
                 try { hostContext.cacheDir.deleteRecursively() } catch (_: Exception) {}
                 sheet.dismiss()
-                Toast.makeText(hostContext, "تم تنظيف الذاكرة المؤقتة بنجاح", Toast.LENGTH_SHORT).show()
+                Toast.makeText(hostContext, hostContext.getString(R.string.profile_cache_cleared), Toast.LENGTH_SHORT).show()
             })
             sheet.show()
         }
@@ -635,6 +641,10 @@ class ProfileSettingsActivity : AppCompatActivity() {
             val root = findViewById<View>(R.id.rootProfileSettings)
             ProfileSettingsBinder.handlePickedPhoto(this, root, res.data?.data)
         }
+    }
+
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.primeott.app.presentation.common.LocaleHelper.applyLocale(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

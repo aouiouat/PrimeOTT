@@ -5,7 +5,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/wt_bg_screen"
-    android:layoutDirection="rtl">
+    android:layoutDirection="locale">
 
     <!-- ================================================================ -->
     <!--  VIEW 1: LUXURY WATCH TOGETHER LOBBY                             -->
@@ -50,7 +50,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="@font/product_sans_bold"
-                    android:text="شاهد معاً"
+                    android:text="@string/wt_title"
                     android:textColor="#FFFFFF"
                     android:textSize="22sp"
                     android:textStyle="bold" />
@@ -61,7 +61,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:fontFamily="@font/product_sans_egular"
-                    android:text="غرف مشاهدة مباشرة مع أصدقائك"
+                    android:text="@string/wt_subtitle"
                     android:textColor="#8D99AE"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -112,7 +112,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="@font/product_sans_bold"
-                    android:text="إنشاء غرفة"
+                    android:text="@string/wt_create_room"
                     android:textColor="#FFFFFF"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -158,7 +158,7 @@
                         android:layout_weight="1"
                         android:background="@null"
                         android:fontFamily="@font/product_sans_egular"
-                        android:hint="أدخل كود الغرفة للانضمام..."
+                        android:hint="@string/wt_hint_join_code"
                         android:imeOptions="actionDone"
                         android:inputType="textCapCharacters"
                         android:singleLine="true"
@@ -178,7 +178,7 @@
                     android:fontFamily="@font/product_sans_bold"
                     android:gravity="center"
                     android:paddingHorizontal="18dp"
-                    android:text="انضمام"
+                    android:text="@string/common_join"
                     android:textColor="#FFFFFF"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -208,7 +208,7 @@
                     android:layout_weight="1"
                     android:background="@null"
                     android:fontFamily="@font/product_sans_egular"
-                    android:hint="ابحث عن غرفة مفتوحة أو فيلم..."
+                    android:hint="@string/wt_hint_search_rooms"
                     android:singleLine="true"
                     android:textColor="#FFFFFF"
                     android:textColorHint="#6E7B91"
@@ -237,7 +237,7 @@
                     android:fontFamily="@font/product_sans_bold"
                     android:gravity="center"
                     android:paddingHorizontal="16dp"
-                    android:text="الكل"
+                    android:text="@string/wt_filter_all"
                     android:textColor="#FFFFFF"
                     android:textSize="12sp" />
 
@@ -250,7 +250,7 @@
                     android:fontFamily="@font/product_sans_bold"
                     android:gravity="center"
                     android:paddingHorizontal="16dp"
-                    android:text="عامة"
+                    android:text="@string/wt_filter_public"
                     android:textColor="#C2CCDC"
                     android:textSize="12sp" />
 
@@ -263,7 +263,7 @@
                     android:fontFamily="@font/product_sans_bold"
                     android:gravity="center"
                     android:paddingHorizontal="16dp"
-                    android:text="خاصة"
+                    android:text="@string/wt_filter_private"
                     android:textColor="#C2CCDC"
                     android:textSize="12sp" />
 
@@ -276,7 +276,7 @@
                     android:fontFamily="@font/product_sans_bold"
                     android:gravity="center"
                     android:paddingHorizontal="16dp"
-                    android:text="أفلام"
+                    android:text="@string/wt_filter_movies"
                     android:textColor="#C2CCDC"
                     android:textSize="12sp" />
 
@@ -288,7 +288,7 @@
                     android:fontFamily="@font/product_sans_bold"
                     android:gravity="center"
                     android:paddingHorizontal="16dp"
-                    android:text="قنوات مباشرة"
+                    android:text="@string/wt_filter_channels"
                     android:textColor="#C2CCDC"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -338,7 +338,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
                     android:fontFamily="@font/product_sans_bold"
-                    android:text="لا توجد غرف نشطة حالياً"
+                    android:text="@string/wt_empty_title"
                     android:textColor="#FFFFFF"
                     android:textSize="16sp"
                     android:textStyle="bold" />
@@ -349,7 +349,7 @@
                     android:layout_marginTop="6dp"
                     android:fontFamily="@font/product_sans_egular"
                     android:gravity="center"
-                    android:text="أنشئ غرفتك الخاصة وشارك الكود مع أصدقائك للمشاهدة معاً بصوت مباشر"
+                    android:text="@string/wt_empty_desc"
                     android:textColor="#8D99AE"
                     android:textSize="12.5sp" />
 
@@ -364,7 +364,7 @@
                     android:fontFamily="@font/product_sans_bold"
                     android:gravity="center"
                     android:paddingHorizontal="22dp"
-                    android:text="إنشاء أول غرفة"
+                    android:text="@string/wt_empty_cta"
                     android:textColor="#FFFFFF"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -441,7 +441,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/product_sans_bold"
-                        android:text="مباشر"
+                        android:text="@string/wt_room_live"
                         android:textColor="#FF4D57"
                         android:textSize="11sp" />
 
@@ -585,7 +585,7 @@
                 android:ellipsize="end"
                 android:fontFamily="@font/product_sans_egular"
                 android:singleLine="true"
-                android:text="الصوت جاهز"
+                android:text="@string/wt_voice_ready"
                 android:textColor="#9AA5B8"
                 android:textSize="12sp" />
 
@@ -729,7 +729,7 @@
                 android:layout_weight="1"
                 android:background="@drawable/wt_bg_pill_input"
                 android:fontFamily="@font/product_sans_egular"
-                android:hint="اكتب رسالة للغرفة..."
+                android:hint="@string/wt_chat_hint"
                 android:imeOptions="actionSend"
                 android:inputType="textCapSentences"
                 android:paddingHorizontal="14dp"

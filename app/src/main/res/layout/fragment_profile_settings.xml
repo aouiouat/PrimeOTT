@@ -7,7 +7,7 @@
     android:background="@drawable/wt_bg_hero_cinema"
     android:clipToPadding="false"
     android:fillViewport="true"
-    android:layoutDirection="rtl"
+    android:layoutDirection="locale"
     android:paddingBottom="110dp">
 
     <LinearLayout
@@ -34,7 +34,7 @@
                 android:fontFamily="@font/product_sans_bold"
                 android:gravity="center"
                 android:paddingHorizontal="14dp"
-                android:text="رجوع"
+                android:text="@string/common_back"
                 android:textColor="#FFFFFF"
                 android:textSize="12sp"
                 android:visibility="gone" />
@@ -140,7 +140,7 @@
             android:layout_marginTop="14dp"
             android:background="@drawable/wt_bg_btn_crimson"
             android:fontFamily="@font/product_sans_bold"
-            android:text="تعيين كلمة مرور لحساب Google"
+            android:text="@string/profile_create_pass_google"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
             android:textSize="12.5sp"
@@ -178,7 +178,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:fontFamily="@font/product_sans_egular"
-                    android:text="المفضلة"
+                    android:text="@string/profile_stat_favorites"
                     android:textColor="#8D99AE"
                     android:textSize="11sp" />
             </LinearLayout>
@@ -208,7 +208,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:fontFamily="@font/product_sans_egular"
-                    android:text="المشاهدات"
+                    android:text="@string/profile_stat_history"
                     android:textColor="#8D99AE"
                     android:textSize="11sp" />
             </LinearLayout>
@@ -240,7 +240,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:fontFamily="@font/product_sans_egular"
-                    android:text="الجودة"
+                    android:text="@string/profile_stat_quality"
                     android:textColor="#8D99AE"
                     android:textSize="11sp" />
             </LinearLayout>
@@ -277,7 +277,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:fontFamily="@font/product_sans_bold"
-                    android:text="الأصدقاء"
+                    android:text="@string/profile_card_friends"
                     android:textColor="#FFFFFF"
                     android:textSize="14.5sp"
                     android:textStyle="bold" />
@@ -288,7 +288,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:fontFamily="@font/product_sans_egular"
-                    android:text="الطلبات والمتصلون"
+                    android:text="@string/profile_card_friends_sub"
                     android:textColor="#CBD5E1"
                     android:textSize="11sp" />
             </LinearLayout>
@@ -316,7 +316,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:fontFamily="@font/product_sans_bold"
-                    android:text="تعديل الحساب"
+                    android:text="@string/profile_card_edit"
                     android:textColor="#FFFFFF"
                     android:textSize="14.5sp"
                     android:textStyle="bold" />
@@ -326,7 +326,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:fontFamily="@font/product_sans_egular"
-                    android:text="الاسم والصورة"
+                    android:text="@string/profile_card_edit_sub"
                     android:textColor="#CBD5E1"
                     android:textSize="11sp" />
             </LinearLayout>
@@ -339,7 +339,7 @@
             android:layout_marginTop="20dp"
             android:layout_marginBottom="8dp"
             android:fontFamily="@font/product_sans_bold"
-            android:text="إعدادات التطبيق"
+            android:text="@string/profile_settings_header"
             android:textColor="#8D99AE"
             android:textSize="12sp" />
 
@@ -387,7 +387,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/product_sans_bold"
-                        android:text="الحساب والأمان"
+                        android:text="@string/profile_sec_account"
                         android:textColor="#FFFFFF"
                         android:textSize="14sp" />
 
@@ -395,7 +395,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/product_sans_egular"
-                        android:text="كلمة المرور وتخصيص الملف"
+                        android:text="@string/profile_sec_account_sub"
                         android:textColor="#7C889B"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -448,7 +448,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/product_sans_bold"
-                        android:text="جودة البث والعرض"
+                        android:text="@string/profile_sec_playback"
                         android:textColor="#FFFFFF"
                         android:textSize="14sp" />
 
@@ -457,7 +457,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/product_sans_egular"
-                        android:text="تلقائي ذكي (Auto HD)"
+                        android:text="@string/profile_q_auto"
                         android:textColor="#7C889B"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -510,7 +510,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/product_sans_bold"
-                        android:text="الإشعارات والصوت"
+                        android:text="@string/profile_sec_audio"
                         android:textColor="#FFFFFF"
                         android:textSize="14sp" />
 
@@ -519,7 +519,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/product_sans_egular"
-                        android:text="نقاء الصوت والإشعارات مفعّلة"
+                        android:text="@string/profile_sec_audio_on"
                         android:textColor="#7C889B"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -572,7 +572,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/product_sans_bold"
-                        android:text="اللغة والذاكرة المؤقتة"
+                        android:text="@string/profile_sec_lang"
                         android:textColor="#FFFFFF"
                         android:textSize="14sp" />
 
@@ -634,7 +634,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/product_sans_bold"
-                        android:text="الدعم الفني وحول التطبيق"
+                        android:text="@string/profile_sec_support"
                         android:textColor="#FFFFFF"
                         android:textSize="14sp" />
 
@@ -642,7 +642,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/product_sans_egular"
-                        android:text="Prime OTT • الإصدار 1.5.0"
+                        android:text="Prime OTT • v1.6.0"
                         android:textColor="#7C889B"
                         android:textSize="11sp" />
                 </LinearLayout>
@@ -663,7 +663,7 @@
             android:layout_marginTop="18dp"
             android:background="@drawable/wt_bg_btn_crimson"
             android:fontFamily="@font/product_sans_bold"
-            android:text="تسجيل الخروج"
+            android:text="@string/profile_logout"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
             android:textSize="14sp"

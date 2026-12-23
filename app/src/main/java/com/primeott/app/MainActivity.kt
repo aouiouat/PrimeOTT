@@ -57,6 +57,10 @@ class MainActivity : AppCompatActivity() {
     private var lastMoviesHeroColor: Int = Color.parseColor("#1B2838")
     private var lastSeriesHeroColor: Int = Color.parseColor("#1B2838")
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.primeott.app.presentation.common.LocaleHelper.applyLocale(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -145,9 +149,9 @@ class MainActivity : AppCompatActivity() {
     private fun showIncomingRoomInvitePopup(inv: com.primeott.app.presentation.friends.RoomInviteEntry) {
         if (isFinishing || isDestroyed) return
         android.app.AlertDialog.Builder(this)
-            .setTitle("دعوة لمشاهدة جماعية")
-            .setMessage("دعاك ${inv.fromDisplayName} للانضمام إلى غرفة «${inv.roomName}» (#${inv.roomCode})")
-            .setPositiveButton("انضمام الآن") { _, _ ->
+            .setTitle(getString(R.string.friends_invite_popup_title))
+            .setMessage(getString(R.string.friends_invite_popup_msg, inv.fromDisplayName, inv.roomName, inv.roomCode))
+            .setPositiveButton(getString(R.string.common_join_now)) { _, _ ->
                 kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
                     com.primeott.app.presentation.friends.FriendsManager.dismissRoomInvite(this@MainActivity, inv.inviteId)
                 }
@@ -155,7 +159,7 @@ class MainActivity : AppCompatActivity() {
                     putExtra(WatchRoomActivity.EXTRA_ROOM_CODE, inv.roomCode)
                 })
             }
-            .setNegativeButton("لاحقاً") { _, _ ->
+            .setNegativeButton(getString(R.string.common_later)) { _, _ ->
                 kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
                     com.primeott.app.presentation.friends.FriendsManager.dismissRoomInvite(this@MainActivity, inv.inviteId)
                 }

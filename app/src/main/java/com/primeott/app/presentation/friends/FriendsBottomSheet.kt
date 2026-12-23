@@ -50,7 +50,7 @@ object FriendsBottomSheet {
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            layoutDirection = com.primeott.app.presentation.common.LocaleHelper.layoutDirection(context)
             setBackgroundResource(R.drawable.wt_bg_sheet)
             setPadding(dp(18), dp(12), dp(18), dp(22))
         }
@@ -67,13 +67,13 @@ object FriendsBottomSheet {
         // Title
         val myHandle = FriendsManager.getCurrentUserKey(context)
         root.addView(TextView(context).apply {
-            text = if (activeRoomCode != null) "دعوة أصدقائك للغرفة #$activeRoomCode" else "الأصدقاء والطلبات"
+            text = if (activeRoomCode != null) context.getString(R.string.friends_invite_title, activeRoomCode) else context.getString(R.string.friends_title)
             setTextColor(Color.WHITE)
             textSize = 18f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
         })
         root.addView(TextView(context).apply {
-            text = "معرّفك لإضافتك: @$myHandle"
+            text = context.getString(R.string.friends_your_handle, myHandle)
             setTextColor(Color.parseColor("#93C5FD"))
             textSize = 12f
             typeface = fontRegular ?: Typeface.DEFAULT
@@ -89,7 +89,7 @@ object FriendsBottomSheet {
             }
         }
         val etAddFriend = EditText(context).apply {
-            hint = "أدخل اسم مستخدم أو إيميل صديقك..."
+            hint = context.getString(R.string.friends_add_hint)
             setTextColor(Color.WHITE)
             setHintTextColor(Color.parseColor("#6E7B91"))
             textSize = 13f
@@ -100,7 +100,7 @@ object FriendsBottomSheet {
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
         }
         val btnSendReq = TextView(context).apply {
-            text = "إضافة"
+            text = context.getString(R.string.friends_add_btn)
             setTextColor(Color.WHITE)
             textSize = 13f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
@@ -135,9 +135,9 @@ object FriendsBottomSheet {
                 }
             }
         }
-        val tabFriends = makeTab("الأصدقاء", 6)
-        val tabRequests = makeTab("الطلبات", 6)
-        val tabInvites = makeTab("دعوات الغرف", 0)
+        val tabFriends = makeTab(context.getString(R.string.friends_tab_friends), 6)
+        val tabRequests = makeTab(context.getString(R.string.friends_tab_requests), 6)
+        val tabInvites = makeTab(context.getString(R.string.friends_tab_invites), 0)
         tabRow.addView(tabFriends)
         tabRow.addView(tabRequests)
         tabRow.addView(tabInvites)
@@ -173,9 +173,12 @@ object FriendsBottomSheet {
                 tv.setTextColor(if (active) Color.WHITE else Color.parseColor("#B0BACB"))
             }
             val onlineCount = latestSnapshot.friends.count { it.isOnline }
-            tabFriends.text = if (latestSnapshot.friends.isNotEmpty()) "الأصدقاء ($onlineCount/${latestSnapshot.friends.size})" else "الأصدقاء"
-            tabRequests.text = if (latestSnapshot.incomingRequests.isNotEmpty()) "الطلبات (${latestSnapshot.incomingRequests.size})" else "الطلبات"
-            tabInvites.text = if (latestSnapshot.roomInvites.isNotEmpty()) "الدعوات (${latestSnapshot.roomInvites.size})" else "الدعوات"
+            val fLbl = context.getString(R.string.friends_tab_friends)
+            val rLbl = context.getString(R.string.friends_tab_requests)
+            val iLbl = context.getString(R.string.friends_tab_invites)
+            tabFriends.text = if (latestSnapshot.friends.isNotEmpty()) "$fLbl ($onlineCount/${latestSnapshot.friends.size})" else fLbl
+            tabRequests.text = if (latestSnapshot.incomingRequests.isNotEmpty()) "$rLbl (${latestSnapshot.incomingRequests.size})" else rLbl
+            tabInvites.text = if (latestSnapshot.roomInvites.isNotEmpty()) "$iLbl (${latestSnapshot.roomInvites.size})" else iLbl
         }
 
         fun addEmptyView(msg: String) {
@@ -199,7 +202,7 @@ object FriendsBottomSheet {
             when (currentTab) {
                 0 -> {
                     if (latestSnapshot.friends.isEmpty()) {
-                        addEmptyView("لا يوجد أصدقاء بعد.\nأدخل اسم مستخدم صديقك في الأعلى لإرسال طلب صداقة.")
+                        addEmptyView(context.getString(R.string.friends_empty_list))
                     } else {
                         for (f in latestSnapshot.friends) {
                             val card = LinearLayout(context).apply {
@@ -244,9 +247,9 @@ object FriendsBottomSheet {
                                 ellipsize = TextUtils.TruncateAt.END
                             })
                             val statusText = when {
-                                f.isOnline && f.activeRoomCode.isNotEmpty() -> "في غرفة #${f.activeRoomCode}"
-                                f.isOnline -> "متصل الآن"
-                                else -> "غير متصل"
+                                f.isOnline && f.activeRoomCode.isNotEmpty() -> context.getString(R.string.friends_in_room, f.activeRoomCode)
+                                f.isOnline -> context.getString(R.string.friends_online)
+                                else -> context.getString(R.string.friends_offline)
                             }
                             textCol.addView(TextView(context).apply {
                                 text = statusText
@@ -260,7 +263,7 @@ object FriendsBottomSheet {
 
                             if (!activeRoomCode.isNullOrBlank()) {
                                 card.addView(TextView(context).apply {
-                                    text = "دعوة"
+                                    text = context.getString(R.string.common_invite)
                                     setTextColor(Color.WHITE)
                                     textSize = 12f
                                     typeface = fontBold ?: Typeface.DEFAULT_BOLD
@@ -268,7 +271,7 @@ object FriendsBottomSheet {
                                     setPadding(dp(14), dp(7), dp(14), dp(7))
                                     setOnClickListener {
                                         isEnabled = false
-                                        text = "تم الإرسال"
+                                        text = context.getString(R.string.common_sent)
                                         scope.launch {
                                             val (ok, msg) = FriendsManager.sendRoomInvite(
                                                 context = context,
@@ -280,14 +283,14 @@ object FriendsBottomSheet {
                                             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                             if (!ok) {
                                                 isEnabled = true
-                                                text = "دعوة"
+                                                text = context.getString(R.string.common_invite)
                                             }
                                         }
                                     }
                                 })
                             } else if (f.isOnline && f.activeRoomCode.isNotEmpty()) {
                                 card.addView(TextView(context).apply {
-                                    text = "انضمام"
+                                    text = context.getString(R.string.common_join)
                                     setTextColor(Color.WHITE)
                                     textSize = 12f
                                     typeface = fontBold ?: Typeface.DEFAULT_BOLD
@@ -306,7 +309,7 @@ object FriendsBottomSheet {
                                 })
                             } else {
                                 card.addView(TextView(context).apply {
-                                    text = "حذف"
+                                    text = context.getString(R.string.common_delete)
                                     setTextColor(Color.parseColor("#FF8A80"))
                                     textSize = 11.5f
                                     typeface = fontBold ?: Typeface.DEFAULT_BOLD

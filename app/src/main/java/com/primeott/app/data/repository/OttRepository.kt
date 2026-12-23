@@ -76,6 +76,10 @@ object OttRepository {
         .followSslRedirects(true)
         .build()
 
+    fun clearHomeCache() {
+        cachedHomeSections = null
+    }
+
     fun initFavorites(context: Context) {
         if (favoriteChannelIds.isEmpty()) {
             favoriteChannelIds.addAll(SessionManager.getFavoriteIds(context))
