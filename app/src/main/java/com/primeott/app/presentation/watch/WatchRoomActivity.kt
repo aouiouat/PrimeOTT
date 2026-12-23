@@ -691,6 +691,7 @@ class WatchTogetherController(
             }
         }
 
+        (hostActivity as? com.primeott.app.MainActivity)?.setBottomNavVisible(false)
         syncClient.connectWebSocket(room.roomCode)
         initVoiceEngineForRoom(room.roomCode)
     }
@@ -703,6 +704,8 @@ class WatchTogetherController(
         tvRoomHostSubtitle.text = "• ${room.hostName}"
         tvRoomCodeBadge.text = "#${room.roomCode}"
         tvOnlineCountBadge.text = "${participantsMap.size}"
+        rootView.findViewById<TextView>(R.id.tvRoomStreamTitle)?.text =
+            room.streamTitle.ifBlank { "اختر فيلماً أو قناة للبدء" }
 
         tvRoomStatusBadge.text = when (room.status) {
             "PAUSED" -> "متوقف"
@@ -714,6 +717,104 @@ class WatchTogetherController(
         )
 
         btnHostControlsOpen.visibility = if (isHost) View.VISIBLE else View.GONE
+        renderParticipantsCircles()
+    }
+
+    private fun renderParticipantsCircles() {
+        val row = rootView.findViewById<LinearLayout>(R.id.participantsCircleRow) ?: return
+        row.removeAllViews()
+        fun dp(v: Int) = WatchRoomUtils.dp(hostContext, v)
+        val room = currentRoom
+
+        val participants = participantsMap.values.toList()
+        for (p in participants) {
+            val item = LinearLayout(hostContext).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(dp(54), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = dp(8)
+                }
+                setOnClickListener { rootView.findViewById<View>(R.id.btnParticipantsPill)?.performClick() }
+            }
+            val circleWrap = FrameLayout(hostContext).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+            }
+            val tvInit = TextView(hostContext).apply {
+                setBackgroundResource(if (p.isSpeaking) R.drawable.wt_bg_circle_green else R.drawable.wt_bg_avatar_circle)
+                text = p.userName.trim().take(1).uppercase(java.util.Locale.getDefault()).ifEmpty { "R" }
+                setTextColor(Color.WHITE)
+                textSize = 14f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                gravity = Gravity.CENTER
+                layoutParams = FrameLayout.LayoutParams(dp(40), dp(40))
+            }
+            val ivPhoto = android.widget.ImageView(hostContext).apply {
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                visibility = View.GONE
+                outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: android.graphics.Outline) {
+                        outline.setOval(0, 0, view.width, view.height)
+                    }
+                }
+                clipToOutline = true
+                layoutParams = FrameLayout.LayoutParams(dp(40), dp(40))
+            }
+            circleWrap.addView(tvInit)
+            circleWrap.addView(ivPhoto)
+            com.primeott.app.presentation.auth.AvatarStorageHelper.loadAvatarInto(
+                context = hostContext,
+                userKey = p.userName.lowercase(java.util.Locale.US),
+                ivPhoto = ivPhoto,
+                tvFallback = tvInit,
+                fallbackText = p.userName.trim().take(1).uppercase(java.util.Locale.getDefault()).ifEmpty { "R" }
+            )
+            item.addView(circleWrap)
+            item.addView(TextView(hostContext).apply {
+                text = p.userName
+                setTextColor(Color.parseColor("#CBD5E1"))
+                textSize = 10f
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                gravity = Gravity.CENTER
+                setPadding(0, dp(3), 0, 0)
+            })
+            row.addView(item)
+        }
+
+        // "+ Invite" circle at the end
+        val inviteItem = LinearLayout(hostContext).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(dp(54), ViewGroup.LayoutParams.WRAP_CONTENT)
+            setOnClickListener {
+                if (room != null) {
+                    com.primeott.app.presentation.friends.FriendsBottomSheet.show(
+                        context = hostContext,
+                        activeRoomCode = room.roomCode,
+                        activeRoomName = room.roomName,
+                        activeStreamTitle = room.streamTitle
+                    )
+                }
+            }
+        }
+        val plusWrap = FrameLayout(hostContext).apply {
+            setBackgroundResource(R.drawable.wt_bg_circle_glass)
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+        }
+        plusWrap.addView(android.widget.ImageView(hostContext).apply {
+            setImageResource(R.drawable.ic_wt_plus)
+            setColorFilter(Color.parseColor("#93C5FD"))
+            layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
+        })
+        inviteItem.addView(plusWrap)
+        inviteItem.addView(TextView(hostContext).apply {
+            text = hostContext.getString(R.string.common_invite)
+            setTextColor(Color.parseColor("#93C5FD"))
+            textSize = 10f
+            gravity = Gravity.CENTER
+            setPadding(0, dp(3), 0, 0)
+        })
+        row.addView(inviteItem)
     }
 
     private fun playStreamSourceInEngine(source: StreamSource, title: String, seekMs: Long = 0L) {
@@ -731,6 +832,7 @@ class WatchTogetherController(
             isDirectStream = true
         )
 
+        rootView.findViewById<TextView>(R.id.tvRoomStreamTitle)?.text = title
         playerUI.updatePlayerTitleText(title)
         playerUI.updateServerPillText("  ${readySource.label.ifBlank { "REYZO 1" }}")
         playerUI.setBuffering(true)
@@ -952,6 +1054,30 @@ class WatchTogetherController(
             val newMuted = !vm.isSpeakerMuted()
             vm.setSpeakerMuted(newMuted)
             updateSpeakerButtonUI(newMuted)
+        }
+
+        rootView.findViewById<View>(R.id.btnRoomMoreMenu)?.setOnClickListener {
+            val room = currentRoom ?: return@setOnClickListener
+            val isSpeakerOn = !(voiceChatManager?.isSpeakerMuted() ?: false)
+            dialogsManager.showRoomMoreMenuSheet(
+                isSpeakerOn = isSpeakerOn,
+                onToggleSound = { btnToggleSpeaker.performClick() },
+                onSync = { rootView.findViewById<View>(R.id.btnForceSyncNow)?.performClick() },
+                onChangeMovie = { openMediaPickerSheet() },
+                onServer = { playerUI.openServerPicker() },
+                onQuality = { playerUI.openQualityPicker() },
+                onSubtitles = { playerUI.openSubtitlesPicker() },
+                onPip = { playerUI.togglePipAspect() },
+                onShare = { copyInviteCodeAndLink(shareSheet = true) },
+                onSettings = {
+                    if (room.hostId == localUserId) {
+                        btnHostControlsOpen.performClick()
+                    } else {
+                        rootView.findViewById<View>(R.id.btnParticipantsPill)?.performClick()
+                    }
+                },
+                onLeaveRoom = { confirmLeaveRoom() }
+            )
         }
 
         rootView.findViewById<View>(R.id.btnToggleEmojiStrip).setOnClickListener {
@@ -1251,6 +1377,7 @@ class WatchTogetherController(
         syncClient.disconnectWebSocket()
         currentRoom = null
         layoutActiveRoomContainer.visibility = View.GONE
+        (hostActivity as? com.primeott.app.MainActivity)?.setBottomNavVisible(true)
         lobbyManager.showLobby()
     }
 

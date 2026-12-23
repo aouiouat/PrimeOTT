@@ -16,11 +16,11 @@
         android:layout_height="match_parent"
         android:orientation="vertical"
         android:paddingHorizontal="16dp"
-        android:paddingTop="18dp"
-        android:paddingBottom="88dp"
+        android:paddingTop="16dp"
+        android:paddingBottom="96dp"
         android:visibility="visible">
 
-        <!-- Header -->
+        <!-- Header: Title, Subtitle, Add-Friend & Refresh icons (+ Create when rooms exist) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -82,7 +82,6 @@
                 android:id="@+id/btnRefreshRooms"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
-                android:layout_marginEnd="8dp"
                 android:background="@drawable/wt_bg_circle_glass"
                 android:contentDescription="تحديث"
                 android:padding="10dp"
@@ -90,21 +89,24 @@
                 android:src="@drawable/ic_wt_refresh"
                 app:tint="#D0D7E2" />
 
+            <!-- Shown ONLY when rooms exist (avoids duplicate with empty-state Create button) -->
             <LinearLayout
                 android:id="@+id/btnCreateRoomOpen"
                 android:layout_width="wrap_content"
                 android:layout_height="40dp"
+                android:layout_marginStart="8dp"
                 android:background="@drawable/wt_bg_btn_crimson"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
                 android:orientation="horizontal"
-                android:paddingHorizontal="14dp">
+                android:paddingHorizontal="12dp"
+                android:visibility="gone">
 
                 <ImageView
-                    android:layout_width="17dp"
-                    android:layout_height="17dp"
-                    android:layout_marginEnd="6dp"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_marginEnd="5dp"
                     android:src="@drawable/ic_wt_plus"
                     app:tint="#FFFFFF" />
 
@@ -114,113 +116,47 @@
                     android:fontFamily="@font/product_sans_bold"
                     android:text="@string/wt_create_room"
                     android:textColor="#FFFFFF"
-                    android:textSize="13sp"
+                    android:textSize="12.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Quick Join + Search Card -->
+        <!-- Search Field -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:background="@drawable/wt_bg_glass_card"
-            android:orientation="vertical"
-            android:padding="14dp">
+            android:layout_height="42dp"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/wt_bg_pill_input"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp">
 
-            <!-- Join by Room Code -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginEnd="8dp"
+                android:src="@drawable/ic_wt_search"
+                app:tint="#6E7B91" />
 
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:background="@drawable/wt_bg_pill_input"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="12dp">
-
-                    <ImageView
-                        android:layout_width="16dp"
-                        android:layout_height="16dp"
-                        android:layout_marginEnd="8dp"
-                        android:src="@drawable/ic_wt_key"
-                        app:tint="#8D99AE" />
-
-                    <EditText
-                        android:id="@+id/etJoinByCodeInput"
-                        android:layout_width="0dp"
-                        android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        android:background="@null"
-                        android:fontFamily="@font/product_sans_egular"
-                        android:hint="@string/wt_hint_join_code"
-                        android:imeOptions="actionDone"
-                        android:inputType="textCapCharacters"
-                        android:singleLine="true"
-                        android:textColor="#FFFFFF"
-                        android:textColorHint="#6E7B91"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/btnJoinByCodeSubmit"
-                    android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
-                    android:layout_marginStart="8dp"
-                    android:background="@drawable/wt_bg_btn_crimson"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:fontFamily="@font/product_sans_bold"
-                    android:gravity="center"
-                    android:paddingHorizontal="18dp"
-                    android:text="@string/common_join"
-                    android:textColor="#FFFFFF"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <!-- Search Bar -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/wt_bg_pill_input"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="12dp">
-
-                <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:layout_marginEnd="8dp"
-                    android:src="@drawable/ic_wt_search"
-                    app:tint="#6E7B91" />
-
-                <EditText
-                    android:id="@+id/etRoomSearch"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:background="@null"
-                    android:fontFamily="@font/product_sans_egular"
-                    android:hint="@string/wt_hint_search_rooms"
-                    android:singleLine="true"
-                    android:textColor="#FFFFFF"
-                    android:textColorHint="#6E7B91"
-                    android:textSize="12.5sp" />
-            </LinearLayout>
+            <EditText
+                android:id="@+id/etRoomSearch"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@null"
+                android:fontFamily="@font/product_sans_egular"
+                android:hint="@string/wt_hint_search_rooms"
+                android:singleLine="true"
+                android:textColor="#FFFFFF"
+                android:textColorHint="#6E7B91"
+                android:textSize="12.5sp" />
         </LinearLayout>
 
         <!-- Filter Chips -->
         <HorizontalScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="12dp"
             android:scrollbars="none">
 
             <LinearLayout
@@ -294,7 +230,7 @@
             </LinearLayout>
         </HorizontalScrollView>
 
-        <!-- Active Rooms List & Empty State -->
+        <!-- Active Rooms List & Single-CTA Empty State -->
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
@@ -306,9 +242,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:clipToPadding="false"
-                android:paddingBottom="12dp" />
+                android:paddingBottom="8dp" />
 
-            <!-- Polished Empty State -->
+            <!-- Empty State with single Create Room button -->
             <LinearLayout
                 android:id="@+id/tvEmptyRoomsHint"
                 android:layout_width="match_parent"
@@ -317,17 +253,17 @@
                 android:background="@drawable/wt_bg_glass_card"
                 android:gravity="center"
                 android:orientation="vertical"
-                android:padding="28dp"
+                android:padding="26dp"
                 android:visibility="gone">
 
                 <FrameLayout
-                    android:layout_width="58dp"
-                    android:layout_height="58dp"
+                    android:layout_width="56dp"
+                    android:layout_height="56dp"
                     android:background="@drawable/wt_bg_live_pill">
 
                     <ImageView
-                        android:layout_width="28dp"
-                        android:layout_height="28dp"
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
                         android:layout_gravity="center"
                         android:src="@drawable/ic_wt_movie"
                         app:tint="#FF2A36" />
@@ -356,20 +292,77 @@
                 <TextView
                     android:id="@+id/btnEmptyCreateRoom"
                     android:layout_width="wrap_content"
-                    android:layout_height="40dp"
+                    android:layout_height="42dp"
                     android:layout_marginTop="16dp"
                     android:background="@drawable/wt_bg_btn_crimson"
                     android:clickable="true"
                     android:focusable="true"
                     android:fontFamily="@font/product_sans_bold"
                     android:gravity="center"
-                    android:paddingHorizontal="22dp"
+                    android:paddingHorizontal="24dp"
                     android:text="@string/wt_empty_cta"
                     android:textColor="#FFFFFF"
-                    android:textSize="13sp"
+                    android:textSize="13.5sp"
                     android:textStyle="bold" />
             </LinearLayout>
         </FrameLayout>
+
+        <!-- Bottom Room Code + Join Bar (above Bottom Nav) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/wt_bg_pill_input"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp">
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_marginEnd="8dp"
+                    android:src="@drawable/ic_wt_key"
+                    app:tint="#8D99AE" />
+
+                <EditText
+                    android:id="@+id/etJoinByCodeInput"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@null"
+                    android:fontFamily="@font/product_sans_egular"
+                    android:hint="@string/wt_hint_join_code"
+                    android:imeOptions="actionDone"
+                    android:inputType="textCapCharacters"
+                    android:singleLine="true"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#6E7B91"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/btnJoinByCodeSubmit"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/wt_bg_btn_crimson"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/product_sans_bold"
+                android:gravity="center"
+                android:paddingHorizontal="18dp"
+                android:text="@string/common_join"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- ================================================================ -->
@@ -382,21 +375,19 @@
         android:orientation="vertical"
         android:visibility="gone">
 
-        <!-- Sleek Compact Room Top Bar -->
+        <!-- 1. Clean Room Header: Close | Centered Name + Code (tap to copy) | Three-Dots Menu -->
         <LinearLayout
             android:id="@+id/roomTopBar"
             android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:background="#E60B0F18"
+            android:layout_height="54dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingHorizontal="12dp">
 
             <ImageButton
                 android:id="@+id/btnLeaveRoom"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:layout_marginEnd="8dp"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
                 android:background="@drawable/wt_bg_circle_glass"
                 android:contentDescription="مغادرة"
                 android:padding="9dp"
@@ -404,22 +395,29 @@
                 android:src="@drawable/ic_wt_exit"
                 app:tint="#FF6B74" />
 
+            <!-- Centered Room Name + Tappable Code -->
             <LinearLayout
+                android:id="@+id/btnCopyCodePill"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:orientation="vertical">
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingHorizontal="10dp">
 
                 <TextView
                     android:id="@+id/tvRoomHeaderTitle"
-                    android:layout_width="match_parent"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:fontFamily="@font/product_sans_bold"
+                    android:gravity="center"
                     android:singleLine="true"
                     android:text="غرفة المشاهدة"
                     android:textColor="#FFFFFF"
-                    android:textSize="14sp"
+                    android:textSize="14.5sp"
                     android:textStyle="bold" />
 
                 <LinearLayout
@@ -429,102 +427,45 @@
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
-                    <View
-                        android:id="@+id/vRoomLiveDot"
-                        android:layout_width="7dp"
-                        android:layout_height="7dp"
-                        android:layout_marginEnd="5dp"
-                        android:background="@drawable/wt_bg_live_dot" />
-
                     <TextView
-                        android:id="@+id/tvRoomStatusBadge"
+                        android:id="@+id/tvRoomCodeBadge"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/product_sans_bold"
-                        android:text="@string/wt_room_live"
-                        android:textColor="#FF4D57"
+                        android:text="#CODE"
+                        android:textColor="#93C5FD"
                         android:textSize="11sp" />
 
-                    <TextView
-                        android:id="@+id/tvRoomHostSubtitle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:ellipsize="end"
-                        android:fontFamily="@font/product_sans_egular"
-                        android:singleLine="true"
-                        android:text="• المضيف"
-                        android:textColor="#8D99AE"
-                        android:textSize="11sp" />
+                    <ImageView
+                        android:layout_width="11dp"
+                        android:layout_height="11dp"
+                        android:layout_marginStart="4dp"
+                        android:src="@drawable/ic_wt_copy"
+                        app:tint="#93C5FD" />
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Tappable Room Code Pill -->
-            <LinearLayout
-                android:id="@+id/btnCopyCodePill"
-                android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/wt_bg_btn_glass"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:orientation="horizontal"
-                android:paddingHorizontal="10dp">
-
-                <TextView
-                    android:id="@+id/tvRoomCodeBadge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="@font/product_sans_bold"
-                    android:text="#CODE"
-                    android:textColor="#FFFFFF"
-                    android:textSize="11.5sp" />
-
-                <ImageView
-                    android:layout_width="13dp"
-                    android:layout_height="13dp"
-                    android:layout_marginStart="5dp"
-                    android:src="@drawable/ic_wt_copy"
-                    app:tint="#B0BACB" />
-            </LinearLayout>
-
-            <!-- Participants Pill -->
-            <LinearLayout
-                android:id="@+id/btnParticipantsPill"
-                android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:background="@drawable/wt_bg_live_pill"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:orientation="horizontal"
-                android:paddingHorizontal="10dp">
-
-                <ImageView
-                    android:layout_width="14dp"
-                    android:layout_height="14dp"
-                    android:layout_marginEnd="4dp"
-                    android:src="@drawable/ic_wt_people"
-                    app:tint="#FFFFFF" />
-
-                <TextView
-                    android:id="@+id/tvOnlineCountBadge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="@font/product_sans_bold"
-                    android:text="1"
-                    android:textColor="#FFFFFF"
-                    android:textSize="11.5sp" />
-            </LinearLayout>
+            <!-- Three-Dots Room Menu Button -->
+            <ImageButton
+                android:id="@+id/btnRoomMoreMenu"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="@drawable/wt_bg_circle_glass"
+                android:contentDescription="القائمة"
+                android:padding="9dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_wt_more_vert"
+                app:tint="#FFFFFF" />
         </LinearLayout>
 
-        <!-- Cinema Video Player Frame (16:9) -->
+        <!-- 2. Video Player with Rounded Corners -->
         <FrameLayout
             android:id="@+id/playerFrameContainer"
             android:layout_width="match_parent"
-            android:layout_height="230dp"
-            android:background="#000000">
+            android:layout_height="220dp"
+            android:layout_marginHorizontal="12dp"
+            android:background="#000000"
+            android:clipToOutline="true">
 
             <androidx.media3.ui.PlayerView
                 android:id="@+id/watchPlayerView"
@@ -541,214 +482,238 @@
                 android:focusable="false" />
         </FrameLayout>
 
-        <!-- Voice & Quick Actions Dock -->
+        <!-- 3. Under Video: Movie Title + Live Indicator -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="54dp"
-            android:background="#F00D121D"
+            android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="12dp">
+            android:paddingHorizontal="14dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="6dp">
 
-            <!-- Mic Toggle -->
-            <ImageButton
-                android:id="@+id/btnToggleMic"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
-                android:layout_marginEnd="8dp"
-                android:background="@drawable/wt_bg_circle_glass"
-                android:contentDescription="الميكروفون"
-                android:padding="9dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_wt_mic_off"
-                app:tint="#FF8A80" />
-
-            <!-- Speaker Toggle -->
-            <ImageButton
-                android:id="@+id/btnToggleSpeaker"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
-                android:layout_marginEnd="10dp"
-                android:background="@drawable/wt_bg_circle_glass"
-                android:contentDescription="السماعة"
-                android:padding="9dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_wt_speaker_on"
-                app:tint="#FFFFFF" />
-
-            <!-- Live Speaking Status Pill -->
-            <TextView
-                android:id="@+id/tvVoiceSpeakingIndicator"
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFamily="@font/product_sans_egular"
-                android:singleLine="true"
-                android:text="@string/wt_voice_ready"
-                android:textColor="#9AA5B8"
-                android:textSize="12sp" />
+                android:orientation="vertical">
 
-            <!-- Media Picker (Movies / Live TV) -->
-            <ImageButton
-                android:id="@+id/btnOpenMediaPicker"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/wt_bg_circle_glass"
-                android:contentDescription="اختيار فيلم أو قناة"
-                android:padding="9dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_wt_movie"
-                app:tint="#FFFFFF" />
+                <TextView
+                    android:id="@+id/tvRoomStreamTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:singleLine="true"
+                    android:text="اختر فيلماً أو قناة للبدء"
+                    android:textColor="#FFFFFF"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
 
-            <!-- Force Sync -->
-            <ImageButton
-                android:id="@+id/btnForceSyncNow"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/wt_bg_circle_glass"
-                android:contentDescription="مزامنة"
-                android:padding="9dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_wt_sync"
-                app:tint="#80D8FF" />
+                <TextView
+                    android:id="@+id/tvVoiceSpeakingIndicator"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/product_sans_egular"
+                    android:singleLine="true"
+                    android:text="@string/wt_voice_ready"
+                    android:textColor="#8D99AE"
+                    android:textSize="11sp" />
+            </LinearLayout>
 
-            <!-- Invite Friends -->
-            <ImageButton
-                android:id="@+id/btnInviteFriends"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/wt_bg_circle_glass"
-                android:contentDescription="دعوة صديق"
-                android:padding="9dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_friend_add"
-                app:tint="#34D399" />
-
-            <!-- Share Invite -->
-            <ImageButton
-                android:id="@+id/btnInviteShare"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/wt_bg_circle_glass"
-                android:contentDescription="مشاركة"
-                android:padding="9dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_wt_share"
-                app:tint="#FFFFFF" />
-
-            <!-- Host Settings (visible only for Host) -->
-            <ImageButton
-                android:id="@+id/btnHostControlsOpen"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/wt_bg_circle_glass"
-                android:contentDescription="إعدادات المضيف"
-                android:padding="9dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_wt_settings"
-                android:visibility="gone"
-                app:tint="#FFD54F" />
-        </LinearLayout>
-
-        <!-- Subtle Divider -->
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:background="#14FFFFFF" />
-
-        <!-- Full-Height Modern Live Chat Area -->
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/rvChatMessages"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:clipToPadding="false"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="10dp" />
-
-        <!-- Collapsible Quick Emoji Reaction Strip -->
-        <HorizontalScrollView
-            android:id="@+id/emojiReactionStrip"
-            android:layout_width="match_parent"
-            android:layout_height="42dp"
-            android:background="#CC0D121E"
-            android:scrollbars="none"
-            android:visibility="gone">
-
+            <!-- Live Pill -->
             <LinearLayout
+                android:id="@+id/btnParticipantsPill"
                 android:layout_width="wrap_content"
-                android:layout_height="match_parent"
+                android:layout_height="26dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/wt_bg_live_pill"
+                android:clickable="true"
+                android:focusable="true"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingHorizontal="10dp">
 
-                <TextView android:id="@+id/btnEmojiFire" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="🔥" android:textSize="20sp" />
-                <TextView android:id="@+id/btnEmojiHeart" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="❤️" android:textSize="20sp" />
-                <TextView android:id="@+id/btnEmojiLaugh" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="😂" android:textSize="20sp" />
-                <TextView android:id="@+id/btnEmojiClap" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="👏" android:textSize="20sp" />
-                <TextView android:id="@+id/btnEmojiPopcorn" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="🍿" android:textSize="20sp" />
-                <TextView android:id="@+id/btnEmojiCinema" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="🎬" android:textSize="20sp" />
-                <TextView android:id="@+id/btnEmojiShock" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="😱" android:textSize="20sp" />
-                <TextView android:id="@+id/btnEmojiParty" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="🎉" android:textSize="20sp" />
-            </LinearLayout>
-        </HorizontalScrollView>
+                <View
+                    android:id="@+id/vRoomLiveDot"
+                    android:layout_width="7dp"
+                    android:layout_height="7dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/wt_bg_live_dot" />
 
-        <!-- Modern Chat Composer Bar -->
-        <LinearLayout
-            android:id="@+id/chatComposerBar"
+                <TextView
+                    android:id="@+id/tvRoomStatusBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:text="@string/wt_room_live"
+                    android:textColor="#FF4D57"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/tvOnlineCountBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:text="1"
+                    android:textColor="#FFFFFF"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- 4. Participants as Circles + Invite Circle -->
+        <HorizontalScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="#F50B0F18"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="8dp">
+            android:clipToPadding="false"
+            android:paddingHorizontal="14dp"
+            android:paddingBottom="8dp"
+            android:scrollbars="none">
 
-            <ImageButton
-                android:id="@+id/btnToggleEmojiStrip"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
-                android:layout_marginEnd="8dp"
-                android:background="@drawable/wt_bg_circle_glass"
-                android:contentDescription="تفاعلات"
-                android:padding="9dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_wt_emoji"
-                app:tint="#FFD54F" />
+            <LinearLayout
+                android:id="@+id/participantsCircleRow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
 
-            <EditText
-                android:id="@+id/etChatMessageInput"
-                android:layout_width="0dp"
-                android:layout_height="40dp"
+        <!-- Hidden legacy action views kept for zero-break compatibility with existing controller bindings -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone">
+            <TextView android:id="@+id/tvRoomHostSubtitle" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+            <ImageButton android:id="@+id/btnToggleSpeaker" android:layout_width="1dp" android:layout_height="1dp" />
+            <ImageButton android:id="@+id/btnOpenMediaPicker" android:layout_width="1dp" android:layout_height="1dp" />
+            <ImageButton android:id="@+id/btnForceSyncNow" android:layout_width="1dp" android:layout_height="1dp" />
+            <ImageButton android:id="@+id/btnInviteFriends" android:layout_width="1dp" android:layout_height="1dp" />
+            <ImageButton android:id="@+id/btnInviteShare" android:layout_width="1dp" android:layout_height="1dp" />
+            <ImageButton android:id="@+id/btnHostControlsOpen" android:layout_width="1dp" android:layout_height="1dp" />
+        </LinearLayout>
+
+        <!-- 5. Chat Panel with Rounded Top Corners + Message Bubbles + Bottom Mic & Composer Row -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="@drawable/wt_bg_sheet"
+            android:orientation="vertical"
+            android:paddingTop="8dp">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rvChatMessages"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
                 android:layout_weight="1"
-                android:background="@drawable/wt_bg_pill_input"
-                android:fontFamily="@font/product_sans_egular"
-                android:hint="@string/wt_chat_hint"
-                android:imeOptions="actionSend"
-                android:inputType="textCapSentences"
-                android:paddingHorizontal="14dp"
-                android:singleLine="true"
-                android:textColor="#FFFFFF"
-                android:textColorHint="#6E7B91"
-                android:textSize="13sp" />
+                android:clipToPadding="false"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp" />
 
-            <ImageButton
-                android:id="@+id/btnSendChatMessage"
-                android:layout_width="40dp"
+            <!-- Collapsible Quick Emoji Reaction Strip -->
+            <HorizontalScrollView
+                android:id="@+id/emojiReactionStrip"
+                android:layout_width="match_parent"
                 android:layout_height="40dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/wt_bg_circle_crimson"
-                android:contentDescription="إرسال"
-                android:padding="10dp"
-                android:scaleType="centerInside"
-                android:src="@drawable/ic_wt_send"
-                app:tint="#FFFFFF" />
+                android:background="#CC0D121E"
+                android:scrollbars="none"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="10dp">
+
+                    <TextView android:id="@+id/btnEmojiFire" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="🔥" android:textSize="20sp" />
+                    <TextView android:id="@+id/btnEmojiHeart" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="❤️" android:textSize="20sp" />
+                    <TextView android:id="@+id/btnEmojiLaugh" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="😂" android:textSize="20sp" />
+                    <TextView android:id="@+id/btnEmojiClap" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="👏" android:textSize="20sp" />
+                    <TextView android:id="@+id/btnEmojiPopcorn" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="🍿" android:textSize="20sp" />
+                    <TextView android:id="@+id/btnEmojiCinema" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="🎬" android:textSize="20sp" />
+                    <TextView android:id="@+id/btnEmojiShock" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="😱" android:textSize="20sp" />
+                    <TextView android:id="@+id/btnEmojiParty" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="🎉" android:textSize="20sp" />
+                </LinearLayout>
+            </HorizontalScrollView>
+
+            <!-- 6. Bottom Row: Large Mic Button + Message Field with Emoji & Send -->
+            <LinearLayout
+                android:id="@+id/chatComposerBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="10dp">
+
+                <!-- Large Mic Button -->
+                <ImageButton
+                    android:id="@+id/btnToggleMic"
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/wt_bg_circle_glass"
+                    android:contentDescription="الميكروفون"
+                    android:padding="11dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_wt_mic_off"
+                    app:tint="#FF8A80" />
+
+                <!-- Pill Message Field containing Emoji + Input + Send -->
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="46dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/wt_bg_pill_input"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="6dp"
+                    android:paddingEnd="5dp">
+
+                    <ImageButton
+                        android:id="@+id/btnToggleEmojiStrip"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:background="@android:color/transparent"
+                        android:contentDescription="تفاعلات"
+                        android:padding="7dp"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/ic_wt_emoji"
+                        app:tint="#FFD54F" />
+
+                    <EditText
+                        android:id="@+id/etChatMessageInput"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@null"
+                        android:fontFamily="@font/product_sans_egular"
+                        android:hint="@string/wt_chat_hint"
+                        android:imeOptions="actionSend"
+                        android:inputType="textCapSentences"
+                        android:paddingHorizontal="8dp"
+                        android:singleLine="true"
+                        android:textColor="#FFFFFF"
+                        android:textColorHint="#6E7B91"
+                        android:textSize="13sp" />
+
+                    <ImageButton
+                        android:id="@+id/btnSendChatMessage"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:background="@drawable/wt_bg_circle_crimson"
+                        android:contentDescription="إرسال"
+                        android:padding="8dp"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/ic_wt_send"
+                        app:tint="#FFFFFF" />
+                </LinearLayout>
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>

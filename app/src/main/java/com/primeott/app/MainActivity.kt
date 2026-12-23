@@ -45,7 +45,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private var activeTag: String = ""
-    private val tabOrder = listOf("HOME", "MOVIES", "SERIES", "LIVE", "ROOMS", "PROFILE")
+    private val tabOrder = listOf("HOME", "LIBRARY", "LIVE", "ROOMS", "PROFILE")
     private var circleSlideAnimator: ValueAnimator? = null
     private var ambientColorAnimator: ValueAnimator? = null
 
@@ -104,8 +104,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.navTabHome.setOnClickListener { switchToTab("HOME", animate = true) }
-        binding.navTabMovies.setOnClickListener { switchToTab("MOVIES", animate = true) }
-        binding.navTabSeries.setOnClickListener { switchToTab("SERIES", animate = true) }
+        binding.navTabLibrary.setOnClickListener { switchToTab("LIBRARY", animate = true) }
         binding.navTabLive.setOnClickListener { switchToTab("LIVE", animate = true) }
         binding.navTabMatches.setOnClickListener { switchToTab("ROOMS", animate = true) }
         binding.navTabWatch.setOnClickListener { switchToTab("PROFILE", animate = true) }
@@ -176,6 +175,10 @@ class MainActivity : AppCompatActivity() {
         updateAmbientColorForTab("HOME", extractedColor)
     }
 
+    fun setBottomNavVisible(visible: Boolean) {
+        binding.floatingBottomBar.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
     /**
      * تحديث لون خلفية التطبيق حسب أول فيلم في Home أو Movies أو Series
      */
@@ -185,7 +188,7 @@ class MainActivity : AppCompatActivity() {
             "MOVIES" -> lastMoviesHeroColor = extractedColor
             "SERIES" -> lastSeriesHeroColor = extractedColor
         }
-        if (activeTag == tabTag) {
+        if (activeTag == tabTag || (activeTag == "LIBRARY" && (tabTag == "MOVIES" || tabTag == "SERIES"))) {
             animateAmbientThemeTo(extractedColor)
         }
     }
@@ -256,8 +259,7 @@ class MainActivity : AppCompatActivity() {
         if (target == null) {
             target = when (tag) {
                 "HOME" -> HomeFragment()
-                "MOVIES" -> VodFragment.newInstance(false)
-                "SERIES" -> VodFragment.newInstance(true)
+                "LIBRARY" -> com.primeott.app.presentation.sections.LibraryFragment()
                 "LIVE" -> LiveTvFragment()
                 "ROOMS" -> WatchRoomsFragment()
                 "PROFILE" -> ProfileFragment()
@@ -295,8 +297,7 @@ class MainActivity : AppCompatActivity() {
 
         val tabThemeColor = when (tag) {
             "HOME" -> lastHomeHeroColor
-            "MOVIES" -> lastMoviesHeroColor
-            "SERIES" -> lastSeriesHeroColor
+            "LIBRARY" -> lastMoviesHeroColor
             else -> Color.parseColor("#182230")
         }
         animateAmbientThemeTo(tabThemeColor)
@@ -305,54 +306,58 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateBottomBarIcons(tag: String, animate: Boolean, tabDistance: Int) {
-        val activeTint = ColorStateList.valueOf(Color.parseColor("#FF1E27"))
-        val inactiveTint = ColorStateList.valueOf(Color.parseColor("#D0D7E2"))
+        val activeColor = Color.parseColor("#FF1E27")
+        val inactiveColor = Color.parseColor("#D0D7E2")
+        val activeTint = ColorStateList.valueOf(activeColor)
+        val inactiveTint = ColorStateList.valueOf(inactiveColor)
+
+        data class NavTabItem(val tag: String, val container: View, val icon: android.widget.ImageView, val label: android.widget.TextView)
 
         val tabs = listOf(
-            Triple("HOME", binding.navTabHome, binding.ivNavHome),
-            Triple("MOVIES", binding.navTabMovies, binding.ivNavMovies),
-            Triple("SERIES", binding.navTabSeries, binding.ivNavSeries),
-            Triple("LIVE", binding.navTabLive, binding.ivNavLive),
-            Triple("ROOMS", binding.navTabMatches, binding.ivNavMatches),
-            Triple("PROFILE", binding.navTabWatch, binding.ivNavProfile)
+            NavTabItem("HOME", binding.navTabHome, binding.ivNavHome, binding.tvNavHome),
+            NavTabItem("LIBRARY", binding.navTabLibrary, binding.ivNavLibrary, binding.tvNavLibrary),
+            NavTabItem("LIVE", binding.navTabLive, binding.ivNavLive, binding.tvNavLive),
+            NavTabItem("ROOMS", binding.navTabMatches, binding.ivNavMatches, binding.tvNavMatches),
+            NavTabItem("PROFILE", binding.navTabWatch, binding.ivNavProfile, binding.tvNavProfile)
         )
 
         var selectedTabView: View = binding.navTabHome
 
-        tabs.forEach { (tabTag, tabContainer, iconView) ->
-            val isSelected = (tabTag == tag)
-            iconView.isSelected = isSelected
-            ImageViewCompat.setImageTintList(iconView, if (isSelected) activeTint else inactiveTint)
+        tabs.forEach { item ->
+            val isSelected = (item.tag == tag)
+            item.icon.isSelected = isSelected
+            ImageViewCompat.setImageTintList(item.icon, if (isSelected) activeTint else inactiveTint)
+            item.label.setTextColor(if (isSelected) activeColor else inactiveColor)
 
-            iconView.animate().cancel()
-            iconView.rotation = 0f
-            iconView.translationY = 0f
+            item.icon.animate().cancel()
+            item.icon.rotation = 0f
+            item.icon.translationY = 0f
             if (isSelected) {
-                selectedTabView = tabContainer
+                selectedTabView = item.container
                 if (animate) {
-                    iconView.scaleX = 0.90f
-                    iconView.scaleY = 0.90f
-                    iconView.animate()
-                        .scaleX(1.10f)
-                        .scaleY(1.10f)
+                    item.icon.scaleX = 0.90f
+                    item.icon.scaleY = 0.90f
+                    item.icon.animate()
+                        .scaleX(1.08f)
+                        .scaleY(1.08f)
                         .setDuration(310L)
                         .setInterpolator(OvershootInterpolator(1.2f))
                         .start()
                 } else {
-                    iconView.scaleX = 1.10f
-                    iconView.scaleY = 1.10f
+                    item.icon.scaleX = 1.08f
+                    item.icon.scaleY = 1.08f
                 }
             } else {
                 if (animate) {
-                    iconView.animate()
+                    item.icon.animate()
                         .scaleX(1.0f)
                         .scaleY(1.0f)
                         .setDuration(260L)
                         .setInterpolator(DecelerateInterpolator())
                         .start()
                 } else {
-                    iconView.scaleX = 1.0f
-                    iconView.scaleY = 1.0f
+                    item.icon.scaleX = 1.0f
+                    item.icon.scaleY = 1.0f
                 }
             }
         }

@@ -304,9 +304,11 @@ class WatchLobbyManager(
             if (matchesQuery) newFiltered.add(room)
         }
         activeRoomsAdapter.submitList(newFiltered)
-        tvEmptyRoomsHint.visibility = if (newFiltered.isEmpty()) View.VISIBLE else View.GONE
+        val isEmpty = newFiltered.isEmpty()
+        tvEmptyRoomsHint.visibility = if (isEmpty) View.VISIBLE else View.GONE
+        rootView.findViewById<View>(R.id.btnCreateRoomOpen)?.visibility = if (isEmpty) View.GONE else View.VISIBLE
         val totalViewers = newFiltered.sumOf { it.onlineCount }
-        tvLobbyStatsSummary.text = if (newFiltered.isEmpty()) {
+        tvLobbyStatsSummary.text = if (isEmpty) {
             hostContext.getString(R.string.wt_subtitle)
         } else {
             hostContext.getString(R.string.wt_stats_summary, newFiltered.size, totalViewers)

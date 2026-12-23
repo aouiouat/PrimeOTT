@@ -35,6 +35,7 @@ import com.primeott.app.data.remote.SessionManager
 import com.primeott.app.presentation.friends.FriendsBottomSheet
 import com.primeott.app.presentation.friends.FriendsManager
 import com.primeott.app.presentation.watch.WatchRoomUtils
+import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -186,7 +187,8 @@ object ProfileSettingsBinder {
 
         val tvStatFav = rootView.findViewById<TextView>(R.id.tvStatFavCount)
         val tvStatHistory = rootView.findViewById<TextView>(R.id.tvStatHistoryCount)
-        val tvStatQuality = rootView.findViewById<TextView>(R.id.tvStatQualityLabel)
+        val tvStatFriends = rootView.findViewById<TextView>(R.id.tvStatFriendsCount)
+        val tvFriendsBadge = rootView.findViewById<TextView>(R.id.tvFriendsSummaryBadge)
         val tvSubPlayback = rootView.findViewById<TextView>(R.id.tvSubPlayback)
         val tvSubAudio = rootView.findViewById<TextView>(R.id.tvSubAudio)
         val tvSubLang = rootView.findViewById<TextView>(R.id.tvSubLang)
@@ -295,15 +297,22 @@ object ProfileSettingsBinder {
             tvStatHistory?.text = "${SessionManager.getWatchHistoryList(hostContext).size}"
 
             val qIdx = acc?.optInt("prefQualityIdx", 0) ?: 0
-            val qShort = when (qIdx) { 1 -> "1080p"; 2 -> "720p"; 3 -> "480p"; else -> "Auto" }
             val qFull = when (qIdx) {
                 1 -> hostContext.getString(R.string.profile_q_1080)
                 2 -> hostContext.getString(R.string.profile_q_720)
                 3 -> hostContext.getString(R.string.profile_q_480)
                 else -> hostContext.getString(R.string.profile_q_auto)
             }
-            tvStatQuality?.text = qShort
             tvSubPlayback?.text = qFull
+
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                val snap = FriendsManager.fetchFriendsData(hostContext)
+                tvStatFriends?.text = "${snap.friends.size}"
+                val reqCount = snap.incomingRequests.size
+                if (reqCount > 0) {
+                    tvFriendsBadge?.text = "${snap.friends.size} • $reqCount طلبات"
+                }
+            }
 
             val notif = acc?.optBoolean("notifEnabled", true) ?: true
             val voice = acc?.optBoolean("voiceClear", true) ?: true
@@ -495,7 +504,9 @@ object ProfileSettingsBinder {
             sheet.show()
         }
         rootView.findViewById<View>(R.id.cardSectionPlayback)?.setOnClickListener(openQualitySheet)
-        rootView.findViewById<View>(R.id.tileQuickQuality)?.setOnClickListener(openQualitySheet)
+        rootView.findViewById<View>(R.id.tileQuickFriends)?.setOnClickListener {
+            FriendsBottomSheet.show(hostContext)
+        }
 
         // 3. Audio & Notifications Sheet
         rootView.findViewById<View>(R.id.cardSectionAudioNotif)?.setOnClickListener {
@@ -578,7 +589,7 @@ object ProfileSettingsBinder {
         // 5. Support & About Sheet
         rootView.findViewById<View>(R.id.cardSectionSupport)?.setOnClickListener {
             val (sheet, root) = createStyledSheet(hostContext)
-            addSheetHeader(root, "الدعم الفني وحول التطبيق", "REYZO • v2.2.0")
+            addSheetHeader(root, "الدعم الفني وحول التطبيق", "REYZO • v2.3.0")
             root.addView(makeSheetOption("مراسلة الدعم عبر تيليجرام (@REYZO_Support)") {
                 sheet.dismiss()
                 runCatching { hostContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/REYZO_Support"))) }

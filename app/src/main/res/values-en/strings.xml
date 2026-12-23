@@ -56,6 +56,15 @@
     <string name="profile_card_edit">Edit Profile</string>
     <string name="profile_card_edit_sub">Name &amp; Photo</string>
     <string name="profile_settings_header">App Settings</string>
+    <string name="profile_group_account">Account</string>
+    <string name="common_edit">Edit</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_library">Library</string>
+    <string name="nav_live">Live TV</string>
+    <string name="nav_watch">Watch</string>
+    <string name="nav_account">Account</string>
+    <string name="lib_movies">Movies</string>
+    <string name="lib_series">Series</string>
     <string name="profile_sec_account">Account &amp; Security</string>
     <string name="profile_sec_account_sub">Password &amp; profile</string>
     <string name="profile_sec_playback">Video Quality</string>

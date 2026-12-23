@@ -56,6 +56,15 @@
     <string name="profile_card_edit">تعديل الحساب</string>
     <string name="profile_card_edit_sub">الاسم والصورة</string>
     <string name="profile_settings_header">إعدادات التطبيق</string>
+    <string name="profile_group_account">الحساب</string>
+    <string name="common_edit">تعديل</string>
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_library">المكتبة</string>
+    <string name="nav_live">مباشر</string>
+    <string name="nav_watch">جماعي</string>
+    <string name="nav_account">حسابي</string>
+    <string name="lib_movies">الأفلام</string>
+    <string name="lib_series">المسلسلات</string>
     <string name="profile_sec_account">الحساب والأمان</string>
     <string name="profile_sec_account_sub">كلمة المرور وتخصيص الملف</string>
     <string name="profile_sec_playback">جودة البث والعرض</string>

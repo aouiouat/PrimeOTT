@@ -533,4 +533,106 @@ class WatchRoomDialogs(
         root.addView(makeSecondaryButton("إلغاء") { sheet.dismiss() })
         sheet.show()
     }
+
+    /**
+     * Screen 4: Room Menu Bottom Sheet (3-column grid + Leave Room button at bottom)
+     */
+    fun showRoomMoreMenuSheet(
+        isSpeakerOn: Boolean,
+        onToggleSound: () -> Unit,
+        onSync: () -> Unit,
+        onChangeMovie: () -> Unit,
+        onServer: () -> Unit,
+        onQuality: () -> Unit,
+        onSubtitles: () -> Unit,
+        onPip: () -> Unit,
+        onShare: () -> Unit,
+        onSettings: () -> Unit,
+        onLeaveRoom: () -> Unit
+    ) {
+        val (sheet, root) = createStyledSheet()
+        root.addView(makeSheetTitle("خيارات الغرفة"))
+
+        data class MenuItem(val label: String, val iconRes: Int, val tintHex: String, val action: () -> Unit)
+
+        val items = listOf(
+            MenuItem(if (isSpeakerOn) "الصوت" else "مكتوم", if (isSpeakerOn) R.drawable.ic_wt_speaker_on else R.drawable.ic_wt_speaker_off, if (isSpeakerOn) "#FFFFFF" else "#FF8A80", onToggleSound),
+            MenuItem("المزامنة", R.drawable.ic_wt_sync, "#80D8FF", onSync),
+            MenuItem("تغيير الفيلم", R.drawable.ic_wt_movie, "#FF4D57", onChangeMovie),
+            MenuItem("السيرفر", R.drawable.ic_wt_tv, "#93C5FD", onServer),
+            MenuItem("الجودة", R.drawable.ic_wt_settings, "#A78BFA", onQuality),
+            MenuItem("الترجمة", R.drawable.ic_auth_lang, "#FBBF24", onSubtitles),
+            MenuItem("صورة داخل صورة", R.drawable.ic_wt_play, "#34D399", onPip),
+            MenuItem("مشاركة", R.drawable.ic_wt_share, "#FFFFFF", onShare),
+            MenuItem("الإعدادات", R.drawable.ic_auth_shield, "#FFD54F", onSettings)
+        )
+
+        // 3-column grid (3 rows x 3 columns)
+        for (rowIdx in 0 until 3) {
+            val row = LinearLayout(hostContext).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) }
+            }
+            for (colIdx in 0 until 3) {
+                val item = items[rowIdx * 3 + colIdx]
+                val tile = LinearLayout(hostContext).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setBackgroundResource(R.drawable.wt_bg_glass_card)
+                    setPadding(dp(8), dp(14), dp(8), dp(12))
+                    isClickable = true
+                    isFocusable = true
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        if (colIdx < 2) marginEnd = dp(8)
+                    }
+                    setOnClickListener {
+                        sheet.dismiss()
+                        item.action()
+                    }
+                }
+                val iconWrap = FrameLayout(hostContext).apply {
+                    setBackgroundResource(R.drawable.wt_bg_circle_glass)
+                    layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { bottomMargin = dp(7) }
+                }
+                iconWrap.addView(ImageView(hostContext).apply {
+                    setImageResource(item.iconRes)
+                    setColorFilter(Color.parseColor(item.tintHex))
+                    layoutParams = FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER)
+                })
+                tile.addView(iconWrap)
+                tile.addView(TextView(hostContext).apply {
+                    text = item.label
+                    setTextColor(Color.WHITE)
+                    textSize = 11.5f
+                    typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                })
+                row.addView(tile)
+            }
+            root.addView(row)
+        }
+
+        // Leave Room button at bottom
+        root.addView(TextView(hostContext).apply {
+            text = "مغادرة الغرفة"
+            setTextColor(Color.parseColor("#FF4D57"))
+            textSize = 14f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_btn_outlined_crimson)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply {
+                topMargin = dp(8)
+            }
+            setOnClickListener {
+                sheet.dismiss()
+                onLeaveRoom()
+            }
+        })
+
+        sheet.show()
+    }
 }

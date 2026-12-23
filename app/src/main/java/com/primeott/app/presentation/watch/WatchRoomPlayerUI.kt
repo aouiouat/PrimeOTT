@@ -169,12 +169,22 @@ class WatchRoomPlayerUI(
             layoutParams = LinearLayout.LayoutParams(WatchRoomUtils.dp(hostContext, 32), WatchRoomUtils.dp(hostContext, 32))
             setOnClickListener { toggleAspectRatio() }
         }
-        topBarRow.addView(btnAppPipIcon)
+        // Rounded corners on video frame (removed automatically in fullscreen)
+        playerFrameContainer.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                val r = if (isFullscreenPlayer) 0f else WatchRoomUtils.dpF(hostContext, 14f)
+                outline.setRoundRect(0, 0, view.width, view.height, r)
+            }
+        }
+        playerFrameContainer.clipToOutline = true
+
+        topBarRow.visibility = View.GONE
         appCustomControlsOverlay.addView(topBarRow)
 
         val centerRow = LinearLayout(hostContext).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
         }
 
@@ -232,6 +242,7 @@ class WatchRoomPlayerUI(
         val bottomSeekRow = LinearLayout(hostContext).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             setPadding(WatchRoomUtils.dp(hostContext, 12), WatchRoomUtils.dp(hostContext, 4), WatchRoomUtils.dp(hostContext, 12), WatchRoomUtils.dp(hostContext, 8))
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM)
         }
@@ -648,6 +659,11 @@ class WatchRoomPlayerUI(
         dialog.show()
         dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
+
+    fun openServerPicker() { showServersPopup() }
+    fun openQualityPicker() { showQualityPopup() }
+    fun openSubtitlesPicker() { subtitleManager.showSubtitlesDialog(getCurrentStreamId()) }
+    fun togglePipAspect() { toggleAspectRatio() }
 
     fun release() {
         isDestroyed = true
