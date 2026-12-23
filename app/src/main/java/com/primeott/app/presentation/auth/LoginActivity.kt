@@ -101,6 +101,12 @@ class LoginActivity : AppCompatActivity() {
         val tvContactSupport = findViewById<TextView>(R.id.tvContactSupport)
         val tvPrivacyPolicy = findViewById<TextView>(R.id.tvPrivacyPolicy)
 
+        findViewById<View>(R.id.authMainCard)?.let { card ->
+            card.alpha = 0f
+            card.translationY = 42f
+            card.animate().alpha(1f).translationY(0f).setDuration(380L).start()
+        }
+
         if (prefs.getBoolean("remember_me", true)) {
             etUsername.setText(prefs.getString("saved_username", ""))
             etPassword.setText(prefs.getString("saved_password", ""))
@@ -111,10 +117,10 @@ class LoginActivity : AppCompatActivity() {
             isPasswordVisible = !isPasswordVisible
             if (isPasswordVisible) {
                 etPassword.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-                btnTogglePass.text = "إخفاء 🙈"
+                btnTogglePass.text = "إخفاء"
             } else {
                 etPassword.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                btnTogglePass.text = "إظهار 👁️"
+                btnTogglePass.text = "إظهار"
             }
             etPassword.setSelection(etPassword.text.length)
         }
@@ -140,7 +146,7 @@ class LoginActivity : AppCompatActivity() {
             }
 
             btnLoginSubmit.isEnabled = false
-            btnLoginSubmit.text = "⏳ جاري التحقق من الحساب..."
+            btnLoginSubmit.text = "جاري التحقق..."
 
             Thread {
                 val usersArr = JSONArray(prefs.getString("registered_users", "[]"))
@@ -193,7 +199,7 @@ class LoginActivity : AppCompatActivity() {
 
                 mainHandler.post {
                     btnLoginSubmit.isEnabled = true
-                    btnLoginSubmit.text = "تسجيل الدخول • Login"
+                    btnLoginSubmit.text = "دخول إلى حسابي"
 
                     if (googleOnlyNoPass) {
                         showSystemMessage("ℹ️ هذا الحساب مسجل عبر Google ولم تُعيّن له كلمة مرور بعد. ادخل عبر زر Google ثم أنشئ كلمة مرور من البروفايل.", isError = true)

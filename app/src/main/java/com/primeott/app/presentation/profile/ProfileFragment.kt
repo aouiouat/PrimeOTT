@@ -42,6 +42,20 @@ class ProfileFragment : Fragment() {
         )
     }
 
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        val v = rootViewRef
+        if (!hidden && v != null && context != null) {
+            ProfileSettingsBinder.bind(
+                hostContext = requireContext(),
+                rootView = v,
+                hostActivity = activity,
+                isStandalone = false,
+                photoPickLauncher = photoLauncher
+            )
+        }
+    }
+
     companion object {
         fun newInstance(): ProfileFragment = ProfileFragment()
     }

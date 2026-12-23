@@ -1,23 +1,40 @@
 package com.primeott.app.presentation.auth
 
 import android.app.Activity
-import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
 import android.text.InputType
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.*
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.res.ResourcesCompat
 import androidx.fragment.app.Fragment
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.primeott.app.R
+import com.primeott.app.core.AppConfig
+import com.primeott.app.data.remote.SessionManager
+import com.primeott.app.presentation.friends.FriendsBottomSheet
+import com.primeott.app.presentation.friends.FriendsManager
+import com.primeott.app.presentation.watch.WatchRoomUtils
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -34,7 +51,6 @@ object ProfileSettingsBinder {
         .readTimeout(7, TimeUnit.SECONDS)
         .build()
 
-    // جلب كائن الحساب الخاص بالإيميل المتصل حالياً فقط
     private fun getCurrentAccountObject(prefs: android.content.SharedPreferences): JSONObject? {
         val currentEmail = (prefs.getString("current_account_email", null)
             ?: prefs.getString("current_email", null) ?: "").trim().lowercase(Locale.US)
@@ -45,14 +61,14 @@ object ProfileSettingsBinder {
             val em = u.optString("email", "").trim().lowercase(Locale.US)
             val un = u.optString("username", "")
             if ((currentEmail.isNotEmpty() && em == currentEmail) ||
-                (currentEmail.isEmpty() && un.equals(currentUser, ignoreCase = true))) {
+                (currentEmail.isEmpty() && un.equals(currentUser, ignoreCase = true))
+            ) {
                 return u
             }
         }
         return null
     }
 
-    // حفظ التعديلات داخل سجل هذا الحساب فقط دون التأثير على أي حساب آخر
     private fun updateCurrentAccountInStorage(
         context: Context,
         updater: (JSONObject) -> Unit
@@ -62,51 +78,88 @@ object ProfileSettingsBinder {
             ?: prefs.getString("current_email", null) ?: "").trim().lowercase(Locale.US)
         val currentUser = prefs.getString("current_user", "") ?: ""
         val arr = JSONArray(prefs.getString("registered_users", "[]"))
-        var updatedObj: JSONObject? = null
 
+        var found = false
         for (i in 0 until arr.length()) {
             val u = arr.getJSONObject(i)
             val em = u.optString("email", "").trim().lowercase(Locale.US)
             val un = u.optString("username", "")
             if ((currentEmail.isNotEmpty() && em == currentEmail) ||
-                (currentEmail.isEmpty() && un.equals(currentUser, ignoreCase = true))) {
+                (currentEmail.isEmpty() && un.equals(currentUser, ignoreCase = true))
+            ) {
                 updater(u)
-                updatedObj = u
+                found = true
+
+                val emailToSync = u.optString("email", currentEmail)
+                val finalU = u.optString("username", currentUser)
+                prefs.edit()
+                    .putString("current_user", finalU)
+                    .putString("current_account_email", emailToSync)
+                    .putString("current_email", emailToSync)
+                    .putString("current_avatar", u.optString("avatar", "P"))
+                    .putString("current_photo_uri", u.optString("photoUri", ""))
+                    .putString("registered_users", arr.toString())
+                    .apply()
+
+                if (emailToSync.isNotEmpty() && !emailToSync.endsWith("@royaltv.local")) {
+                    val syncPayload = JSONObject(u.toString())
+                    Thread {
+                        try {
+                            val req = Request.Builder()
+                                .url("${AppConfig.API_BASE_URL}/user/profile")
+                                .post(syncPayload.toString().toRequestBody("application/json".toMediaTypeOrNull()))
+                                .build()
+                            httpClient.newCall(req).execute().close()
+                        } catch (_: Exception) {}
+                    }.start()
+                }
                 break
             }
         }
 
-        if (updatedObj != null) {
-            // رفع جميع تعديلات الحساب فوراً إلى سيرفر Cloudflare
-            val syncObj = JSONObject(updatedObj.toString())
-            Thread {
-                try {
-                    val req = Request.Builder()
-                        .url("${com.primeott.app.core.AppConfig.API_BASE_URL}/user/profile")
-                        .post(syncObj.toString().toRequestBody("application/json".toMediaTypeOrNull()))
-                        .build()
-                    httpClient.newCall(req).execute().close()
-                } catch (_: Exception) {}
-            }.start()
-
-            val newUsername = updatedObj.optString("username", currentUser)
-            val newAvatar = updatedObj.optString("avatar", "👑")
-            val newPhoto = updatedObj.optString("photoUri", "")
-            val hasPass = updatedObj.optBoolean("hasPassword", true)
-
-            prefs.edit().apply {
-                putString("registered_users", arr.toString())
-                putString("current_user", newUsername)
-                putString("current_avatar", newAvatar)
-                putString("current_photo_uri", newPhoto)
-                putBoolean("current_has_password", hasPass)
-                apply()
+        if (!found && currentUser.isNotEmpty()) {
+            val newAcc = JSONObject().apply {
+                put("email", currentEmail.ifEmpty { "$currentUser@royaltv.local" })
+                put("username", currentUser)
+                put("fullName", currentUser)
+                put("avatar", prefs.getString("current_avatar", "P") ?: "P")
+                put("photoUri", prefs.getString("current_photo_uri", "") ?: "")
+                put("hasPassword", false)
             }
-            context.getSharedPreferences("prime_ott_prefs", Context.MODE_PRIVATE)
-                .edit().putString("username", newUsername).apply()
-            context.getSharedPreferences("watch_together_prefs", Context.MODE_PRIVATE)
-                .edit().putString("display_name", newUsername).apply()
+            updater(newAcc)
+            arr.put(newAcc)
+            prefs.edit()
+                .putString("current_user", newAcc.optString("username", currentUser))
+                .putString("current_avatar", newAcc.optString("avatar", "P"))
+                .putString("current_photo_uri", newAcc.optString("photoUri", ""))
+                .putString("registered_users", arr.toString())
+                .apply()
         }
+    }
+
+    private fun createStyledSheet(context: Context): Pair<BottomSheetDialog, LinearLayout> {
+        fun dp(v: Int) = WatchRoomUtils.dp(context, v)
+        val sheet = BottomSheetDialog(context)
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setBackgroundResource(R.drawable.wt_bg_sheet)
+            setPadding(dp(20), dp(12), dp(20), dp(24))
+        }
+        root.addView(View(context).apply {
+            setBackgroundResource(R.drawable.wt_bg_chat_system)
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(16)
+            }
+        })
+        sheet.setContentView(root)
+        sheet.setOnShowListener {
+            val bs = sheet.findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)
+            bs?.setBackgroundColor(Color.TRANSPARENT)
+            if (bs != null) BottomSheetBehavior.from(bs).state = BottomSheetBehavior.STATE_EXPANDED
+        }
+        return sheet to root
     }
 
     fun bind(
@@ -117,6 +170,9 @@ object ProfileSettingsBinder {
         photoPickLauncher: ActivityResultLauncher<Intent>? = null
     ) {
         val prefs = hostContext.getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
+        val fontBold = runCatching { ResourcesCompat.getFont(hostContext, R.font.product_sans_bold) }.getOrNull()
+        val fontRegular = runCatching { ResourcesCompat.getFont(hostContext, R.font.product_sans_egular) }.getOrNull()
+        fun dp(v: Int) = WatchRoomUtils.dp(hostContext, v)
 
         val btnBack = rootView.findViewById<View>(R.id.btnProfileBack)
         btnBack?.visibility = if (isStandalone) View.VISIBLE else View.GONE
@@ -128,454 +184,431 @@ object ProfileSettingsBinder {
         val ivPhoto = rootView.findViewById<ImageView>(R.id.ivUserProfilePhoto)
         val btnCreatePass = rootView.findViewById<View>(R.id.btnCreatePasswordForEmailAccount)
 
-        fun refreshProfileHeader() {
-            val acc = getCurrentAccountObject(prefs)
-            val user = acc?.optString("username") ?: prefs.getString("current_user", "مستخدم Royal TV") ?: "مستخدم Royal TV"
-            val email = acc?.optString("email") ?: prefs.getString("current_email", "") ?: ""
-            val avatar = acc?.optString("avatar") ?: prefs.getString("current_avatar", "👑") ?: "👑"
-            val photoUriStr = acc?.optString("photoUri") ?: prefs.getString("current_photo_uri", "") ?: ""
-            val hasPassword = acc?.optBoolean("hasPassword", true) ?: prefs.getBoolean("current_has_password", true)
-            val isGuest = prefs.getBoolean("is_guest", false)
+        val tvStatFav = rootView.findViewById<TextView>(R.id.tvStatFavCount)
+        val tvStatHistory = rootView.findViewById<TextView>(R.id.tvStatHistoryCount)
+        val tvStatQuality = rootView.findViewById<TextView>(R.id.tvStatQualityLabel)
+        val tvSubPlayback = rootView.findViewById<TextView>(R.id.tvSubPlayback)
+        val tvSubAudio = rootView.findViewById<TextView>(R.id.tvSubAudio)
+        val tvSubLang = rootView.findViewById<TextView>(R.id.tvSubLang)
 
-            tvName?.text = user
-            tvEmail?.text = if (email.isNotEmpty() && !email.endsWith("@royaltv.local")) {
-                "🔒 $email (@$user)"
+        fun addSheetHeader(root: LinearLayout, title: String, subtitle: String = "") {
+            root.addView(TextView(hostContext).apply {
+                text = title
+                setTextColor(Color.WHITE)
+                textSize = 18f
+                typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            })
+            if (subtitle.isNotEmpty()) {
+                root.addView(TextView(hostContext).apply {
+                    text = subtitle
+                    setTextColor(Color.parseColor("#8D99AE"))
+                    textSize = 12f
+                    typeface = fontRegular ?: Typeface.DEFAULT
+                    setPadding(0, dp(3), 0, dp(14))
+                })
             } else {
-                "@$user"
+                root.addView(View(hostContext).apply { layoutParams = LinearLayout.LayoutParams(1, dp(12)) })
             }
+        }
 
-            // إظهار زر "إنشاء كلمة مرور للحساب" إذا كان الحساب مسجلاً عبر Google وليس له كلمة مرور بعد
-            btnCreatePass?.visibility = if (!isGuest && !hasPassword) View.VISIBLE else View.GONE
+        fun makeSheetOption(label: String, isActive: Boolean = false, textColor: Int = Color.WHITE, onClick: () -> Unit): TextView {
+            return TextView(hostContext).apply {
+                text = label
+                setTextColor(textColor)
+                textSize = 13.5f
+                typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                setBackgroundResource(if (isActive) R.drawable.wt_bg_feature_crimson else R.drawable.wt_bg_glass_card)
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(8)
+                }
+                setOnClickListener { onClick() }
+            }
+        }
 
-            if (photoUriStr.isNotEmpty()) {
+        fun makeSheetInput(hintText: String, initial: String = "", isPassword: Boolean = false, enabled: Boolean = true): EditText {
+            return EditText(hostContext).apply {
+                hint = hintText
+                setText(initial)
+                isEnabled = enabled
+                isFocusable = enabled
+                setTextColor(if (enabled) Color.WHITE else Color.parseColor("#64748B"))
+                setHintTextColor(Color.parseColor("#6E7B91"))
+                textSize = 13.5f
+                typeface = fontRegular ?: Typeface.DEFAULT
+                setSingleLine(true)
+                setBackgroundResource(R.drawable.wt_bg_pill_input)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                if (isPassword) inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply {
+                    bottomMargin = dp(10)
+                }
+            }
+        }
+
+        fun makeSheetPrimaryBtn(label: String, onClick: () -> Unit): TextView {
+            return TextView(hostContext).apply {
+                text = label
+                setTextColor(Color.WHITE)
+                textSize = 14f
+                typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setBackgroundResource(R.drawable.wt_bg_btn_crimson)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply { topMargin = dp(6) }
+                setOnClickListener { onClick() }
+            }
+        }
+
+        val refreshProfileHeader = {
+            val acc = getCurrentAccountObject(prefs)
+            val isGuest = prefs.getBoolean("is_guest", false)
+            val displayName = acc?.optString("username")?.takeIf { it.isNotEmpty() }
+                ?: prefs.getString("current_user", "زائر") ?: "زائر"
+            val email = acc?.optString("email")?.takeIf { it.isNotEmpty() }
+                ?: prefs.getString("current_email", "") ?: ""
+            val avatar = acc?.optString("avatar")?.takeIf { it.isNotEmpty() }
+                ?: displayName.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "P" }
+            val photoUri = acc?.optString("photoUri") ?: prefs.getString("current_photo_uri", "") ?: ""
+            val hasPassword = acc?.optBoolean("hasPassword", true) ?: true
+
+            tvName?.text = displayName
+            val friendHandle = FriendsManager.getCurrentUserKey(hostContext)
+            tvEmail?.text = if (isGuest) "وضع الزائر" else "@$friendHandle"
+
+            if (photoUri.isNotEmpty()) {
                 try {
+                    ivPhoto?.setImageURI(Uri.parse(photoUri))
                     ivPhoto?.visibility = View.VISIBLE
                     tvAvatarEmoji?.visibility = View.GONE
-                    ivPhoto?.setImageURI(Uri.parse(photoUriStr))
                 } catch (_: Exception) {
                     ivPhoto?.visibility = View.GONE
                     tvAvatarEmoji?.visibility = View.VISIBLE
-                    tvAvatarEmoji?.text = "👑"
+                    tvAvatarEmoji?.text = avatar
                 }
             } else {
                 ivPhoto?.visibility = View.GONE
                 tvAvatarEmoji?.visibility = View.VISIBLE
-                tvAvatarEmoji?.text = if (avatar.length <= 4) avatar else "👑"
+                tvAvatarEmoji?.text = if (avatar == "👑") displayName.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "P" } else avatar
             }
+
+            val isGoogleNoPass = !isGuest && !hasPassword && email.contains("@") && !email.endsWith("@royaltv.local")
+            btnCreatePass?.visibility = if (isGoogleNoPass) View.VISIBLE else View.GONE
+
+            // Refresh live stats & setting subtitles
+            tvStatFav?.text = "${SessionManager.getFavoriteIds(hostContext).size}"
+            tvStatHistory?.text = "${SessionManager.getWatchHistoryList(hostContext).size}"
+
+            val qIdx = acc?.optInt("prefQualityIdx", 0) ?: 0
+            val qShort = when (qIdx) { 1 -> "1080p"; 2 -> "720p"; 3 -> "480p"; else -> "Auto" }
+            val qFull = when (qIdx) {
+                1 -> "جودة عالية (1080p Full HD)"
+                2 -> "جودة متوسطة (720p HD)"
+                3 -> "توفير البيانات (480p)"
+                else -> "تلقائي ذكي (Auto HD)"
+            }
+            tvStatQuality?.text = qShort
+            tvSubPlayback?.text = qFull
+
+            val notif = acc?.optBoolean("notifEnabled", true) ?: true
+            val voice = acc?.optBoolean("voiceClear", true) ?: true
+            tvSubAudio?.text = if (notif && voice) "الإشعارات ونقاء الصوت مفعّلة" else "إعدادات صوت مخصصة"
+
+            val lang = acc?.optString("appLang", "ar") ?: "ar"
+            tvSubLang?.text = when (lang) { "fr" -> "Français"; "en" -> "English"; else -> "العربية" }
         }
         refreshProfileHeader()
 
-        // نافذة إنشاء كلمة مرور لحساب الإيميل (ليتمكن من الدخول بـ username + password أو email + password)
-        fun showCreateOrChangePasswordDialog(isCreatingFirstTime: Boolean) {
+        // Copy @handle pill
+        rootView.findViewById<View>(R.id.btnCopyFriendHandle)?.setOnClickListener {
+            val handle = FriendsManager.getCurrentUserKey(hostContext)
+            val cb = hostContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cb.setPrimaryClip(ClipData.newPlainText("PrimeHandle", handle))
+            Toast.makeText(hostContext, "تم نسخ معرّفك (@$handle) لمشاركته مع أصدقائك", Toast.LENGTH_SHORT).show()
+        }
+
+        fun showCreateOrChangePasswordSheet(isCreatingFirstTime: Boolean) {
             val acc = getCurrentAccountObject(prefs)
             val currentEmail = acc?.optString("email") ?: prefs.getString("current_email", "") ?: ""
             val currentUsername = acc?.optString("username") ?: prefs.getString("current_user", "") ?: ""
 
-            val layout = LinearLayout(hostContext).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(44, 28, 44, 16)
-            }
+            val (sheet, root) = createStyledSheet(hostContext)
+            addSheetHeader(
+                root,
+                if (isCreatingFirstTime) "تعيين كلمة مرور للحساب" else "تغيير كلمة المرور",
+                "ستتمكن من الدخول باستخدام @$currentUsername أو بريدك الإلكتروني"
+            )
+            val etPass1 = makeSheetInput("كلمة المرور الجديدة (6 أحرف على الأقل)", isPassword = true)
+            val etPass2 = makeSheetInput("تأكيد كلمة المرور الجديدة", isPassword = true)
+            root.addView(etPass1)
+            root.addView(etPass2)
 
-            val tvEmailReadOnly = EditText(hostContext).apply {
-                setText("🔒 الإيميل: $currentEmail")
-                isEnabled = false
-                isFocusable = false
-                setTextColor(Color.parseColor("#80D8FF"))
-            }
-            layout.addView(tvEmailReadOnly)
+            root.addView(makeSheetPrimaryBtn("حفظ كلمة المرور") {
+                val p1 = etPass1.text.toString()
+                val p2 = etPass2.text.toString()
+                if (p1.length < 6) {
+                    Toast.makeText(hostContext, "كلمة المرور يجب أن تكون 6 أحرف على الأقل", Toast.LENGTH_SHORT).show()
+                    return@makeSheetPrimaryBtn
+                }
+                if (p1 != p2) {
+                    Toast.makeText(hostContext, "كلمتا المرور غير متطابقتين", Toast.LENGTH_SHORT).show()
+                    return@makeSheetPrimaryBtn
+                }
 
-            val etUserForLogin = EditText(hostContext).apply {
-                hint = "اسم المستخدم للدخول (Username)"
-                setText(currentUsername)
-                setTextColor(Color.WHITE)
-                setHintTextColor(Color.GRAY)
-            }
-            layout.addView(etUserForLogin)
+                updateCurrentAccountInStorage(hostContext) { accObj ->
+                    accObj.put("password", p1)
+                    accObj.put("hasPassword", true)
+                }
 
-            val etNewPass = EditText(hostContext).apply {
-                hint = "كلمة المرور الجديدة (Password)"
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                setTextColor(Color.WHITE)
-                setHintTextColor(Color.GRAY)
-            }
-            layout.addView(etNewPass)
-
-            val etConfirmPass = EditText(hostContext).apply {
-                hint = "تأكيد كلمة المرور (Confirm Password)"
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                setTextColor(Color.WHITE)
-                setHintTextColor(Color.GRAY)
-            }
-            layout.addView(etConfirmPass)
-
-            val dialogTitle = if (isCreatingFirstTime) {
-                "🔑 إنشاء كلمة مرور للحساب"
-            } else {
-                "🔑 تغيير كلمة المرور"
-            }
-
-            AlertDialog.Builder(hostContext)
-                .setTitle(dialogTitle)
-                .setMessage("بعد الحفظ يمكنك تسجيل الدخول إما باسم المستخدم وكلمة المرور أو بالإيميل وكلمة المرور:")
-                .setView(layout)
-                .setPositiveButton("حفظ وتفعيل ✓") { _, _ ->
-                    val chosenUsername = etUserForLogin.text.toString().trim()
-                    val pass1 = etNewPass.text.toString()
-                    val pass2 = etConfirmPass.text.toString()
-
-                    if (chosenUsername.length < 3) {
-                        Toast.makeText(hostContext, "❌ اسم المستخدم يجب أن لا يقل عن 3 أحرف", Toast.LENGTH_SHORT).show()
-                        return@setPositiveButton
-                    }
-                    if (pass1.length < 4) {
-                        Toast.makeText(hostContext, "❌ يرجى إدخال كلمة مرور لا تقل عن 4 أحرف", Toast.LENGTH_SHORT).show()
-                        return@setPositiveButton
-                    }
-                    if (pass1 != pass2) {
-                        Toast.makeText(hostContext, "❌ كلمتا المرور غير متطابقتين!", Toast.LENGTH_SHORT).show()
-                        return@setPositiveButton
-                    }
-
-                    // التأكد أن اسم المستخدم غير مأخوذ من إيميل آخر
-                    val allUsers = JSONArray(prefs.getString("registered_users", "[]"))
-                    for (i in 0 until allUsers.length()) {
-                        val u = allUsers.getJSONObject(i)
-                        val em = u.optString("email", "")
-                        val un = u.optString("username", "")
-                        if (!em.equals(currentEmail, ignoreCase = true) && un.equals(chosenUsername, ignoreCase = true)) {
-                            Toast.makeText(hostContext, "❌ اسم المستخدم هذا مستخدم لحساب آخر", Toast.LENGTH_LONG).show()
-                            return@setPositiveButton
-                        }
-                    }
-
-                    updateCurrentAccountInStorage(hostContext) { accObj ->
-                        accObj.put("username", chosenUsername)
-                        accObj.put("password", pass1)
-                        accObj.put("hasPassword", true)
-                    }
-
-                    prefs.edit()
-                        .putString("saved_username", chosenUsername)
-                        .putString("saved_password", pass1)
-                        .apply()
-
-                    // مزامنة الحساب وكلمة المرور مع سيرفر Cloudflare
+                if (currentEmail.isNotEmpty() && !currentEmail.endsWith("@royaltv.local")) {
                     Thread {
                         try {
-                            val syncPayload = JSONObject().apply {
-                                put("username", chosenUsername)
+                            val payload = JSONObject().apply {
                                 put("email", currentEmail)
-                                put("password", pass1)
-                                put("fullName", chosenUsername)
+                                put("username", currentUsername)
+                                put("password", p1)
                             }
                             val req = Request.Builder()
-                                .url("${com.primeott.app.core.AppConfig.API_BASE_URL}/auth/register")
-                                .post(syncPayload.toString().toRequestBody("application/json".toMediaTypeOrNull()))
+                                .url("${AppConfig.API_BASE_URL}/auth/register")
+                                .post(payload.toString().toRequestBody("application/json".toMediaTypeOrNull()))
                                 .build()
                             httpClient.newCall(req).execute().close()
                         } catch (_: Exception) {}
                     }.start()
-
-                    refreshProfileHeader()
-                    Toast.makeText(
-                        hostContext,
-                        "✅ تم حفظ كلمة المرور! يمكنك الآن الدخول بـ ($chosenUsername) أو ($currentEmail) وكلمة المرور.",
-                        Toast.LENGTH_LONG
-                    ).show()
                 }
-                .setNegativeButton("إلغاء", null)
-                .show()
+
+                sheet.dismiss()
+                refreshProfileHeader()
+                Toast.makeText(hostContext, "تم حفظ كلمة المرور بنجاح", Toast.LENGTH_SHORT).show()
+            })
+            sheet.show()
         }
 
-        btnCreatePass?.setOnClickListener {
-            showCreateOrChangePasswordDialog(isCreatingFirstTime = true)
-        }
+        btnCreatePass?.setOnClickListener { showCreateOrChangePasswordSheet(isCreatingFirstTime = true) }
 
-        // تغيير الصورة الشخصية (مرتبطة بهذا الحساب فقط)
-        val openPhotoOptions = View.OnClickListener {
-            val opts = arrayOf(
-                "🖼️ اختيار صورة من معرض الهاتف",
-                "👑 اختيار رمز أفاتار",
-                "🗑️ إزالة الصورة الحالية"
-            )
-            AlertDialog.Builder(hostContext)
-                .setTitle("📷 تغيير الصورة الشخصية للحساب")
-                .setItems(opts) { _, which ->
-                    when (which) {
-                        0 -> {
-                            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                                addCategory(Intent.CATEGORY_OPENABLE)
-                                type = "image/*"
-                            }
-                            if (photoPickLauncher != null) {
-                                photoPickLauncher.launch(intent)
-                            } else {
-                                val fallback = Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
-                                hostActivity?.startActivityForResult(fallback, 707)
-                            }
-                        }
-                        1 -> {
-                            val avatars = arrayOf("👑 الملكي", "🦁 الأسد", "⚽ الرياضي", "🎬 السينمائي", "🦅 الصقر")
-                            val emojis = arrayOf("👑", "🦁", "⚽", "🎬", "🦅")
-                            AlertDialog.Builder(hostContext)
-                                .setTitle("اختر الأفاتار")
-                                .setItems(avatars) { _, idx ->
-                                    updateCurrentAccountInStorage(hostContext) { accObj ->
-                                        accObj.put("avatar", emojis[idx])
-                                        accObj.put("photoUri", "")
-                                    }
-                                    refreshProfileHeader()
-                                }
-                                .show()
-                        }
-                        2 -> {
-                            updateCurrentAccountInStorage(hostContext) { accObj ->
-                                accObj.put("photoUri", "")
-                                accObj.put("avatar", "👑")
-                            }
-                            refreshProfileHeader()
-                        }
-                    }
+        // Change Photo Sheet
+        val openPhotoSheet = View.OnClickListener {
+            val (sheet, root) = createStyledSheet(hostContext)
+            addSheetHeader(root, "الصورة الشخصية", "اختر صورة من هاتفك أو أعد تعيين الحرف الرمزي")
+            root.addView(makeSheetOption("اختيار صورة من المعرض") {
+                sheet.dismiss()
+                val pick = Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
+                if (photoPickLauncher != null) photoPickLauncher.launch(pick)
+                else hostActivity?.startActivityForResult(pick, 7701)
+            })
+            root.addView(makeSheetOption("حذف الصورة واستخدام الحرف الافتراضي", textColor = Color.parseColor("#FF8A80")) {
+                sheet.dismiss()
+                updateCurrentAccountInStorage(hostContext) { accObj ->
+                    accObj.put("photoUri", "")
+                    accObj.put("avatar", "")
                 }
-                .setNegativeButton("إغلاق", null)
-                .show()
+                refreshProfileHeader()
+            })
+            sheet.show()
         }
-        rootView.findViewById<View>(R.id.flUserProfileAvatar)?.setOnClickListener(openPhotoOptions)
-        rootView.findViewById<View>(R.id.btnChangeProfilePhoto)?.setOnClickListener(openPhotoOptions)
+        rootView.findViewById<View>(R.id.flUserProfileAvatar)?.setOnClickListener(openPhotoSheet)
+        rootView.findViewById<View>(R.id.btnChangeProfilePhoto)?.setOnClickListener(openPhotoSheet)
 
-        // تعديل اسم المستخدم فقط (مع منع تعديل الإيميل نهائياً)
-        rootView.findViewById<View>(R.id.btnEditProfileInfo)?.setOnClickListener {
+        // Edit Username Sheet
+        val openEditNameSheet = View.OnClickListener {
             val acc = getCurrentAccountObject(prefs)
             val currentUsername = acc?.optString("username") ?: prefs.getString("current_user", "") ?: ""
             val currentEmail = acc?.optString("email") ?: prefs.getString("current_email", "") ?: ""
 
-            val layout = LinearLayout(hostContext).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(44, 28, 44, 16)
-            }
+            val (sheet, root) = createStyledSheet(hostContext)
+            addSheetHeader(root, "تعديل اسم المستخدم", "البريد الإلكتروني مرتبط بحسابك ولا يمكن تغييره")
 
-            val tvLockedEmailLabel = TextView(hostContext).apply {
-                text = "🔒 البريد الإلكتروني المرتبط بالحساب (لا يمكن تعديله):"
-                setTextColor(Color.parseColor("#9AA5B8"))
-                textSize = 12f
-            }
-            layout.addView(tvLockedEmailLabel)
+            root.addView(makeSheetInput("البريد الإلكتروني", if (currentEmail.isNotEmpty()) currentEmail else "غير محدد", enabled = false))
+            val etNewName = makeSheetInput("اسم المستخدم الجديد", currentUsername)
+            root.addView(etNewName)
 
-            val etLockedEmail = EditText(hostContext).apply {
-                setText(if (currentEmail.isNotEmpty()) currentEmail else "غير محدد")
-                isEnabled = false
-                isFocusable = false
-                setTextColor(Color.parseColor("#64748B"))
-            }
-            layout.addView(etLockedEmail)
-
-            val tvUsernameLabel = TextView(hostContext).apply {
-                text = "✏️ اسم المستخدم (Username):"
-                setTextColor(Color.WHITE)
-                textSize = 12f
-                setPadding(0, 14, 0, 4)
-            }
-            layout.addView(tvUsernameLabel)
-
-            val etNewName = EditText(hostContext).apply {
-                hint = "اسم المستخدم الجديد..."
-                setText(currentUsername)
-                setTextColor(Color.WHITE)
-                setHintTextColor(Color.GRAY)
-            }
-            layout.addView(etNewName)
-
-            AlertDialog.Builder(hostContext)
-                .setTitle("✏️ تعديل اسم المستخدم")
-                .setView(layout)
-                .setPositiveButton("حفظ التغييرات") { _, _ ->
-                    val newName = etNewName.text.toString().trim()
-                    if (newName.length < 3) {
-                        Toast.makeText(hostContext, "❌ اسم المستخدم يجب أن لا يقل عن 3 أحرف", Toast.LENGTH_SHORT).show()
-                        return@setPositiveButton
-                    }
-
-                    // التحقق من عدم استخدام الاسم من طرف إيميل آخر
-                    val arr = JSONArray(prefs.getString("registered_users", "[]"))
-                    for (i in 0 until arr.length()) {
-                        val o = arr.getJSONObject(i)
-                        val em = o.optString("email", "")
-                        val un = o.optString("username", "")
-                        if (!em.equals(currentEmail, ignoreCase = true) && un.equals(newName, ignoreCase = true)) {
-                            Toast.makeText(hostContext, "❌ اسم المستخدم هذا محجوز لحساب آخر", Toast.LENGTH_SHORT).show()
-                            return@setPositiveButton
-                        }
-                    }
-
-                    updateCurrentAccountInStorage(hostContext) { accObj ->
-                        accObj.put("username", newName)
-                        accObj.put("fullName", newName)
-                    }
-
-                    refreshProfileHeader()
-                    Toast.makeText(hostContext, "✅ تم تحديث اسم المستخدم لهذا الحساب بنجاح", Toast.LENGTH_SHORT).show()
+            root.addView(makeSheetPrimaryBtn("حفظ التغييرات") {
+                val newName = etNewName.text.toString().trim()
+                if (newName.length < 3) {
+                    Toast.makeText(hostContext, "اسم المستخدم يجب أن لا يقل عن 3 أحرف", Toast.LENGTH_SHORT).show()
+                    return@makeSheetPrimaryBtn
                 }
-                .setNegativeButton("إلغاء", null)
-                .show()
+                val arr = JSONArray(prefs.getString("registered_users", "[]"))
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val em = o.optString("email", "")
+                    val un = o.optString("username", "")
+                    if (!em.equals(currentEmail, ignoreCase = true) && un.equals(newName, ignoreCase = true)) {
+                        Toast.makeText(hostContext, "اسم المستخدم هذا محجوز لحساب آخر", Toast.LENGTH_SHORT).show()
+                        return@makeSheetPrimaryBtn
+                    }
+                }
+                updateCurrentAccountInStorage(hostContext) { accObj ->
+                    accObj.put("username", newName)
+                    accObj.put("fullName", newName)
+                }
+                sheet.dismiss()
+                refreshProfileHeader()
+                Toast.makeText(hostContext, "تم تحديث اسم المستخدم بنجاح", Toast.LENGTH_SHORT).show()
+            })
+            sheet.show()
         }
+        rootView.findViewById<View>(R.id.btnEditProfileInfo)?.setOnClickListener(openEditNameSheet)
 
-        // 1. قسم إعدادات الحساب وكلمة المرور
+        // 1. Account & Security Sheet
         rootView.findViewById<View>(R.id.cardSectionAccount)?.setOnClickListener {
             val acc = getCurrentAccountObject(prefs)
             val hasPass = acc?.optBoolean("hasPassword", true) ?: true
-            val passOptionLabel = if (hasPass) {
-                "🔑 تغيير كلمة المرور الخاصة بالحساب"
-            } else {
-                "🔑 إنشاء كلمة مرور للحساب (للدخول باسم المستخدم أو الإيميل)"
-            }
-            val items = arrayOf(
-                "✏️ تعديل اسم المستخدم",
-                "📷 تغيير الصورة الشخصية",
-                passOptionLabel
-            )
-            AlertDialog.Builder(hostContext)
-                .setTitle("🔐 إعدادات الحساب وكلمة المرور")
-                .setItems(items) { _, w ->
-                    when (w) {
-                        0 -> rootView.findViewById<View>(R.id.btnEditProfileInfo)?.performClick()
-                        1 -> rootView.findViewById<View>(R.id.btnChangeProfilePhoto)?.performClick()
-                        2 -> showCreateOrChangePasswordDialog(isCreatingFirstTime = !hasPass)
-                    }
-                }
-                .setNegativeButton("إغلاق", null)
-                .show()
+            val (sheet, root) = createStyledSheet(hostContext)
+            addSheetHeader(root, "الحساب والأمان")
+            root.addView(makeSheetOption("تعديل اسم المستخدم") { sheet.dismiss(); openEditNameSheet.onClick(it) })
+            root.addView(makeSheetOption("تغيير الصورة الشخصية") { sheet.dismiss(); openPhotoSheet.onClick(it) })
+            root.addView(makeSheetOption(if (hasPass) "تغيير كلمة المرور" else "تعيين كلمة مرور للحساب") {
+                sheet.dismiss()
+                showCreateOrChangePasswordSheet(isCreatingFirstTime = !hasPass)
+            })
+            sheet.show()
         }
 
-        // 2. قسم إعدادات جودة المشاهدة (معزولة لكل حساب)
-        rootView.findViewById<View>(R.id.cardSectionPlayback)?.setOnClickListener {
+        // 2. Playback Quality Sheet
+        val openQualitySheet = View.OnClickListener {
             val acc = getCurrentAccountObject(prefs)
             val savedQ = acc?.optInt("prefQualityIdx", 0) ?: 0
-            val qualities = arrayOf(
-                "⚡ جودة تلقائية ذكية (Auto FHD / HD)",
-                "🎬 جودة عالية جداً (1080p Full HD)",
-                "📺 جودة متوسطة (720p HD)",
-                "📱 توفير بيانات الإنترنت (480p)"
+            val qualities = listOf(
+                "تلقائي ذكي (Auto FHD / HD)",
+                "جودة عالية جداً (1080p Full HD)",
+                "جودة متوسطة (720p HD)",
+                "توفير البيانات (480p)"
             )
-            AlertDialog.Builder(hostContext)
-                .setTitle("📺 إعدادات جودة المشاهدة")
-                .setSingleChoiceItems(qualities, savedQ) { dialog, which ->
-                    updateCurrentAccountInStorage(hostContext) { accObj ->
-                        accObj.put("prefQualityIdx", which)
-                    }
-                    Toast.makeText(hostContext, "✅ تم ضبط الجودة لحسابك: ${qualities[which]}", Toast.LENGTH_SHORT).show()
-                    dialog.dismiss()
-                }
-                .setNegativeButton("إغلاق", null)
-                .show()
+            val (sheet, root) = createStyledSheet(hostContext)
+            addSheetHeader(root, "جودة البث والعرض", "اختر الجودة المفضلة لتشغيل الأفلام والقنوات")
+            qualities.forEachIndexed { idx, label ->
+                root.addView(makeSheetOption(label, isActive = idx == savedQ) {
+                    updateCurrentAccountInStorage(hostContext) { it.put("prefQualityIdx", idx) }
+                    sheet.dismiss()
+                    refreshProfileHeader()
+                    Toast.makeText(hostContext, "تم ضبط الجودة: $label", Toast.LENGTH_SHORT).show()
+                })
+            }
+            sheet.show()
         }
+        rootView.findViewById<View>(R.id.cardSectionPlayback)?.setOnClickListener(openQualitySheet)
+        rootView.findViewById<View>(R.id.tileQuickQuality)?.setOnClickListener(openQualitySheet)
 
-        // 3. قسم إعدادات الإشعارات والصوت (معزولة لكل حساب)
+        // 3. Audio & Notifications Sheet
         rootView.findViewById<View>(R.id.cardSectionAudioNotif)?.setOnClickListener {
             val acc = getCurrentAccountObject(prefs)
-            val labels = arrayOf(
-                "تفعيل إشعارات التطبيق",
-                "تحسين نقاء الصوت في المشاهدة الجماعية",
-                "تشغيل الصوت تلقائياً عند فتح البث"
-            )
-            val checked = booleanArrayOf(
-                acc?.optBoolean("notifEnabled", true) ?: true,
-                acc?.optBoolean("voiceClear", true) ?: true,
-                acc?.optBoolean("autoAudio", true) ?: true
-            )
-            AlertDialog.Builder(hostContext)
-                .setTitle("🔔 إعدادات الإشعارات والصوت")
-                .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
-                    checked[which] = isChecked
-                }
-                .setPositiveButton("حفظ") { _, _ ->
-                    updateCurrentAccountInStorage(hostContext) { accObj ->
-                        accObj.put("notifEnabled", checked[0])
-                        accObj.put("voiceClear", checked[1])
-                        accObj.put("autoAudio", checked[2])
+            var notif = acc?.optBoolean("notifEnabled", true) ?: true
+            var voice = acc?.optBoolean("voiceClear", true) ?: true
+            var autoAudio = acc?.optBoolean("autoAudio", true) ?: true
+
+            val (sheet, root) = createStyledSheet(hostContext)
+            addSheetHeader(root, "الإشعارات والصوت")
+
+            fun addSwitchRow(title: String, initial: Boolean, onChange: (Boolean) -> Unit) {
+                val row = LinearLayout(hostContext).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setBackgroundResource(R.drawable.wt_bg_glass_card)
+                    setPadding(dp(16), dp(12), dp(16), dp(12))
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = dp(8)
                     }
-                    Toast.makeText(hostContext, "✅ تم حفظ الإعدادات لحسابك", Toast.LENGTH_SHORT).show()
+                    addView(TextView(hostContext).apply {
+                        text = title
+                        setTextColor(Color.WHITE)
+                        textSize = 13.5f
+                        typeface = fontRegular ?: Typeface.DEFAULT
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    })
+                    addView(Switch(hostContext).apply {
+                        isChecked = initial
+                        setOnCheckedChangeListener { _, isChecked -> onChange(isChecked) }
+                    })
                 }
-                .setNegativeButton("إلغاء", null)
-                .show()
+                root.addView(row)
+            }
+
+            addSwitchRow("تفعيل إشعارات التطبيق ودعوات الغرف", notif) { notif = it }
+            addSwitchRow("تحسين نقاء الصوت في Watch Together", voice) { voice = it }
+            addSwitchRow("تشغيل الصوت تلقائياً عند فتح البث", autoAudio) { autoAudio = it }
+
+            root.addView(makeSheetPrimaryBtn("حفظ التفضيلات") {
+                updateCurrentAccountInStorage(hostContext) { accObj ->
+                    accObj.put("notifEnabled", notif)
+                    accObj.put("voiceClear", voice)
+                    accObj.put("autoAudio", autoAudio)
+                }
+                sheet.dismiss()
+                refreshProfileHeader()
+                Toast.makeText(hostContext, "تم حفظ إعدادات الصوت والإشعارات", Toast.LENGTH_SHORT).show()
+            })
+            sheet.show()
         }
 
-        // 4. قسم اللغة وتنظيف الذاكرة
+        // 4. Language & Cache Sheet
         rootView.findViewById<View>(R.id.cardSectionLanguageApp)?.setOnClickListener {
-            val opts = arrayOf(
-                "🌐 اللغة: العربية",
-                "🌐 Langue : Français",
-                "🌐 Language: English",
-                "🧹 مسح الذاكرة المؤقتة لتسريع التطبيق"
-            )
-            AlertDialog.Builder(hostContext)
-                .setTitle("🌐 لغة التطبيق والذاكرة")
-                .setItems(opts) { _, w ->
-                    if (w == 3) {
-                        try { hostContext.cacheDir.deleteRecursively() } catch (_: Exception) {}
-                        Toast.makeText(hostContext, "✅ تم تنظيف الذاكرة المؤقتة بنجاح", Toast.LENGTH_SHORT).show()
-                    } else {
-                        val langCode = when (w) { 1 -> "fr"; 2 -> "en"; else -> "ar" }
-                        updateCurrentAccountInStorage(hostContext) { accObj ->
-                            accObj.put("appLang", langCode)
-                        }
-                        Toast.makeText(hostContext, "✅ تم حفظ إعدادات اللغة لحسابك", Toast.LENGTH_SHORT).show()
-                    }
-                }
-                .setNegativeButton("إغلاق", null)
-                .show()
+            val acc = getCurrentAccountObject(prefs)
+            val currentLang = acc?.optString("appLang", "ar") ?: "ar"
+            val (sheet, root) = createStyledSheet(hostContext)
+            addSheetHeader(root, "اللغة والذاكرة المؤقتة")
+            val langs = listOf("ar" to "العربية", "fr" to "Français", "en" to "English")
+            for ((code, label) in langs) {
+                root.addView(makeSheetOption(label, isActive = currentLang == code) {
+                    updateCurrentAccountInStorage(hostContext) { it.put("appLang", code) }
+                    sheet.dismiss()
+                    refreshProfileHeader()
+                    Toast.makeText(hostContext, "تم حفظ اللغة: $label", Toast.LENGTH_SHORT).show()
+                })
+            }
+            root.addView(makeSheetOption("مسح الذاكرة المؤقتة (Cache) لتسريع التطبيق", textColor = Color.parseColor("#93C5FD")) {
+                try { hostContext.cacheDir.deleteRecursively() } catch (_: Exception) {}
+                sheet.dismiss()
+                Toast.makeText(hostContext, "تم تنظيف الذاكرة المؤقتة بنجاح", Toast.LENGTH_SHORT).show()
+            })
+            sheet.show()
         }
 
-        // 5. قسم المساعدة والدعم الفني
+        // 5. Support & About Sheet
         rootView.findViewById<View>(R.id.cardSectionSupport)?.setOnClickListener {
-            AlertDialog.Builder(hostContext)
-                .setTitle("💬 المساعدة والدعم الفني")
-                .setMessage("مرحباً بك في مركز مساعدة Royal TV.\n\n• للتواصل المباشر عبر تيليجرام: @RoyalTV_Support\n• البريد الإلكتروني: support@royaltv.app")
-                .setPositiveButton("مراسلة عبر تيليجرام") { _, _ ->
-                    try {
-                        hostContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/RoyalTV_Support")))
-                    } catch (_: Exception) {}
-                }
-                .setNegativeButton("إغلاق", null)
-                .show()
+            val (sheet, root) = createStyledSheet(hostContext)
+            addSheetHeader(root, "الدعم الفني وحول التطبيق", "Prime OTT • الإصدار 1.5.0")
+            root.addView(makeSheetOption("مراسلة الدعم عبر تيليجرام (@RoyalTV_Support)") {
+                sheet.dismiss()
+                runCatching { hostContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/RoyalTV_Support"))) }
+            })
+            root.addView(makeSheetOption("إغلاق") { sheet.dismiss() })
+            sheet.show()
         }
 
-        // قسم الأصدقاء وطلبات الصداقة ودعوات الغرف
+        // Friends Card
         rootView.findViewById<View>(R.id.cardSectionFriends)?.setOnClickListener {
-            com.primeott.app.presentation.friends.FriendsBottomSheet.show(hostContext)
+            FriendsBottomSheet.show(hostContext)
         }
 
-        // زر تسجيل الخروج السفلي الوحيد
+        // Logout Sheet
         rootView.findViewById<View>(R.id.btnLogoutFromProfile)?.setOnClickListener {
-            AlertDialog.Builder(hostContext)
-                .setTitle("🚪 تسجيل الخروج")
-                .setMessage("هل تريد تسجيل الخروج من حسابك الحالي؟")
-                .setPositiveButton("تسجيل الخروج") { _, _ ->
-                    prefs.edit()
-                        .putBoolean("session_active", false)
-                        .putBoolean("is_guest", false)
-                        .remove("current_user")
-                        .remove("current_account_email")
-                        .apply()
-                    val i = Intent(hostContext, LoginActivity::class.java).apply {
-                        putExtra("force_login", true)
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-                    }
-                    hostContext.startActivity(i)
-                    hostActivity?.finish()
+            val (sheet, root) = createStyledSheet(hostContext)
+            addSheetHeader(root, "تسجيل الخروج؟", "يمكنك العودة لحسابك في أي وقت عبر شاشة الدخول")
+            root.addView(makeSheetPrimaryBtn("نعم، تسجيل الخروج") {
+                sheet.dismiss()
+                prefs.edit()
+                    .putBoolean("session_active", false)
+                    .putBoolean("is_guest", false)
+                    .remove("current_user")
+                    .remove("current_account_email")
+                    .apply()
+                val i = Intent(hostContext, LoginActivity::class.java).apply {
+                    putExtra("force_login", true)
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
                 }
-                .setNegativeButton("إلغاء", null)
-                .show()
+                hostContext.startActivity(i)
+                hostActivity?.finish()
+            })
+            root.addView(makeSheetOption("إلغاء") { sheet.dismiss() })
+            sheet.show()
         }
     }
 
-    // حفظ الصورة المختارة من المعرض لهذا الحساب فقط دون الحسابات الأخرى
     fun handlePickedPhoto(context: Context, rootView: View?, uri: Uri?) {
         if (uri == null) return
         try {
-            context.contentResolver.takePersistableUriPermission(
-                uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
+            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } catch (_: Exception) {}
 
         updateCurrentAccountInStorage(context) { accObj ->
@@ -585,23 +618,22 @@ object ProfileSettingsBinder {
         if (rootView != null) {
             val iv = rootView.findViewById<ImageView>(R.id.ivUserProfilePhoto)
             val tv = rootView.findViewById<TextView>(R.id.tvUserProfileAvatarEmoji)
+            iv?.setImageURI(uri)
             iv?.visibility = View.VISIBLE
             tv?.visibility = View.GONE
-            iv?.setImageURI(uri)
         }
-        Toast.makeText(context, "✅ تم تحديث الصورة الشخصية لحسابك بنجاح", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, "تم تحديث الصورة الشخصية بنجاح", Toast.LENGTH_SHORT).show()
     }
 }
 
 class ProfileSettingsActivity : AppCompatActivity() {
 
-    private var rootViewRef: View? = null
-
     private val photoLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { res ->
         if (res.resultCode == Activity.RESULT_OK) {
-            ProfileSettingsBinder.handlePickedPhoto(this, rootViewRef, res.data?.data)
+            val root = findViewById<View>(R.id.rootProfileSettings)
+            ProfileSettingsBinder.handlePickedPhoto(this, root, res.data?.data)
         }
     }
 
@@ -609,13 +641,11 @@ class ProfileSettingsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.fragment_profile_settings)
         val root = findViewById<View>(R.id.rootProfileSettings)
-        rootViewRef = root
         ProfileSettingsBinder.bind(this, root, this, isStandalone = true, photoPickLauncher = photoLauncher)
     }
 }
 
 class ProfileSettingsFragment : Fragment() {
-
     private var rootViewRef: View? = null
 
     private val photoLauncher = registerForActivityResult(
@@ -626,7 +656,11 @@ class ProfileSettingsFragment : Fragment() {
         }
     }
 
-    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?
+    ): View {
         return inflater.inflate(R.layout.fragment_profile_settings, container, false)
     }
 

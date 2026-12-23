@@ -4,7 +4,7 @@
     android:id="@+id/rootProfileSettings"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/wt_bg_screen"
+    android:background="@drawable/wt_bg_hero_cinema"
     android:clipToPadding="false"
     android:fillViewport="true"
     android:layoutDirection="rtl"
@@ -13,46 +13,164 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
         android:orientation="vertical"
         android:paddingHorizontal="16dp"
         android:paddingTop="18dp"
         android:paddingBottom="110dp">
 
-        <!-- Header -->
+        <!-- Top Back Button (only in standalone activity) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingBottom="16dp">
+            android:gravity="start"
+            android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/btnProfileBack"
                 android:layout_width="wrap_content"
                 android:layout_height="34dp"
-                android:layout_marginEnd="10dp"
                 android:background="@drawable/wt_bg_btn_glass"
                 android:fontFamily="@font/product_sans_bold"
                 android:gravity="center"
-                android:paddingHorizontal="12dp"
+                android:paddingHorizontal="14dp"
                 android:text="رجوع"
                 android:textColor="#FFFFFF"
                 android:textSize="12sp"
                 android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Centered Luxury Profile Hero -->
+        <FrameLayout
+            android:id="@+id/flUserProfileAvatar"
+            android:layout_width="94dp"
+            android:layout_height="94dp"
+            android:layout_marginTop="8dp"
+            android:clickable="true"
+            android:focusable="true">
+
+            <FrameLayout
+                android:layout_width="88dp"
+                android:layout_height="88dp"
+                android:layout_gravity="center"
+                android:background="@drawable/wt_bg_avatar_glow"
+                android:clipToOutline="true">
+
+                <ImageView
+                    android:id="@+id/ivUserProfilePhoto"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="centerCrop"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tvUserProfileAvatarEmoji"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:gravity="center"
+                    android:text="P"
+                    android:textColor="#FFFFFF"
+                    android:textSize="34sp" />
+            </FrameLayout>
+
+            <!-- Floating Camera Edit Badge -->
+            <FrameLayout
+                android:id="@+id/btnChangeProfilePhoto"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_gravity="bottom|start"
+                android:background="@drawable/wt_bg_circle_crimson">
+
+                <ImageView
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_auth_camera"
+                    app:tint="#FFFFFF" />
+            </FrameLayout>
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/tvProfileDisplayName"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:fontFamily="@font/product_sans_bold"
+            android:text="مستخدم Prime OTT"
+            android:textColor="#FFFFFF"
+            android:textSize="21sp"
+            android:textStyle="bold" />
+
+        <!-- Tappable @handle pill to copy friend ID -->
+        <LinearLayout
+            android:id="@+id/btnCopyFriendHandle"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/wt_bg_btn_glass"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp">
+
+            <TextView
+                android:id="@+id/tvProfileEmailOrUsername"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/product_sans_bold"
+                android:text="@username"
+                android:textColor="#93C5FD"
+                android:textSize="12sp" />
+
+            <ImageView
+                android:layout_width="13dp"
+                android:layout_height="13dp"
+                android:layout_marginStart="6dp"
+                android:src="@drawable/ic_wt_copy"
+                app:tint="#93C5FD" />
+        </LinearLayout>
+
+        <!-- Optional Create Password Banner for Google Accounts -->
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnCreatePasswordForEmailAccount"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/wt_bg_btn_crimson"
+            android:fontFamily="@font/product_sans_bold"
+            android:text="تعيين كلمة مرور لحساب Google"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="12.5sp"
+            android:visibility="gone" />
+
+        <!-- 3-Column Live Stats Strip -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:orientation="horizontal">
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
                 android:layout_weight="1"
-                android:orientation="vertical">
+                android:background="@drawable/wt_bg_stat_tile"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingVertical="12dp">
 
                 <TextView
+                    android:id="@+id/tvStatFavCount"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:fontFamily="@font/product_sans_bold"
-                    android:text="الملف الشخصي"
+                    android:text="0"
                     android:textColor="#FFFFFF"
-                    android:textSize="22sp"
+                    android:textSize="18sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -60,164 +178,106 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:fontFamily="@font/product_sans_egular"
-                    android:text="حسابك، أصدقاؤك وإعدادات التطبيق"
+                    android:text="المفضلة"
                     android:textColor="#8D99AE"
-                    android:textSize="12sp" />
+                    android:textSize="11sp" />
             </LinearLayout>
-        </LinearLayout>
-
-        <!-- بطاقة الحساب الشخصي الفاخرة -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@drawable/wt_bg_glass_card"
-            android:orientation="vertical"
-            android:padding="18dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <FrameLayout
-                    android:id="@+id/flUserProfileAvatar"
-                    android:layout_width="72dp"
-                    android:layout_height="72dp"
-                    android:background="@drawable/wt_bg_avatar_circle"
-                    android:clipToOutline="true">
-
-                    <ImageView
-                        android:id="@+id/ivUserProfilePhoto"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:scaleType="centerCrop"
-                        android:visibility="gone" />
-
-                    <TextView
-                        android:id="@+id/tvUserProfileAvatarEmoji"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent"
-                        android:fontFamily="@font/product_sans_bold"
-                        android:gravity="center"
-                        android:text="P"
-                        android:textColor="#FFFFFF"
-                        android:textSize="28sp" />
-                </FrameLayout>
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="14dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:id="@+id/tvProfileDisplayName"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="@font/product_sans_bold"
-                        android:text="مستخدم Prime OTT"
-                        android:textColor="#FFFFFF"
-                        android:textSize="17sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvProfileEmailOrUsername"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="3dp"
-                        android:fontFamily="@font/product_sans_egular"
-                        android:text="email@gmail.com"
-                        android:textColor="#93C5FD"
-                        android:textSize="12sp" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:orientation="horizontal">
-
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnChangeProfilePhoto"
-                    android:layout_width="0dp"
-                    android:layout_height="40dp"
-                    android:layout_marginEnd="8dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/wt_bg_btn_glass"
-                    android:fontFamily="@font/product_sans_bold"
-                    android:text="تغيير الصورة"
-                    android:textAllCaps="false"
-                    android:textColor="#93C5FD"
-                    android:textSize="12.5sp" />
-
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnEditProfileInfo"
-                    android:layout_width="0dp"
-                    android:layout_height="40dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/wt_bg_btn_glass"
-                    android:fontFamily="@font/product_sans_bold"
-                    android:text="تعديل الاسم"
-                    android:textAllCaps="false"
-                    android:textColor="#FFFFFF"
-                    android:textSize="12.5sp" />
-            </LinearLayout>
-
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/btnCreatePasswordForEmailAccount"
-                android:layout_width="match_parent"
-                android:layout_height="42dp"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/wt_bg_btn_crimson"
-                android:fontFamily="@font/product_sans_bold"
-                android:text="إنشاء كلمة مرور لحساب Google"
-                android:textAllCaps="false"
-                android:textColor="#FFFFFF"
-                android:textSize="12.5sp"
-                android:visibility="gone" />
-        </LinearLayout>
-
-        <!-- بطاقة الأصدقاء والطلبات (ميزة جديدة) -->
-        <LinearLayout
-            android:id="@+id/cardSectionFriends"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:background="@drawable/wt_bg_glass_card"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="16dp">
-
-            <FrameLayout
-                android:layout_width="42dp"
-                android:layout_height="42dp"
-                android:layout_marginEnd="14dp"
-                android:background="@drawable/wt_bg_live_pill">
-
-                <ImageView
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
-                    android:layout_gravity="center"
-                    android:src="@drawable/ic_wt_people"
-                    app:tint="#FF4D57" />
-            </FrameLayout>
 
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
                 android:layout_weight="1"
-                android:orientation="vertical">
+                android:background="@drawable/wt_bg_stat_tile"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingVertical="12dp">
+
+                <TextView
+                    android:id="@+id/tvStatHistoryCount"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:text="0"
+                    android:textColor="#FFFFFF"
+                    android:textSize="18sp"
+                    android:textStyle="bold" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:fontFamily="@font/product_sans_egular"
+                    android:text="المشاهدات"
+                    android:textColor="#8D99AE"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/tileQuickQuality"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@drawable/wt_bg_stat_tile"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingVertical="12dp">
+
+                <TextView
+                    android:id="@+id/tvStatQualityLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:fontFamily="@font/product_sans_bold"
-                    android:text="الأصدقاء وطلبات الصداقة"
+                    android:text="Auto"
+                    android:textColor="#FF4D57"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:fontFamily="@font/product_sans_egular"
+                    android:text="الجودة"
+                    android:textColor="#8D99AE"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- 2-Column Featured Quick-Action Cards -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="horizontal">
+
+            <!-- Featured Friends Card -->
+            <LinearLayout
+                android:id="@+id/cardSectionFriends"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/wt_bg_feature_crimson"
+                android:clickable="true"
+                android:focusable="true"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/ic_wt_people"
+                    app:tint="#FF4D57" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:text="الأصدقاء"
                     android:textColor="#FFFFFF"
                     android:textSize="14.5sp"
                     android:textStyle="bold" />
@@ -228,30 +288,62 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:fontFamily="@font/product_sans_egular"
-                    android:text="أضف أصدقاءك، شاهد المتصلين وادعهم لغرفتك"
-                    android:textColor="#93C5FD"
-                    android:textSize="11.5sp" />
+                    android:text="الطلبات والمتصلون"
+                    android:textColor="#CBD5E1"
+                    android:textSize="11sp" />
             </LinearLayout>
 
-            <ImageView
-                android:layout_width="20dp"
-                android:layout_height="20dp"
-                android:src="@drawable/ic_auth_chevron_left"
-                app:tint="#8D99AE" />
+            <!-- Featured Edit Profile Card -->
+            <LinearLayout
+                android:id="@+id/btnEditProfileInfo"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@drawable/wt_bg_feature_blue"
+                android:clickable="true"
+                android:focusable="true"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <ImageView
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:src="@drawable/ic_auth_edit"
+                    app:tint="#60A5FA" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:text="تعديل الحساب"
+                    android:textColor="#FFFFFF"
+                    android:textSize="14.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:fontFamily="@font/product_sans_egular"
+                    android:text="الاسم والصورة"
+                    android:textColor="#CBD5E1"
+                    android:textSize="11sp" />
+            </LinearLayout>
         </LinearLayout>
 
-        <!-- عنوان قسم الإعدادات -->
+        <!-- Section Label -->
         <TextView
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
-            android:layout_marginBottom="10dp"
+            android:layout_marginBottom="8dp"
             android:fontFamily="@font/product_sans_bold"
-            android:text="الإعدادات والتفضيلات"
+            android:text="إعدادات التطبيق"
             android:textColor="#8D99AE"
             android:textSize="12sp" />
 
-        <!-- مجموعة الإعدادات في بطاقة زجاجية منظمة -->
+        <!-- Luxury Unified Settings Glass Card -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -259,33 +351,54 @@
             android:orientation="vertical"
             android:paddingVertical="4dp">
 
-            <!-- 1. الحساب والأمان -->
+            <!-- 1. Account & Security -->
             <LinearLayout
                 android:id="@+id/cardSectionAccount"
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
+                android:layout_height="62dp"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingHorizontal="16dp">
 
-                <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:layout_marginEnd="14dp"
-                    android:src="@drawable/ic_auth_shield"
-                    app:tint="#93C5FD" />
+                <FrameLayout
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="12dp"
+                    android:background="@drawable/wt_bg_circle_glass">
 
-                <TextView
-                    android:id="@+id/tvSectionAccountTitle"
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_auth_shield"
+                        app:tint="#93C5FD" />
+                </FrameLayout>
+
+                <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:fontFamily="@font/product_sans_bold"
-                    android:text="الحساب وكلمة المرور"
-                    android:textColor="#FFFFFF"
-                    android:textSize="14sp" />
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tvSectionAccountTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:text="الحساب والأمان"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/product_sans_egular"
+                        android:text="كلمة المرور وتخصيص الملف"
+                        android:textColor="#7C889B"
+                        android:textSize="11sp" />
+                </LinearLayout>
 
                 <ImageView
                     android:layout_width="18dp"
@@ -300,32 +413,54 @@
                 android:layout_marginHorizontal="16dp"
                 android:background="#12FFFFFF" />
 
-            <!-- 2. جودة المشاهدة -->
+            <!-- 2. Playback Quality -->
             <LinearLayout
                 android:id="@+id/cardSectionPlayback"
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
+                android:layout_height="62dp"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingHorizontal="16dp">
 
-                <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:layout_marginEnd="14dp"
-                    android:src="@drawable/ic_wt_tv"
-                    app:tint="#A78BFA" />
+                <FrameLayout
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="12dp"
+                    android:background="@drawable/wt_bg_circle_glass">
 
-                <TextView
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_wt_tv"
+                        app:tint="#A78BFA" />
+                </FrameLayout>
+
+                <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:fontFamily="@font/product_sans_bold"
-                    android:text="جودة المشاهدة والعرض"
-                    android:textColor="#FFFFFF"
-                    android:textSize="14sp" />
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:text="جودة البث والعرض"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/tvSubPlayback"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/product_sans_egular"
+                        android:text="تلقائي ذكي (Auto HD)"
+                        android:textColor="#7C889B"
+                        android:textSize="11sp" />
+                </LinearLayout>
 
                 <ImageView
                     android:layout_width="18dp"
@@ -340,32 +475,54 @@
                 android:layout_marginHorizontal="16dp"
                 android:background="#12FFFFFF" />
 
-            <!-- 3. الإشعارات والصوت -->
+            <!-- 3. Audio & Notifications -->
             <LinearLayout
                 android:id="@+id/cardSectionAudioNotif"
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
+                android:layout_height="62dp"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingHorizontal="16dp">
 
-                <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:layout_marginEnd="14dp"
-                    android:src="@drawable/ic_auth_bell"
-                    app:tint="#34D399" />
+                <FrameLayout
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="12dp"
+                    android:background="@drawable/wt_bg_circle_glass">
 
-                <TextView
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_auth_bell"
+                        app:tint="#34D399" />
+                </FrameLayout>
+
+                <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:fontFamily="@font/product_sans_bold"
-                    android:text="الإشعارات والصوت"
-                    android:textColor="#FFFFFF"
-                    android:textSize="14sp" />
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:text="الإشعارات والصوت"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/tvSubAudio"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/product_sans_egular"
+                        android:text="نقاء الصوت والإشعارات مفعّلة"
+                        android:textColor="#7C889B"
+                        android:textSize="11sp" />
+                </LinearLayout>
 
                 <ImageView
                     android:layout_width="18dp"
@@ -380,32 +537,54 @@
                 android:layout_marginHorizontal="16dp"
                 android:background="#12FFFFFF" />
 
-            <!-- 4. اللغة والنظام -->
+            <!-- 4. Language & Cache -->
             <LinearLayout
                 android:id="@+id/cardSectionLanguageApp"
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
+                android:layout_height="62dp"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingHorizontal="16dp">
 
-                <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:layout_marginEnd="14dp"
-                    android:src="@drawable/ic_auth_lang"
-                    app:tint="#FBBF24" />
+                <FrameLayout
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="12dp"
+                    android:background="@drawable/wt_bg_circle_glass">
 
-                <TextView
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_auth_lang"
+                        app:tint="#FBBF24" />
+                </FrameLayout>
+
+                <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:fontFamily="@font/product_sans_bold"
-                    android:text="لغة التطبيق والنظام"
-                    android:textColor="#FFFFFF"
-                    android:textSize="14sp" />
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:text="اللغة والذاكرة المؤقتة"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/tvSubLang"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/product_sans_egular"
+                        android:text="العربية"
+                        android:textColor="#7C889B"
+                        android:textSize="11sp" />
+                </LinearLayout>
 
                 <ImageView
                     android:layout_width="18dp"
@@ -420,32 +599,53 @@
                 android:layout_marginHorizontal="16dp"
                 android:background="#12FFFFFF" />
 
-            <!-- 5. الدعم الفني والمساعدة -->
+            <!-- 5. Support & About -->
             <LinearLayout
                 android:id="@+id/cardSectionSupport"
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
+                android:layout_height="62dp"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingHorizontal="16dp">
 
-                <ImageView
-                    android:layout_width="20dp"
-                    android:layout_height="20dp"
-                    android:layout_marginEnd="14dp"
-                    android:src="@drawable/ic_auth_help"
-                    app:tint="#F472B6" />
+                <FrameLayout
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="12dp"
+                    android:background="@drawable/wt_bg_circle_glass">
 
-                <TextView
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_auth_help"
+                        app:tint="#F472B6" />
+                </FrameLayout>
+
+                <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:fontFamily="@font/product_sans_bold"
-                    android:text="الدعم الفني وحول التطبيق"
-                    android:textColor="#FFFFFF"
-                    android:textSize="14sp" />
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:text="الدعم الفني وحول التطبيق"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/product_sans_egular"
+                        android:text="Prime OTT • الإصدار 1.5.0"
+                        android:textColor="#7C889B"
+                        android:textSize="11sp" />
+                </LinearLayout>
 
                 <ImageView
                     android:layout_width="18dp"
@@ -455,7 +655,7 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- زر تسجيل الخروج -->
+        <!-- Logout Button -->
         <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnLogoutFromProfile"
             android:layout_width="match_parent"
@@ -468,15 +668,5 @@
             android:textColor="#FFFFFF"
             android:textSize="14sp"
             android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:fontFamily="@font/product_sans_egular"
-            android:gravity="center"
-            android:text="Prime OTT • v1.4.0"
-            android:textColor="#475569"
-            android:textSize="11sp" />
     </LinearLayout>
 </ScrollView>

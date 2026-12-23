@@ -91,6 +91,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         OttRepository.initFavorites(this)
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            OttRepository.syncWithCloudflare()
+        }
 
         if (savedInstanceState == null) {
             switchToTab("HOME", animate = false)
