@@ -539,6 +539,11 @@ object ProfileSettingsBinder {
                 .show()
         }
 
+        // قسم الأصدقاء وطلبات الصداقة ودعوات الغرف
+        rootView.findViewById<View>(R.id.cardSectionFriends)?.setOnClickListener {
+            com.primeott.app.presentation.friends.FriendsBottomSheet.show(hostContext)
+        }
+
         // زر تسجيل الخروج السفلي الوحيد
         rootView.findViewById<View>(R.id.btnLogoutFromProfile)?.setOnClickListener {
             AlertDialog.Builder(hostContext)

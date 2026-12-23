@@ -301,6 +301,208 @@ export default {
       return new Response(null, { status: 101, webSocket: client });
     }
 
+    // 7. Friends System (Online Presence, Friend Requests, Accept/Decline, Room Invites)
+    const getSocialState = async (uKey) => {
+      const k = (uKey || "").toLowerCase().trim();
+      if (!k) return { friends: [], requests: [], invites: [] };
+      if (env && env.ROYAL_KV) {
+        const raw = await env.ROYAL_KV.get("social:" + k);
+        if (raw) return JSON.parse(raw);
+      }
+      return { friends: [], requests: [], invites: [] };
+    };
+    const saveSocialState = async (uKey, state) => {
+      const k = (uKey || "").toLowerCase().trim();
+      if (k && env && env.ROYAL_KV) {
+        await env.ROYAL_KV.put("social:" + k, JSON.stringify(state));
+      }
+    };
+    const getPresence = async (uKey) => {
+      const k = (uKey || "").toLowerCase().trim();
+      if (!k) return null;
+      if (env && env.ROYAL_KV) {
+        const raw = await env.ROYAL_KV.get("presence:" + k);
+        if (raw) return JSON.parse(raw);
+      }
+      return null;
+    };
+
+    if (path === "/friends/heartbeat" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const uKey = (body.username || "").toLowerCase().trim();
+        if (!uKey) return jsonResp({ success: false }, 400);
+        const now = Date.now();
+        const pData = {
+          username: uKey,
+          displayName: body.displayName || uKey,
+          email: (body.email || "").toLowerCase().trim(),
+          lastSeenAt: now,
+          activeRoomCode: body.activeRoomCode || "",
+          activeRoomTitle: body.activeRoomTitle || ""
+        };
+        if (env && env.ROYAL_KV) {
+          await env.ROYAL_KV.put("presence:" + uKey, JSON.stringify(pData), { expirationTtl: 180 });
+        }
+        const social = await getSocialState(uKey);
+        const freshInvites = (social.invites || []).filter(i => (now - (i.createdAt || 0)) < 15 * 60 * 1000);
+        return jsonResp({ success: true, invites: freshInvites });
+      } catch (e) {
+        return jsonResp({ success: false, message: e.message }, 400);
+      }
+    }
+
+    if (path === "/friends/list" && request.method === "GET") {
+      const uKey = (url.searchParams.get("user") || "").toLowerCase().trim();
+      if (!uKey) return jsonResp({ success: false, friends: [], requests: [], invites: [] }, 400);
+      const now = Date.now();
+      const social = await getSocialState(uKey);
+      const enrichedFriends = [];
+      for (const f of (social.friends || [])) {
+        const p = await getPresence(f.username);
+        const isOnline = !!(p && (now - (p.lastSeenAt || 0)) < 65000);
+        enrichedFriends.push({
+          username: f.username,
+          displayName: (p && p.displayName) || f.displayName || f.username,
+          email: f.email || "",
+          isOnline,
+          lastSeenAt: (p && p.lastSeenAt) || 0,
+          activeRoomCode: isOnline ? ((p && p.activeRoomCode) || "") : "",
+          activeRoomTitle: isOnline ? ((p && p.activeRoomTitle) || "") : ""
+        });
+      }
+      const freshInvites = (social.invites || []).filter(i => (now - (i.createdAt || 0)) < 15 * 60 * 1000);
+      return jsonResp({
+        success: true,
+        friends: enrichedFriends,
+        requests: social.requests || [],
+        invites: freshInvites
+      });
+    }
+
+    if (path === "/friends/request" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const fromUser = (body.fromUsername || "").toLowerCase().trim();
+        const fromName = body.fromDisplayName || fromUser;
+        const rawTarget = (body.target || "").toLowerCase().trim();
+        if (!fromUser || !rawTarget) return jsonResp({ success: false, message: "بيانات ناقصة" }, 400);
+
+        const targetAcc = await getUserFromCloud(env, rawTarget);
+        const targetKey = (targetAcc && targetAcc.username) ? targetAcc.username.toLowerCase().trim() : rawTarget;
+        if (targetKey === fromUser) return jsonResp({ success: false, message: "لا يمكنك إضافة نفسك" }, 400);
+
+        const targetSocial = await getSocialState(targetKey);
+        if ((targetSocial.friends || []).some(f => f.username === fromUser)) {
+          return jsonResp({ success: false, message: "أنتما صديقان بالفعل" }, 409);
+        }
+        if (!(targetSocial.requests || []).some(r => r.fromUsername === fromUser)) {
+          targetSocial.requests = targetSocial.requests || [];
+          targetSocial.requests.unshift({
+            fromUsername: fromUser,
+            fromDisplayName: fromName,
+            fromEmail: (body.fromEmail || "").toLowerCase().trim(),
+            createdAt: Date.now()
+          });
+          await saveSocialState(targetKey, targetSocial);
+        }
+        return jsonResp({ success: true, message: "تم إرسال طلب الصداقة إلى @" + targetKey });
+      } catch (e) {
+        return jsonResp({ success: false, message: e.message }, 400);
+      }
+    }
+
+    if (path === "/friends/respond" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const me = (body.username || "").toLowerCase().trim();
+        const myName = body.displayName || me;
+        const fromUser = (body.fromUsername || "").toLowerCase().trim();
+        const accept = !!body.accept;
+        const mySocial = await getSocialState(me);
+        const reqObj = (mySocial.requests || []).find(r => r.fromUsername === fromUser);
+        mySocial.requests = (mySocial.requests || []).filter(r => r.fromUsername !== fromUser);
+
+        if (accept && fromUser) {
+          mySocial.friends = mySocial.friends || [];
+          if (!mySocial.friends.some(f => f.username === fromUser)) {
+            mySocial.friends.push({
+              username: fromUser,
+              displayName: (reqObj && reqObj.fromDisplayName) || fromUser,
+              email: (reqObj && reqObj.fromEmail) || ""
+            });
+          }
+          const otherSocial = await getSocialState(fromUser);
+          otherSocial.friends = otherSocial.friends || [];
+          if (!otherSocial.friends.some(f => f.username === me)) {
+            otherSocial.friends.push({ username: me, displayName: myName, email: "" });
+          }
+          await saveSocialState(fromUser, otherSocial);
+        }
+        await saveSocialState(me, mySocial);
+        return jsonResp({ success: true, message: accept ? "تم قبول طلب الصداقة" : "تم رفض الطلب" });
+      } catch (e) {
+        return jsonResp({ success: false, message: e.message }, 400);
+      }
+    }
+
+    if (path === "/friends/remove" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const me = (body.username || "").toLowerCase().trim();
+        const friend = (body.friendUsername || "").toLowerCase().trim();
+        const mySocial = await getSocialState(me);
+        mySocial.friends = (mySocial.friends || []).filter(f => f.username !== friend);
+        await saveSocialState(me, mySocial);
+        const otherSocial = await getSocialState(friend);
+        otherSocial.friends = (otherSocial.friends || []).filter(f => f.username !== me);
+        await saveSocialState(friend, otherSocial);
+        return jsonResp({ success: true });
+      } catch (e) {
+        return jsonResp({ success: false, message: e.message }, 400);
+      }
+    }
+
+    if (path === "/friends/invite" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const toUser = (body.toUsername || "").toLowerCase().trim();
+        const fromUser = (body.fromUsername || "").toLowerCase().trim();
+        const roomCode = (body.roomCode || "").toUpperCase().trim();
+        if (!toUser || !roomCode) return jsonResp({ success: false, message: "بيانات ناقصة" }, 400);
+        const targetSocial = await getSocialState(toUser);
+        targetSocial.invites = (targetSocial.invites || []).filter(i => i.roomCode !== roomCode);
+        targetSocial.invites.unshift({
+          inviteId: "INV_" + Date.now() + "_" + Math.floor(Math.random() * 1000),
+          fromUsername: fromUser,
+          fromDisplayName: body.fromDisplayName || fromUser,
+          roomCode,
+          roomName: body.roomName || ("غرفة #" + roomCode),
+          streamTitle: body.streamTitle || "",
+          createdAt: Date.now()
+        });
+        if (targetSocial.invites.length > 10) targetSocial.invites.length = 10;
+        await saveSocialState(toUser, targetSocial);
+        return jsonResp({ success: true, message: "تم إرسال الدعوة إلى @" + toUser });
+      } catch (e) {
+        return jsonResp({ success: false, message: e.message }, 400);
+      }
+    }
+
+    if (path === "/friends/invite/dismiss" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const me = (body.username || "").toLowerCase().trim();
+        const inviteId = body.inviteId || "";
+        const mySocial = await getSocialState(me);
+        mySocial.invites = (mySocial.invites || []).filter(i => i.inviteId !== inviteId);
+        await saveSocialState(me, mySocial);
+        return jsonResp({ success: true });
+      } catch (e) {
+        return jsonResp({ success: false }, 400);
+      }
+    }
+
     return new Response("Royal TV Cloud Core Active", { status: 200, headers: corsHeaders });
   }
 };

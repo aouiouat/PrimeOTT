@@ -67,6 +67,18 @@
             </LinearLayout>
 
             <ImageButton
+                android:id="@+id/btnLobbyFriends"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/wt_bg_circle_glass"
+                android:contentDescription="الأصدقاء"
+                android:padding="10dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_friend_add"
+                app:tint="#93C5FD" />
+
+            <ImageButton
                 android:id="@+id/btnRefreshRooms"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
@@ -602,6 +614,19 @@
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_wt_sync"
                 app:tint="#80D8FF" />
+
+            <!-- Invite Friends -->
+            <ImageButton
+                android:id="@+id/btnInviteFriends"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/wt_bg_circle_glass"
+                android:contentDescription="دعوة صديق"
+                android:padding="9dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_friend_add"
+                app:tint="#34D399" />
 
             <!-- Share Invite -->
             <ImageButton

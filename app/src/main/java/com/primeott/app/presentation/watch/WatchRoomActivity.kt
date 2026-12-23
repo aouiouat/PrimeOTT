@@ -136,6 +136,13 @@ class WatchTogetherController(
                     lastSyncedMessageId = lastSyncedMessageId,
                     isMicMuted = voiceChatManager?.isMuted() ?: true
                 )
+                controllerScope.launch {
+                    com.primeott.app.presentation.friends.FriendsManager.sendHeartbeat(
+                        context = hostContext,
+                        activeRoomCode = room.roomCode,
+                        activeRoomTitle = room.streamTitle
+                    )
+                }
             }
             val nextDelay = if (this@WatchTogetherController::syncClient.isInitialized && syncClient.isWebSocketConnected) {
                 8000L
@@ -876,6 +883,15 @@ class WatchTogetherController(
         rootView.findViewById<View>(R.id.btnLeaveRoom).setOnClickListener { confirmLeaveRoom() }
         rootView.findViewById<View>(R.id.btnCopyCodePill).setOnClickListener { copyInviteCodeAndLink(shareSheet = false) }
         rootView.findViewById<View>(R.id.btnInviteShare).setOnClickListener { copyInviteCodeAndLink(shareSheet = true) }
+        rootView.findViewById<View>(R.id.btnInviteFriends)?.setOnClickListener {
+            val room = currentRoom ?: return@setOnClickListener
+            com.primeott.app.presentation.friends.FriendsBottomSheet.show(
+                context = hostContext,
+                activeRoomCode = room.roomCode,
+                activeRoomName = room.roomName,
+                activeStreamTitle = room.streamTitle
+            )
+        }
 
         rootView.findViewById<View>(R.id.btnParticipantsPill).setOnClickListener {
             val room = currentRoom ?: return@setOnClickListener

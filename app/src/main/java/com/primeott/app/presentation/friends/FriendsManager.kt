@@ -1,0 +1,308 @@
+package com.primeott.app.presentation.friends
+
+import android.content.Context
+import com.primeott.app.core.AppConfig
+import com.primeott.app.data.remote.SessionManager
+import com.primeott.app.data.repository.OttRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URLEncoder
+import java.util.Locale
+
+data class FriendEntry(
+    val username: String,
+    val email: String = "",
+    val displayName: String = username,
+    val isOnline: Boolean = false,
+    val lastSeenAt: Long = 0L,
+    val activeRoomCode: String = "",
+    val activeRoomTitle: String = ""
+)
+
+data class FriendRequestEntry(
+    val fromUsername: String,
+    val fromEmail: String = "",
+    val fromDisplayName: String = fromUsername,
+    val createdAt: Long = 0L
+)
+
+data class RoomInviteEntry(
+    val inviteId: String,
+    val fromUsername: String,
+    val fromDisplayName: String,
+    val roomCode: String,
+    val roomName: String,
+    val streamTitle: String,
+    val createdAt: Long = 0L
+)
+
+data class FriendsSnapshot(
+    val friends: List<FriendEntry> = emptyList(),
+    val incomingRequests: List<FriendRequestEntry> = emptyList(),
+    val roomInvites: List<RoomInviteEntry> = emptyList(),
+    val serverSupported: Boolean = true
+)
+
+/**
+ * FriendsManager - إدارة نظام الأصدقاء (إضافة، قبول/رفض، حالة الاتصال المباشر Online، ودعوات الغرف).
+ */
+object FriendsManager {
+
+    private val jsonMedia = "application/json; charset=utf-8".toMediaType()
+    private val baseUrl: String get() = AppConfig.API_BASE_URL.trimEnd('/')
+
+    fun getCurrentUserKey(context: Context): String {
+        val prefs = context.getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
+        val user = prefs.getString("current_user", "")?.trim().orEmpty()
+        if (user.isNotEmpty() && !user.equals("زائر", true)) {
+            return user.lowercase(Locale.US)
+        }
+        val email = prefs.getString("current_account_email", "")?.trim().orEmpty()
+        if (email.isNotEmpty()) return email.lowercase(Locale.US)
+        val fallback = SessionManager.getUserName(context).trim()
+        return if (fallback.isNotEmpty() && fallback != "Prime User") fallback.lowercase(Locale.US)
+        else "user_${SessionManager.getDeviceId(context).takeLast(6).lowercase(Locale.US)}"
+    }
+
+    fun getCurrentDisplayName(context: Context): String {
+        val prefs = context.getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
+        val user = prefs.getString("current_user", "")?.trim().orEmpty()
+        return user.ifEmpty { SessionManager.getUserName(context) }
+    }
+
+    fun getCurrentEmail(context: Context): String {
+        val prefs = context.getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
+        return prefs.getString("current_account_email", "")?.trim()?.lowercase(Locale.US).orEmpty()
+    }
+
+    suspend fun sendHeartbeat(
+        context: Context,
+        activeRoomCode: String = "",
+        activeRoomTitle: String = ""
+    ): List<RoomInviteEntry> = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject().apply {
+                put("username", getCurrentUserKey(context))
+                put("displayName", getCurrentDisplayName(context))
+                put("email", getCurrentEmail(context))
+                put("activeRoomCode", activeRoomCode)
+                put("activeRoomTitle", activeRoomTitle)
+            }
+            val req = Request.Builder()
+                .url("$baseUrl/friends/heartbeat")
+                .post(payload.toString().toRequestBody(jsonMedia))
+                .build()
+            OttRepository.okHttpClient.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@withContext emptyList()
+                val raw = res.body?.string() ?: return@withContext emptyList()
+                val json = runCatching { JSONObject(raw) }.getOrNull() ?: return@withContext emptyList()
+                parseInvites(json.optJSONArray("invites"))
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun fetchFriendsData(context: Context): FriendsSnapshot = withContext(Dispatchers.IO) {
+        try {
+            val userKey = URLEncoder.encode(getCurrentUserKey(context), "UTF-8")
+            val req = Request.Builder()
+                .url("$baseUrl/friends/list?user=$userKey")
+                .get()
+                .build()
+            OttRepository.okHttpClient.newCall(req).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (!res.isSuccessful || !raw.trim().startsWith("{")) {
+                    return@withContext FriendsSnapshot(serverSupported = false)
+                }
+                val json = JSONObject(raw)
+                val friends = parseFriends(json.optJSONArray("friends"))
+                    .sortedWith(compareByDescending<FriendEntry> { it.isOnline }.thenBy { it.displayName.lowercase(Locale.US) })
+                val requests = parseRequests(json.optJSONArray("requests"))
+                val invites = parseInvites(json.optJSONArray("invites"))
+                FriendsSnapshot(friends, requests, invites, serverSupported = true)
+            }
+        } catch (_: Exception) {
+            FriendsSnapshot(serverSupported = false)
+        }
+    }
+
+    suspend fun sendFriendRequest(context: Context, targetIdentifier: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        val cleanTarget = targetIdentifier.trim().lowercase(Locale.US)
+        val me = getCurrentUserKey(context)
+        if (cleanTarget.isEmpty()) return@withContext false to "أدخل اسم المستخدم أو البريد الإلكتروني"
+        if (cleanTarget == me || cleanTarget == getCurrentEmail(context)) {
+            return@withContext false to "لا يمكنك إضافة نفسك كصديق"
+        }
+        try {
+            val payload = JSONObject().apply {
+                put("fromUsername", me)
+                put("fromDisplayName", getCurrentDisplayName(context))
+                put("fromEmail", getCurrentEmail(context))
+                put("target", cleanTarget)
+            }
+            val req = Request.Builder()
+                .url("$baseUrl/friends/request")
+                .post(payload.toString().toRequestBody(jsonMedia))
+                .build()
+            OttRepository.okHttpClient.newCall(req).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                val json = runCatching { JSONObject(raw) }.getOrNull()
+                if (res.isSuccessful && json?.optBoolean("success", false) == true) {
+                    return@withContext true to (json.optString("message").ifEmpty { "تم إرسال طلب الصداقة بنجاح" })
+                }
+                val msg = json?.optString("message").orEmpty().ifEmpty { "تعذّر إرسال الطلب (تأكد من تحديث السيرفر)" }
+                false to msg
+            }
+        } catch (_: Exception) {
+            false to "تعذّر الاتصال بالخادم"
+        }
+    }
+
+    suspend fun respondToRequest(context: Context, fromUsername: String, accept: Boolean): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject().apply {
+                put("username", getCurrentUserKey(context))
+                put("displayName", getCurrentDisplayName(context))
+                put("fromUsername", fromUsername.trim().lowercase(Locale.US))
+                put("accept", accept)
+            }
+            val req = Request.Builder()
+                .url("$baseUrl/friends/respond")
+                .post(payload.toString().toRequestBody(jsonMedia))
+                .build()
+            OttRepository.okHttpClient.newCall(req).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                val json = runCatching { JSONObject(raw) }.getOrNull()
+                val ok = res.isSuccessful && json?.optBoolean("success", false) == true
+                val defaultMsg = if (accept) "تم قبول طلب الصداقة" else "تم رفض الطلب"
+                ok to (json?.optString("message").orEmpty().ifEmpty { if (ok) defaultMsg else "فشلت العملية" })
+            }
+        } catch (_: Exception) {
+            false to "تعذّر الاتصال بالخادم"
+        }
+    }
+
+    suspend fun removeFriend(context: Context, friendUsername: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject().apply {
+                put("username", getCurrentUserKey(context))
+                put("friendUsername", friendUsername.trim().lowercase(Locale.US))
+            }
+            val req = Request.Builder()
+                .url("$baseUrl/friends/remove")
+                .post(payload.toString().toRequestBody(jsonMedia))
+                .build()
+            OttRepository.okHttpClient.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun sendRoomInvite(
+        context: Context,
+        toUsername: String,
+        roomCode: String,
+        roomName: String,
+        streamTitle: String
+    ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject().apply {
+                put("fromUsername", getCurrentUserKey(context))
+                put("fromDisplayName", getCurrentDisplayName(context))
+                put("toUsername", toUsername.trim().lowercase(Locale.US))
+                put("roomCode", roomCode.uppercase(Locale.US))
+                put("roomName", roomName)
+                put("streamTitle", streamTitle)
+            }
+            val req = Request.Builder()
+                .url("$baseUrl/friends/invite")
+                .post(payload.toString().toRequestBody(jsonMedia))
+                .build()
+            OttRepository.okHttpClient.newCall(req).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                val json = runCatching { JSONObject(raw) }.getOrNull()
+                val ok = res.isSuccessful && json?.optBoolean("success", false) == true
+                ok to (json?.optString("message").orEmpty().ifEmpty { if (ok) "تم إرسال الدعوة بنجاح" else "تعذّر إرسال الدعوة" })
+            }
+        } catch (_: Exception) {
+            false to "تعذّر الاتصال بالخادم"
+        }
+    }
+
+    suspend fun dismissRoomInvite(context: Context, inviteId: String) = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject().apply {
+                put("username", getCurrentUserKey(context))
+                put("inviteId", inviteId)
+            }
+            val req = Request.Builder()
+                .url("$baseUrl/friends/invite/dismiss")
+                .post(payload.toString().toRequestBody(jsonMedia))
+                .build()
+            OttRepository.okHttpClient.newCall(req).execute().close()
+        } catch (_: Exception) {}
+    }
+
+    private fun parseFriends(arr: JSONArray?): List<FriendEntry> {
+        if (arr == null) return emptyList()
+        val list = ArrayList<FriendEntry>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            list.add(
+                FriendEntry(
+                    username = o.optString("username"),
+                    email = o.optString("email"),
+                    displayName = o.optString("displayName").ifEmpty { o.optString("username") },
+                    isOnline = o.optBoolean("isOnline", false),
+                    lastSeenAt = o.optLong("lastSeenAt", 0L),
+                    activeRoomCode = o.optString("activeRoomCode"),
+                    activeRoomTitle = o.optString("activeRoomTitle")
+                )
+            )
+        }
+        return list
+    }
+
+    private fun parseRequests(arr: JSONArray?): List<FriendRequestEntry> {
+        if (arr == null) return emptyList()
+        val list = ArrayList<FriendRequestEntry>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            list.add(
+                FriendRequestEntry(
+                    fromUsername = o.optString("fromUsername"),
+                    fromEmail = o.optString("fromEmail"),
+                    fromDisplayName = o.optString("fromDisplayName").ifEmpty { o.optString("fromUsername") },
+                    createdAt = o.optLong("createdAt", 0L)
+                )
+            )
+        }
+        return list
+    }
+
+    private fun parseInvites(arr: JSONArray?): List<RoomInviteEntry> {
+        if (arr == null) return emptyList()
+        val list = ArrayList<RoomInviteEntry>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            list.add(
+                RoomInviteEntry(
+                    inviteId = o.optString("inviteId"),
+                    fromUsername = o.optString("fromUsername"),
+                    fromDisplayName = o.optString("fromDisplayName").ifEmpty { o.optString("fromUsername") },
+                    roomCode = o.optString("roomCode"),
+                    roomName = o.optString("roomName"),
+                    streamTitle = o.optString("streamTitle"),
+                    createdAt = o.optLong("createdAt", 0L)
+                )
+            )
+        }
+        return list
+    }
+}

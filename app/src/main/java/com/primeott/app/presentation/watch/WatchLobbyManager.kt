@@ -87,6 +87,13 @@ class WatchLobbyManager(
         rootView.findViewById<View>(R.id.btnCreateRoomOpen).setOnClickListener(openCreateSheet)
         rootView.findViewById<View>(R.id.btnEmptyCreateRoom).setOnClickListener(openCreateSheet)
 
+        rootView.findViewById<View>(R.id.btnLobbyFriends)?.setOnClickListener {
+            com.primeott.app.presentation.friends.FriendsBottomSheet.show(
+                context = hostContext,
+                onJoinRoomCode = { code -> joinRoomByCodeOrLink(code) }
+            )
+        }
+
         rootView.findViewById<View>(R.id.btnRefreshRooms).setOnClickListener {
             Toast.makeText(hostContext, "جاري تحديث الغرف النشطة...", Toast.LENGTH_SHORT).show()
             fetchActiveRoomsDirectory(cleanOldSelfRooms = false)

@@ -36,6 +36,7 @@ import com.primeott.app.presentation.sections.VodFragment
 import com.primeott.app.presentation.watch.WatchRoomActivity
 import com.primeott.app.presentation.profile.ProfileFragment
 import com.primeott.app.presentation.watch.WatchRoomsFragment
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sin
@@ -113,6 +114,55 @@ class MainActivity : AppCompatActivity() {
         })
 
         handleIncomingDeepLink(intent)
+        startFriendsPresenceLoop()
+    }
+
+    private val shownInviteIds = HashSet<String>()
+    private val presenceHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val presenceRunnable = object : Runnable {
+        override fun run() {
+            if (isFinishing || isDestroyed) return
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                val invites = com.primeott.app.presentation.friends.FriendsManager.sendHeartbeat(this@MainActivity)
+                val fresh = invites.firstOrNull { !shownInviteIds.contains(it.inviteId) }
+                if (fresh != null && !isFinishing && !isDestroyed) {
+                    shownInviteIds.add(fresh.inviteId)
+                    showIncomingRoomInvitePopup(fresh)
+                }
+            }
+            presenceHandler.postDelayed(this, 20_000L)
+        }
+    }
+
+    private fun startFriendsPresenceLoop() {
+        presenceHandler.removeCallbacks(presenceRunnable)
+        presenceHandler.postDelayed(presenceRunnable, 2_000L)
+    }
+
+    private fun showIncomingRoomInvitePopup(inv: com.primeott.app.presentation.friends.RoomInviteEntry) {
+        if (isFinishing || isDestroyed) return
+        android.app.AlertDialog.Builder(this)
+            .setTitle("دعوة لمشاهدة جماعية")
+            .setMessage("دعاك ${inv.fromDisplayName} للانضمام إلى غرفة «${inv.roomName}» (#${inv.roomCode})")
+            .setPositiveButton("انضمام الآن") { _, _ ->
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                    com.primeott.app.presentation.friends.FriendsManager.dismissRoomInvite(this@MainActivity, inv.inviteId)
+                }
+                startActivity(Intent(this, WatchRoomActivity::class.java).apply {
+                    putExtra(WatchRoomActivity.EXTRA_ROOM_CODE, inv.roomCode)
+                })
+            }
+            .setNegativeButton("لاحقاً") { _, _ ->
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                    com.primeott.app.presentation.friends.FriendsManager.dismissRoomInvite(this@MainActivity, inv.inviteId)
+                }
+            }
+            .show()
+    }
+
+    override fun onDestroy() {
+        presenceHandler.removeCallbacks(presenceRunnable)
+        super.onDestroy()
     }
 
     fun updateAmbientColorFromHero(extractedColor: Int) {
