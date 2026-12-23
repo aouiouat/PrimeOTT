@@ -1,319 +1,408 @@
 package com.primeott.app.presentation.watch
 
-import android.app.AlertDialog
-import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.view.Window
-import android.view.WindowManager
-import android.widget.*
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.bottomsheet.BottomSheetBehavior
+import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.primeott.app.R
 import com.primeott.app.data.repository.OttRepository
-import kotlinx.coroutines.*
-import okhttp3.OkHttpClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class WatchRoomDialogs(
     private val hostContext: Context,
-    private val httpClient: OkHttpClient,
     private val scope: CoroutineScope
 ) {
+    private val fontBold = runCatching { ResourcesCompat.getFont(hostContext, R.font.product_sans_bold) }.getOrNull()
+    private val fontRegular = runCatching { ResourcesCompat.getFont(hostContext, R.font.product_sans_egular) }.getOrNull()
+    private fun dp(v: Int) = WatchRoomUtils.dp(hostContext, v)
 
-    fun showMoviesGridModalDialog(
-        allMoviesList: List<MediaStreamOption>,
-        onSwitchToChannels: () -> Unit,
-        onMovieSelected: (MediaStreamOption) -> Unit
-    ) {
-        val dialog = Dialog(hostContext, android.R.style.Theme_Black_NoTitleBar)
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-
-        val screenHeight = hostContext.resources.displayMetrics.heightPixels
-
-        val modalRoot = LinearLayout(hostContext).apply {
+    private fun createStyledSheet(): Pair<BottomSheetDialog, LinearLayout> {
+        val sheet = BottomSheetDialog(hostContext)
+        val root = LinearLayout(hostContext).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(WatchRoomUtils.dp(hostContext, 16), WatchRoomUtils.dp(hostContext, 18), WatchRoomUtils.dp(hostContext, 16), WatchRoomUtils.dp(hostContext, 14))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#10131C"))
-                cornerRadius = WatchRoomUtils.dpF(hostContext, 22f)
-                setStroke(WatchRoomUtils.dp(hostContext, 1), Color.parseColor("#2A3042"))
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setBackgroundResource(R.drawable.wt_bg_sheet)
+            setPadding(dp(20), dp(12), dp(20), dp(24))
+        }
+        // Drag handle pill
+        val handle = View(hostContext).apply {
+            setBackgroundResource(R.drawable.wt_bg_chat_system)
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(16)
             }
         }
+        root.addView(handle)
 
-        val headerRow = LinearLayout(hostContext).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, WatchRoomUtils.dp(hostContext, 12))
-        }
-        val tvHeader = TextView(hostContext).apply {
-            text = "Search Movies"
-            setTextColor(Color.WHITE)
-            textSize = 18f
-            setTypeface(typeface, Typeface.BOLD)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val btnSwitchToChannels = TextView(hostContext).apply {
-            text = "📺 القنوات"
-            setTextColor(Color.WHITE)
-            textSize = 12f
-            setPadding(WatchRoomUtils.dp(hostContext, 12), WatchRoomUtils.dp(hostContext, 6), WatchRoomUtils.dp(hostContext, 12), WatchRoomUtils.dp(hostContext, 6))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#262B3A"))
-                cornerRadius = WatchRoomUtils.dpF(hostContext, 12f)
-            }
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = WatchRoomUtils.dp(hostContext, 10) }
-            setOnClickListener {
-                dialog.dismiss()
-                onSwitchToChannels()
+        sheet.setContentView(root)
+        sheet.setOnShowListener {
+            val bottomSheet = sheet.findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)
+            bottomSheet?.setBackgroundColor(Color.TRANSPARENT)
+            if (bottomSheet != null) {
+                BottomSheetBehavior.from(bottomSheet).state = BottomSheetBehavior.STATE_EXPANDED
             }
         }
-        val btnClose = TextView(hostContext).apply {
-            text = "✕"
-            setTextColor(Color.WHITE)
-            textSize = 16f
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#262B3A"))
-            }
-            layoutParams = LinearLayout.LayoutParams(WatchRoomUtils.dp(hostContext, 38), WatchRoomUtils.dp(hostContext, 38))
-            setOnClickListener { dialog.dismiss() }
-        }
-        headerRow.addView(tvHeader)
-        headerRow.addView(btnSwitchToChannels)
-        headerRow.addView(btnClose)
-        modalRoot.addView(headerRow)
+        return sheet to root
+    }
 
-        val etSearchModal = EditText(hostContext).apply {
-            hint = "🔍  ابحث عن أي فيلم..."
-            setHintTextColor(Color.parseColor("#8C96A8"))
+    private fun makeSheetTitle(title: String, subtitle: String = ""): LinearLayout {
+        return LinearLayout(hostContext).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, dp(14))
+            addView(TextView(hostContext).apply {
+                text = title
+                setTextColor(Color.WHITE)
+                textSize = 18f
+                typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            })
+            if (subtitle.isNotEmpty()) {
+                addView(TextView(hostContext).apply {
+                    text = subtitle
+                    setTextColor(Color.parseColor("#8D99AE"))
+                    textSize = 12f
+                    typeface = fontRegular ?: Typeface.DEFAULT
+                    setPadding(0, dp(3), 0, 0)
+                })
+            }
+        }
+    }
+
+    private fun makeInput(hintText: String, initial: String = "", isPassword: Boolean = false): EditText {
+        return EditText(hostContext).apply {
+            hint = hintText
+            setText(initial)
             setTextColor(Color.WHITE)
-            textSize = 14f
+            setHintTextColor(Color.parseColor("#6E7B91"))
+            textSize = 13.5f
+            typeface = fontRegular ?: Typeface.DEFAULT
             setSingleLine(true)
-            setPadding(WatchRoomUtils.dp(hostContext, 16), WatchRoomUtils.dp(hostContext, 12), WatchRoomUtils.dp(hostContext, 16), WatchRoomUtils.dp(hostContext, 12))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#181C28"))
-                cornerRadius = WatchRoomUtils.dpF(hostContext, 14f)
-                setStroke(WatchRoomUtils.dp(hostContext, 1), Color.parseColor("#32394E"))
+            setBackgroundResource(R.drawable.wt_bg_pill_input)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            if (isPassword) {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             }
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = WatchRoomUtils.dp(hostContext, 12) }
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(46)
+            ).apply { bottomMargin = dp(12) }
         }
-        modalRoot.addView(etSearchModal)
+    }
 
-        val modalMoviesList = mutableListOf<MediaStreamOption>().apply { addAll(allMoviesList) }
-        val modalAdapter = MediaPickerAdapter(hostContext, httpClient, scope, modalMoviesList) { chosen ->
-            dialog.dismiss()
-            onMovieSelected(chosen)
-        }
-
-        val rvModalGrid = RecyclerView(hostContext).apply {
-            layoutManager = GridLayoutManager(hostContext, 3)
-            adapter = modalAdapter
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (screenHeight * 0.68).toInt())
-        }
-        modalRoot.addView(rvModalGrid)
-
-        val footerRow = LinearLayout(hostContext).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, WatchRoomUtils.dp(hostContext, 12), 0, 0)
-        }
-        val btnCancel = Button(hostContext).apply {
-            text = "Cancel"
-            isAllCaps = false
+    private fun makePrimaryButton(label: String, onClick: () -> Unit): TextView {
+        return TextView(hostContext).apply {
+            text = label
             setTextColor(Color.WHITE)
             textSize = 14f
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#212634"))
-                cornerRadius = WatchRoomUtils.dpF(hostContext, 14f)
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_btn_crimson)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply {
+                topMargin = dp(6)
             }
-            layoutParams = LinearLayout.LayoutParams(0, WatchRoomUtils.dp(hostContext, 46), 1f).apply { marginEnd = WatchRoomUtils.dp(hostContext, 8) }
-            setOnClickListener { dialog.dismiss() }
+            setOnClickListener { onClick() }
         }
-        val btnSearch = Button(hostContext).apply {
-            text = "Search"
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            textSize = 14f
-            setTypeface(typeface, Typeface.BOLD)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#E50914"))
-                cornerRadius = WatchRoomUtils.dpF(hostContext, 14f)
+    }
+
+    private fun makeSecondaryButton(label: String, textColorHex: String = "#D0D7E2", onClick: () -> Unit): TextView {
+        return TextView(hostContext).apply {
+            text = label
+            setTextColor(Color.parseColor(textColorHex))
+            textSize = 13.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_btn_glass)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply {
+                topMargin = dp(8)
             }
-            layoutParams = LinearLayout.LayoutParams(0, WatchRoomUtils.dp(hostContext, 46), 1f).apply { marginStart = WatchRoomUtils.dp(hostContext, 8) }
+            setOnClickListener { onClick() }
         }
-        footerRow.addView(btnCancel)
-        footerRow.addView(btnSearch)
-        modalRoot.addView(footerRow)
-
-        var searchJob: Job? = null
-        val triggerModalSearch = { queryRaw: String ->
-            val q = queryRaw.trim()
-            searchJob?.cancel()
-            if (q.isEmpty()) {
-                modalMoviesList.clear()
-                modalMoviesList.addAll(allMoviesList)
-                modalAdapter.notifyDataSetChanged()
-            } else {
-                val localFiltered = allMoviesList.filter { it.title.contains(q, ignoreCase = true) }
-                modalMoviesList.clear()
-                modalMoviesList.addAll(localFiltered)
-                modalAdapter.notifyDataSetChanged()
-
-                if (q.length >= 2) {
-                    searchJob = scope.launch {
-                        delay(220)
-                        val tmdbRes = withContext(Dispatchers.IO) {
-                            OttRepository.searchTmdbCatalog(q, "MOVIES")
-                        }
-                        if (tmdbRes.isNotEmpty()) {
-                            modalMoviesList.clear()
-                            for (vod in tmdbRes) {
-                                modalMoviesList.add(
-                                    MediaStreamOption(
-                                        id = vod.id,
-                                        title = vod.title,
-                                        subtitle = "🎬 فيلم (${vod.year}) • ⭐ ${vod.rating}",
-                                        streamUrl = "",
-                                        posterUrl = vod.posterUrl,
-                                        rating = vod.rating.ifBlank { "7.5" },
-                                        year = vod.year,
-                                        isMovie = true
-                                    )
-                                )
-                            }
-                            modalAdapter.notifyDataSetChanged()
-                        }
-                    }
-                }
-            }
-        }
-
-        etSearchModal.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                triggerModalSearch(s?.toString() ?: "")
-            }
-            override fun afterTextChanged(s: Editable?) {}
-        })
-
-        btnSearch.setOnClickListener { triggerModalSearch(etSearchModal.text?.toString() ?: "") }
-
-        dialog.setContentView(modalRoot)
-        dialog.window?.apply {
-            setBackgroundDrawableResource(android.R.color.transparent)
-            val width = (hostContext.resources.displayMetrics.widthPixels * 0.96).toInt()
-            setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT)
-        }
-        dialog.show()
     }
 
     fun showCreateRoomDialog(
         defaultUserName: String,
         onCreateConfirmed: (String, Boolean, String) -> Unit
     ) {
-        val container = ScrollView(hostContext)
-        val layout = LinearLayout(hostContext).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(44, 32, 44, 20)
-            setBackgroundColor(Color.parseColor("#111726"))
-        }
-        container.addView(layout)
+        val (sheet, root) = createStyledSheet()
+        root.addView(makeSheetTitle("إنشاء غرفة مشاهدة", "اختر اسماً لغرفتك وشارك الكود مع أصدقائك"))
 
-        val etName = EditText(hostContext).apply {
-            hint = "اسم الغرفة"
-            setText("غرفة $defaultUserName")
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-        }
-        layout.addView(etName)
+        val etName = makeInput("اسم الغرفة", "غرفة $defaultUserName")
+        root.addView(etName)
 
-        val rgPrivacy = RadioGroup(hostContext).apply {
-            orientation = RadioGroup.HORIZONTAL
-            setPadding(0, 16, 0, 8)
+        // Segmented Public / Private toggle
+        var isPrivate = false
+        val segRow = LinearLayout(hostContext).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply {
+                bottomMargin = dp(12)
+            }
         }
-        val rbPublic = RadioButton(hostContext).apply {
-            text = "🌐 غرفة عامة"
+        val btnPublic = TextView(hostContext).apply {
+            text = "غرفة عامة"
             setTextColor(Color.WHITE)
-            isChecked = true
+            textSize = 13f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_chip_active)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(8) }
         }
-        val rbPrivate = RadioButton(hostContext).apply {
-            text = "🔒 غرفة خاصة"
-            setTextColor(Color.WHITE)
+        val btnPrivate = TextView(hostContext).apply {
+            text = "غرفة خاصة (بكلمة مرور)"
+            setTextColor(Color.parseColor("#B0BACB"))
+            textSize = 13f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_chip_inactive)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
         }
-        rgPrivacy.addView(rbPublic)
-        rgPrivacy.addView(rbPrivate)
-        layout.addView(rgPrivacy)
+        segRow.addView(btnPublic)
+        segRow.addView(btnPrivate)
+        root.addView(segRow)
 
-        val etPassword = EditText(hostContext).apply {
-            hint = "كلمة مرور الغرفة الخاصة"
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
+        val etPass = makeInput("كلمة مرور الغرفة الخاصة", isPassword = true).apply {
             visibility = View.GONE
         }
-        layout.addView(etPassword)
+        root.addView(etPass)
 
-        rgPrivacy.setOnCheckedChangeListener { _, checkedId ->
-            etPassword.visibility = if (checkedId == rbPrivate.id) View.VISIBLE else View.GONE
+        val updateToggle = {
+            btnPublic.setBackgroundResource(if (!isPrivate) R.drawable.wt_bg_chip_active else R.drawable.wt_bg_chip_inactive)
+            btnPublic.setTextColor(if (!isPrivate) Color.WHITE else Color.parseColor("#B0BACB"))
+            btnPrivate.setBackgroundResource(if (isPrivate) R.drawable.wt_bg_chip_active else R.drawable.wt_bg_chip_inactive)
+            btnPrivate.setTextColor(if (isPrivate) Color.WHITE else Color.parseColor("#B0BACB"))
+            etPass.visibility = if (isPrivate) View.VISIBLE else View.GONE
         }
+        btnPublic.setOnClickListener { isPrivate = false; updateToggle() }
+        btnPrivate.setOnClickListener { isPrivate = true; updateToggle() }
 
-        AlertDialog.Builder(hostContext)
-            .setTitle("➕ إنشاء غرفة مشاهدة جديدة")
-            .setView(container)
-            .setPositiveButton("فتح الغرفة الآن") { _, _ ->
-                val title = etName.text.toString().trim().ifEmpty { "غرفة $defaultUserName" }
-                val isPriv = rbPrivate.isChecked
-                val rawPass = etPassword.text.toString().trim()
-                onCreateConfirmed(title, isPriv, rawPass)
+        root.addView(makePrimaryButton("إنشاء الغرفة الآن") {
+            val title = etName.text.toString().trim().ifEmpty { "غرفة $defaultUserName" }
+            val pass = etPass.text.toString().trim()
+            if (isPrivate && pass.isEmpty()) {
+                Toast.makeText(hostContext, "يرجى إدخال كلمة مرور للغرفة الخاصة", Toast.LENGTH_SHORT).show()
+                return@makePrimaryButton
             }
-            .setNegativeButton("إلغاء", null)
-            .show()
+            sheet.dismiss()
+            onCreateConfirmed(title, isPrivate, pass)
+        })
+
+        sheet.show()
     }
 
-    fun promptServerRoomPassword(roomCode: String, onPasswordSubmitted: (String, String) -> Unit) {
-        val input = EditText(hostContext).apply {
-            hint = "أدخل كلمة مرور الغرفة..."
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+    fun showMediaPickerSheet(
+        allMoviesList: List<MediaStreamOption>,
+        allChannelsList: List<MediaStreamOption>,
+        isHost: Boolean,
+        onMediaSelected: (MediaStreamOption) -> Unit,
+        onCustomStreamSelected: (String, String) -> Unit
+    ) {
+        val (sheet, root) = createStyledSheet()
+        val screenH = hostContext.resources.displayMetrics.heightPixels
+
+        // Header + Tabs
+        val headerRow = LinearLayout(hostContext).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(12))
+        }
+        headerRow.addView(TextView(hostContext).apply {
+            text = "اختر ما تشاهده"
             setTextColor(Color.WHITE)
+            textSize = 18f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        if (isHost) {
+            headerRow.addView(TextView(hostContext).apply {
+                text = "رابط مخصص"
+                setTextColor(Color.parseColor("#93C5FD"))
+                textSize = 12f
+                typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                setBackgroundResource(R.drawable.wt_bg_btn_glass)
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+                setOnClickListener {
+                    sheet.dismiss()
+                    promptCustomStreamUrlDialog(onCustomStreamSelected)
+                }
+            })
         }
-        AlertDialog.Builder(hostContext)
-            .setTitle("🔒 غرفة خاصة محمية")
-            .setView(input)
-            .setPositiveButton("انضمام") { _, _ ->
-                onPasswordSubmitted(roomCode, input.text.toString().trim())
-            }
-            .setNegativeButton("إلغاء", null)
-            .show()
-    }
+        root.addView(headerRow)
 
-    fun promptCustomStreamUrlDialog(onCustomUrlSubmitted: (String, String) -> Unit) {
-        val layout = LinearLayout(hostContext).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(40, 20, 40, 10)
+        var showingMovies = true
+        val tabsRow = LinearLayout(hostContext).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)).apply {
+                bottomMargin = dp(10)
+            }
         }
-        val etTitle = EditText(hostContext).apply { hint = "اسم الفيلم أو القناة" }
-        val etUrl = EditText(hostContext).apply { hint = "رابط البث المباشر (m3u8 / mp4)" }
-        layout.addView(etTitle)
-        layout.addView(etUrl)
-        AlertDialog.Builder(hostContext)
-            .setTitle("🔗 تشغيل رابط بث خارجي")
-            .setView(layout)
-            .setPositiveButton("تشغيل ومزامنة") { _, _ ->
-                val url = etUrl.text.toString().trim()
-                val title = etTitle.text.toString().trim().ifEmpty { "بث خارجي" }
-                if (url.isNotEmpty()) {
-                    onCustomUrlSubmitted(title, url)
+        val tabMovies = TextView(hostContext).apply {
+            text = "الأفلام"
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_chip_active)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(8) }
+        }
+        val tabChannels = TextView(hostContext).apply {
+            text = "القنوات المباشرة"
+            setTextColor(Color.parseColor("#B0BACB"))
+            textSize = 13f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_chip_inactive)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        }
+        tabsRow.addView(tabMovies)
+        tabsRow.addView(tabChannels)
+        root.addView(tabsRow)
+
+        val etSearch = makeInput("ابحث عن فيلم أو قناة...")
+        root.addView(etSearch)
+
+        val displayed = mutableListOf<MediaStreamOption>().apply { addAll(allMoviesList) }
+        val adapter = MediaPickerAdapter(hostContext, displayed) { chosen ->
+            sheet.dismiss()
+            onMediaSelected(chosen)
+        }
+
+        val rv = RecyclerView(hostContext).apply {
+            layoutManager = GridLayoutManager(hostContext, 3)
+            this.adapter = adapter
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (screenH * 0.54).toInt())
+        }
+        root.addView(rv)
+
+        var searchJob: Job? = null
+        val refreshList = {
+            val q = etSearch.text.toString().trim()
+            searchJob?.cancel()
+            tabMovies.setBackgroundResource(if (showingMovies) R.drawable.wt_bg_chip_active else R.drawable.wt_bg_chip_inactive)
+            tabMovies.setTextColor(if (showingMovies) Color.WHITE else Color.parseColor("#B0BACB"))
+            tabChannels.setBackgroundResource(if (!showingMovies) R.drawable.wt_bg_chip_active else R.drawable.wt_bg_chip_inactive)
+            tabChannels.setTextColor(if (!showingMovies) Color.WHITE else Color.parseColor("#B0BACB"))
+
+            rv.layoutManager = if (showingMovies) GridLayoutManager(hostContext, 3) else LinearLayoutManager(hostContext)
+            val src = if (showingMovies) allMoviesList else allChannelsList
+            displayed.clear()
+            if (q.isEmpty()) {
+                displayed.addAll(src)
+            } else {
+                displayed.addAll(src.filter { it.title.contains(q, ignoreCase = true) })
+            }
+            adapter.notifyDataSetChanged()
+
+            if (showingMovies && q.length >= 2) {
+                searchJob = scope.launch {
+                    delay(240)
+                    val tmdbRes = withContext(Dispatchers.IO) { OttRepository.searchTmdbCatalog(q, "MOVIES") }
+                    if (etSearch.text.toString().trim().equals(q, true) && tmdbRes.isNotEmpty()) {
+                        displayed.clear()
+                        for (vod in tmdbRes) {
+                            displayed.add(
+                                MediaStreamOption(
+                                    id = vod.id,
+                                    title = vod.title,
+                                    subtitle = "فيلم (${vod.year}) • ★ ${vod.rating}",
+                                    streamUrl = "",
+                                    posterUrl = vod.posterUrl,
+                                    rating = vod.rating.ifBlank { "7.5" },
+                                    year = vod.year,
+                                    isMovie = true
+                                )
+                            )
+                        }
+                        adapter.notifyDataSetChanged()
+                    }
                 }
             }
-            .setNegativeButton("إلغاء", null)
-            .show()
+        }
+
+        tabMovies.setOnClickListener { showingMovies = true; refreshList() }
+        tabChannels.setOnClickListener { showingMovies = false; refreshList() }
+        etSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { refreshList() }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+
+        sheet.setOnDismissListener { searchJob?.cancel() }
+        sheet.show()
+    }
+
+    fun showParticipantsSheet(
+        participants: List<ParticipantModel>,
+        isMeHost: Boolean,
+        onParticipantClick: (ParticipantModel) -> Unit,
+        onMuteAll: () -> Unit
+    ) {
+        val (sheet, root) = createStyledSheet()
+        val header = LinearLayout(hostContext).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(14))
+        }
+        header.addView(TextView(hostContext).apply {
+            text = "المشاركون (${participants.size})"
+            setTextColor(Color.WHITE)
+            textSize = 18f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        if (isMeHost) {
+            header.addView(TextView(hostContext).apply {
+                text = "كتم الجميع"
+                setTextColor(Color.parseColor("#FF8A80"))
+                textSize = 12f
+                typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                setBackgroundResource(R.drawable.wt_bg_btn_glass)
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+                setOnClickListener {
+                    sheet.dismiss()
+                    onMuteAll()
+                }
+            })
+        }
+        root.addView(header)
+
+        val adapter = ParticipantsAdapter(hostContext) { p ->
+            sheet.dismiss()
+            onParticipantClick(p)
+        }
+        adapter.submitList(participants)
+
+        val rv = RecyclerView(hostContext).apply {
+            layoutManager = LinearLayoutManager(hostContext)
+            this.adapter = adapter
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                (hostContext.resources.displayMetrics.heightPixels * 0.42).toInt()
+            )
+        }
+        root.addView(rv)
+        sheet.show()
     }
 
     fun showParticipantManagementDialog(
@@ -323,75 +412,125 @@ class WatchRoomDialogs(
         onToggleLocalMute: () -> Unit,
         onKickParticipant: () -> Unit
     ) {
-        val options = mutableListOf<String>()
-        val actions = mutableListOf<() -> Unit>()
+        val (sheet, root) = createStyledSheet()
+        root.addView(makeSheetTitle(target.userName, if (target.role == "HOST") "مضيف الغرفة" else "مشاهد في الغرفة"))
 
-        options.add(if (isLocallyMuted) "🔊 إلغاء الكتم المحلي" else "🔇 كتم صوت هذا العضو لدي")
-        actions.add { onToggleLocalMute() }
+        root.addView(makeSecondaryButton(if (isLocallyMuted) "إلغاء كتم صوته عندي" else "كتم صوته عندي") {
+            sheet.dismiss()
+            onToggleLocalMute()
+        })
 
-        if (isMeHost) {
-            options.add("👢 طرد من الغرفة (Kick)")
-            actions.add { onKickParticipant() }
+        if (isMeHost && target.role != "HOST") {
+            root.addView(makePrimaryButton("طرد من الغرفة") {
+                sheet.dismiss()
+                onKickParticipant()
+            })
         }
-
-        AlertDialog.Builder(hostContext)
-            .setTitle("إدارة العضو: ${target.userName}")
-            .setItems(options.toTypedArray()) { _, which -> actions[which].invoke() }
-            .setNegativeButton("إغلاق", null)
-            .show()
+        sheet.show()
     }
 
-    fun showBlockedUsersDialog(blockedUserIds: MutableSet<String>) {
-        if (blockedUserIds.isEmpty()) {
-            Toast.makeText(hostContext, "قائمة المحظورين فارغة", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val arr = blockedUserIds.toTypedArray()
-        AlertDialog.Builder(hostContext)
-            .setTitle("🚫 المحظورون (اضغط لإلغاء الحظر)")
-            .setItems(arr) { _, which ->
-                blockedUserIds.remove(arr[which])
-                Toast.makeText(hostContext, "✅ تم إلغاء الحظر", Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton("إغلاق", null)
-            .show()
-    }
+    fun showHostControlsCenterDialog(
+        room: WatchRoomModel,
+        statsSummary: String,
+        onRoomUpdated: () -> Unit,
+        onExtendTime: () -> Unit,
+        onCloseRoom: () -> Unit
+    ) {
+        val (sheet, root) = createStyledSheet()
+        root.addView(makeSheetTitle("إعدادات المضيف", statsSummary))
 
-    fun showHostControlsCenterDialog(room: WatchRoomModel, onRoomUpdated: () -> Unit) {
-        val items = arrayOf(
-            if (room.isChatLocked) "🔓 فتح الدردشة الكتابية" else "🔒 قفل الدردشة الكتابية",
-            if (room.isPrivate) "🌐 تحويل الغرفة إلى عامة" else "🔒 تحويل الغرفة إلى خاصة"
-        )
-        AlertDialog.Builder(hostContext)
-            .setTitle("⚙️ إعدادات المضيف")
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> room.isChatLocked = !room.isChatLocked
-                    1 -> {
-                        room.isPrivate = !room.isPrivate
-                        onRoomUpdated()
-                    }
+        val makeSwitchRow = { label: String, checked: Boolean, onChanged: (Boolean) -> Unit ->
+            LinearLayout(hostContext).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.wt_bg_glass_card)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(8)
                 }
+                addView(TextView(hostContext).apply {
+                    text = label
+                    setTextColor(Color.WHITE)
+                    textSize = 13.5f
+                    typeface = fontRegular ?: Typeface.DEFAULT
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                addView(Switch(hostContext).apply {
+                    isChecked = checked
+                    setOnCheckedChangeListener { _, isChecked -> onChanged(isChecked) }
+                })
             }
-            .setNegativeButton("إغلاق", null)
-            .show()
+        }
+
+        root.addView(makeSwitchRow("قفل الدردشة للضيوف", room.isChatLocked) {
+            room.isChatLocked = it
+            onRoomUpdated()
+        })
+        root.addView(makeSwitchRow("جعل الغرفة خاصة", room.isPrivate) {
+            room.isPrivate = it
+            onRoomUpdated()
+        })
+
+        root.addView(makeSecondaryButton("تمديد وقت الغرفة (+1 ساعة)") {
+            sheet.dismiss()
+            onExtendTime()
+        })
+
+        root.addView(makePrimaryButton("إغلاق الغرفة نهائياً") {
+            sheet.dismiss()
+            onCloseRoom()
+        })
+
+        sheet.show()
     }
 
-    fun confirmLeaveRoom(roomName: String, isHost: Boolean, onConfirmLeave: (Boolean) -> Unit) {
-        AlertDialog.Builder(hostContext)
-            .setTitle("🚪 مغادرة الغرفة")
-            .setMessage(if (isHost) "هل تريد مغادرة وإغلاق غرفة «$roomName»؟" else "هل تريد مغادرة غرفة «$roomName»؟")
-            .setPositiveButton("مغادرة") { _, _ -> onConfirmLeave(isHost) }
-            .setNegativeButton("البقاء", null)
-            .show()
+    fun promptServerRoomPassword(code: String, onPasswordEntered: (String, String) -> Unit) {
+        val (sheet, root) = createStyledSheet()
+        root.addView(makeSheetTitle("غرفة خاصة #$code", "أدخل كلمة المرور للانضمام"))
+        val et = makeInput("كلمة المرور", isPassword = true)
+        root.addView(et)
+        root.addView(makePrimaryButton("دخول الغرفة") {
+            val pass = et.text.toString().trim()
+            if (pass.isNotEmpty()) {
+                sheet.dismiss()
+                onPasswordEntered(code, pass)
+            }
+        })
+        sheet.show()
     }
 
-    fun confirmCloseRoomByHost(onConfirmClose: () -> Unit) {
-        AlertDialog.Builder(hostContext)
-            .setTitle("⛔ إغلاق الغرفة نهائياً")
-            .setMessage("سيتم إغلاق الغرفة لجميع المشاركين.")
-            .setPositiveButton("إغلاق الغرفة") { _, _ -> onConfirmClose() }
-            .setNegativeButton("إلغاء", null)
-            .show()
+    fun promptCustomStreamUrlDialog(onPlayUrl: (String, String) -> Unit) {
+        val (sheet, root) = createStyledSheet()
+        root.addView(makeSheetTitle("تشغيل رابط بث مخصص", "يدعم روابط m3u8 و mp4 المباشرة"))
+        val etTitle = makeInput("اسم الفيلم أو القناة", "بث مخصص")
+        val etUrl = makeInput("https://.../stream.m3u8")
+        root.addView(etTitle)
+        root.addView(etUrl)
+        root.addView(makePrimaryButton("تشغيل في الغرفة") {
+            val url = etUrl.text.toString().trim()
+            if (url.startsWith("http")) {
+                sheet.dismiss()
+                onPlayUrl(etTitle.text.toString().trim().ifEmpty { "بث مخصص" }, url)
+            } else {
+                Toast.makeText(hostContext, "يرجى إدخال رابط يبدأ بـ http", Toast.LENGTH_SHORT).show()
+            }
+        })
+        sheet.show()
+    }
+
+    fun confirmLeaveRoom(roomName: String, isHost: Boolean, onConfirm: (Boolean) -> Unit) {
+        val (sheet, root) = createStyledSheet()
+        root.addView(
+            makeSheetTitle(
+                if (isHost) "إغلاق ومغادرة الغرفة؟" else "مغادرة «$roomName»؟",
+                if (isHost) "سيتم إنهاء الغرفة وإخراج جميع المتصلين" else "يمكنك العودة للغرفة لاحقاً عبر الكود"
+            )
+        )
+        root.addView(makePrimaryButton(if (isHost) "إغلاق الغرفة نهائياً" else "نعم، مغادرة") {
+            sheet.dismiss()
+            onConfirm(isHost)
+        })
+        root.addView(makeSecondaryButton("إلغاء") { sheet.dismiss() })
+        sheet.show()
     }
 }

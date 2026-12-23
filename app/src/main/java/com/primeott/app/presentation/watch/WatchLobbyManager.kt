@@ -22,7 +22,7 @@ import java.util.Locale
 import kotlin.random.Random
 
 /**
- * WatchLobbyManager - إدارة شاشة اللوبي (قائمة الغرف النشطة، البحث والفلترة، إنشاء غرفة، والانضمام بالرمز).
+ * WatchLobbyManager - إدارة شاشة اللوبي الجديدة (قائمة الغرف، البحث والفلترة، إنشاء غرفة، والانضمام بالكود).
  */
 class WatchLobbyManager(
     private val hostContext: Context,
@@ -33,7 +33,6 @@ class WatchLobbyManager(
     private val localUserId: String,
     private val localUserName: String,
     private val dialogsManager: WatchRoomDialogs,
-    private val blockedUserIds: MutableSet<String>,
     private val isInActiveRoom: () -> Boolean,
     private val onEnterRoom: (WatchRoomModel, Boolean, RoomSyncResult?) -> Unit
 ) {
@@ -48,6 +47,7 @@ class WatchLobbyManager(
     private lateinit var chipFilterAll: TextView
     private lateinit var chipFilterPublic: TextView
     private lateinit var chipFilterPrivate: TextView
+    private lateinit var chipFilterMovies: TextView
     private lateinit var chipFilterChannels: TextView
 
     private val activeRoomsList = mutableListOf<WatchRoomModel>()
@@ -70,6 +70,7 @@ class WatchLobbyManager(
         chipFilterAll = rootView.findViewById(R.id.chipFilterAll)
         chipFilterPublic = rootView.findViewById(R.id.chipFilterPublic)
         chipFilterPrivate = rootView.findViewById(R.id.chipFilterPrivate)
+        chipFilterMovies = rootView.findViewById(R.id.chipFilterMovies)
         chipFilterChannels = rootView.findViewById(R.id.chipFilterChannels)
 
         activeRoomsAdapter = ActiveRoomsAdapter(hostContext, adapterItems) { room ->
@@ -78,22 +79,23 @@ class WatchLobbyManager(
         rvActiveRooms.layoutManager = LinearLayoutManager(hostContext)
         rvActiveRooms.adapter = activeRoomsAdapter
 
-        rootView.findViewById<View>(R.id.btnBlockedUsersLobby).setOnClickListener {
-            dialogsManager.showBlockedUsersDialog(blockedUserIds)
-        }
-        rootView.findViewById<View>(R.id.btnCreateRoomOpen).setOnClickListener {
+        val openCreateSheet = View.OnClickListener {
             dialogsManager.showCreateRoomDialog(localUserName) { title, isPriv, rawPass ->
                 createNewRoomOnServer(title, isPriv, rawPass)
             }
         }
+        rootView.findViewById<View>(R.id.btnCreateRoomOpen).setOnClickListener(openCreateSheet)
+        rootView.findViewById<View>(R.id.btnEmptyCreateRoom).setOnClickListener(openCreateSheet)
+
         rootView.findViewById<View>(R.id.btnRefreshRooms).setOnClickListener {
-            Toast.makeText(hostContext, "🔄 جاري تحديث الغرف النشطة...", Toast.LENGTH_SHORT).show()
+            Toast.makeText(hostContext, "جاري تحديث الغرف النشطة...", Toast.LENGTH_SHORT).show()
             fetchActiveRoomsDirectory(cleanOldSelfRooms = false)
         }
+
         rootView.findViewById<View>(R.id.btnJoinByCodeSubmit).setOnClickListener {
             val raw = etJoinByCodeInput.text.toString().trim()
             if (raw.isEmpty()) {
-                Toast.makeText(hostContext, "🔑 أدخل رمز الغرفة أولاً", Toast.LENGTH_SHORT).show()
+                Toast.makeText(hostContext, "أدخل كود الغرفة أولاً", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             joinRoomByCodeOrLink(raw)
@@ -109,6 +111,7 @@ class WatchLobbyManager(
             currentLobbyFilter = when (v.id) {
                 R.id.chipFilterPublic -> "PUBLIC"
                 R.id.chipFilterPrivate -> "PRIVATE"
+                R.id.chipFilterMovies -> "MOVIES"
                 R.id.chipFilterChannels -> "CHANNELS"
                 else -> "ALL"
             }
@@ -118,6 +121,7 @@ class WatchLobbyManager(
         chipFilterAll.setOnClickListener(filterClick)
         chipFilterPublic.setOnClickListener(filterClick)
         chipFilterPrivate.setOnClickListener(filterClick)
+        chipFilterMovies.setOnClickListener(filterClick)
         chipFilterChannels.setOnClickListener(filterClick)
     }
 
@@ -211,7 +215,7 @@ class WatchLobbyManager(
         }
         extractedCode = extractedCode.replace("#", "").trim()
 
-        Toast.makeText(hostContext, "🔍 جاري الاتصال بالغرفة #$extractedCode...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(hostContext, "جاري الاتصال بالغرفة #$extractedCode...", Toast.LENGTH_SHORT).show()
 
         scope.launch {
             val res = OttRepository.joinWatchRoom(
@@ -246,7 +250,7 @@ class WatchLobbyManager(
                     joinRoomByCodeOrLink(code, pass)
                 }
             } else {
-                Toast.makeText(hostContext, "❌ لم يتم العثور على الغرفة", Toast.LENGTH_LONG).show()
+                Toast.makeText(hostContext, "لم يتم العثور على الغرفة", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -256,15 +260,16 @@ class WatchLobbyManager(
             chipFilterAll to "ALL",
             chipFilterPublic to "PUBLIC",
             chipFilterPrivate to "PRIVATE",
+            chipFilterMovies to "MOVIES",
             chipFilterChannels to "CHANNELS"
         )
         for ((chip, key) in chips) {
             if (currentLobbyFilter == key) {
-                chip.setBackgroundResource(R.drawable.wt_bg_badge_live)
+                chip.setBackgroundResource(R.drawable.wt_bg_chip_active)
                 chip.setTextColor(Color.WHITE)
             } else {
-                chip.setBackgroundResource(R.drawable.wt_bg_badge_dark)
-                chip.setTextColor(Color.parseColor("#D0D7E2"))
+                chip.setBackgroundResource(R.drawable.wt_bg_chip_inactive)
+                chip.setTextColor(Color.parseColor("#C2CCDC"))
             }
         }
     }
@@ -277,6 +282,7 @@ class WatchLobbyManager(
             val matchesFilter = when (currentLobbyFilter) {
                 "PUBLIC" -> !room.isPrivate
                 "PRIVATE" -> room.isPrivate
+                "MOVIES" -> room.isMovie
                 "CHANNELS" -> !room.isMovie
                 else -> true
             }
@@ -293,7 +299,11 @@ class WatchLobbyManager(
         activeRoomsAdapter.submitList(newFiltered)
         tvEmptyRoomsHint.visibility = if (newFiltered.isEmpty()) View.VISIBLE else View.GONE
         val totalViewers = newFiltered.sumOf { it.onlineCount }
-        tvLobbyStatsSummary.text = "${newFiltered.size} غرف نشطة • $totalViewers متصل"
+        tvLobbyStatsSummary.text = if (newFiltered.isEmpty()) {
+            "غرف مشاهدة مباشرة مع أصدقائك"
+        } else {
+            "${newFiltered.size} غرفة نشطة • $totalViewers مشاهد"
+        }
     }
 
     fun generateRoomCode(): String {

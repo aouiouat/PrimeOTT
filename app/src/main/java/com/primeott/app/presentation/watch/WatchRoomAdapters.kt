@@ -12,11 +12,13 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.widget.AppCompatButton
+import androidx.core.content.ContextCompat
+import androidx.core.content.res.ResourcesCompat
+import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
+import com.bumptech.glide.Glide
+import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions
 import com.primeott.app.R
-import kotlinx.coroutines.CoroutineScope
-import okhttp3.OkHttpClient
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -25,27 +27,38 @@ private val chatTimeFormatter = object : ThreadLocal<SimpleDateFormat>() {
     override fun initialValue(): SimpleDateFormat = SimpleDateFormat("HH:mm", Locale.US)
 }
 
-private val logTimeFormatter = object : ThreadLocal<SimpleDateFormat>() {
-    override fun initialValue(): SimpleDateFormat = SimpleDateFormat("HH:mm:ss", Locale.US)
-}
-
 class ActiveRoomsAdapter(
     private val context: Context,
     private val items: MutableList<WatchRoomModel>,
     private val onJoinClick: (WatchRoomModel) -> Unit
 ) : RecyclerView.Adapter<ActiveRoomsAdapter.VH>() {
-    inner class VH(val root: LinearLayout, val tvTitle: TextView, val tvMeta: TextView, val tvStream: TextView, val btnJoin: AppCompatButton) : RecyclerView.ViewHolder(root)
+
+    private val fontBold = runCatching { ResourcesCompat.getFont(context, R.font.product_sans_bold) }.getOrNull()
+    private val fontRegular = runCatching { ResourcesCompat.getFont(context, R.font.product_sans_egular) }.getOrNull()
+    private fun dp(v: Int) = WatchRoomUtils.dp(context, v)
+
+    inner class VH(
+        val root: LinearLayout,
+        val tvTitle: TextView,
+        val tvCode: TextView,
+        val ivPrivacy: ImageView,
+        val tvStream: TextView,
+        val tvAvatar: TextView,
+        val tvHost: TextView,
+        val tvOnline: TextView,
+        val btnJoin: TextView
+    ) : RecyclerView.ViewHolder(root)
 
     fun submitList(newItems: List<WatchRoomModel>) {
-        val diff = androidx.recyclerview.widget.DiffUtil.calculateDiff(object : androidx.recyclerview.widget.DiffUtil.Callback() {
+        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
             override fun getOldListSize() = items.size
             override fun getNewListSize() = newItems.size
             override fun areItemsTheSame(oldPos: Int, newPos: Int) = items[oldPos].roomCode == newItems[newPos].roomCode
             override fun areContentsTheSame(oldPos: Int, newPos: Int) =
                 items[oldPos].roomName == newItems[newPos].roomName &&
-                items[oldPos].onlineCount == newItems[newPos].onlineCount &&
-                items[oldPos].streamTitle == newItems[newPos].streamTitle &&
-                items[oldPos].isPrivate == newItems[newPos].isPrivate
+                    items[oldPos].onlineCount == newItems[newPos].onlineCount &&
+                    items[oldPos].streamTitle == newItems[newPos].streamTitle &&
+                    items[oldPos].isPrivate == newItems[newPos].isPrivate
         })
         items.clear()
         items.addAll(newItems)
@@ -55,66 +68,274 @@ class ActiveRoomsAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundResource(R.drawable.wt_bg_card)
-            setPadding(28, 22, 28, 22)
-            layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 14 }
+            setBackgroundResource(R.drawable.wt_bg_glass_card)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            layoutParams = RecyclerView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) }
         }
-        val tvTitle = TextView(context).apply { setTextColor(Color.WHITE); textSize = 14f; setTypeface(typeface, Typeface.BOLD) }
-        val tvStream = TextView(context).apply { setTextColor(Color.parseColor("#80D8FF")); textSize = 12f; setPadding(0, 6, 0, 8) }
-        val bottomRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        val tvMeta = TextView(context).apply { setTextColor(Color.parseColor("#9AA5B8")); textSize = 11f; layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) }
-        val btnJoin = AppCompatButton(context).apply {
-            setBackgroundResource(R.drawable.wt_bg_btn_primary)
+
+        // Top row: Live dot + Title + Privacy icon + Room code pill
+        val topRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val liveDot = View(context).apply {
+            setBackgroundResource(R.drawable.wt_bg_live_dot)
+            layoutParams = LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(8) }
+        }
+
+        val tvTitle = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        val ivPrivacy = ImageView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(15), dp(15)).apply { marginStart = dp(8) }
+            setColorFilter(Color.parseColor("#9AA5B8"))
+        }
+
+        val tvCode = TextView(context).apply {
+            setTextColor(Color.parseColor("#D0D7E2"))
+            textSize = 11f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            setBackgroundResource(R.drawable.wt_bg_btn_glass)
+            setPadding(dp(8), dp(3), dp(8), dp(3))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = dp(6) }
+        }
+
+        topRow.addView(liveDot)
+        topRow.addView(tvTitle)
+        topRow.addView(ivPrivacy)
+        topRow.addView(tvCode)
+
+        // Middle: Currently playing stream
+        val tvStream = TextView(context).apply {
+            setTextColor(Color.parseColor("#93C5FD"))
+            textSize = 12.5f
+            typeface = fontRegular ?: Typeface.DEFAULT
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, dp(8), 0, dp(12))
+        }
+
+        // Bottom row: Host avatar + Host name + Online pill + Join CTA
+        val bottomRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val tvAvatar = TextView(context).apply {
+            setBackgroundResource(R.drawable.wt_bg_avatar_circle)
             setTextColor(Color.WHITE)
             textSize = 11f
-            isAllCaps = false
-            setPadding(28, 0, 28, 0)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 76)
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(8) }
         }
-        bottomRow.addView(tvMeta); bottomRow.addView(btnJoin)
-        card.addView(tvTitle); card.addView(tvStream); card.addView(bottomRow)
-        return VH(card, tvTitle, tvMeta, tvStream, btnJoin)
+
+        val tvHost = TextView(context).apply {
+            setTextColor(Color.parseColor("#B0BACB"))
+            textSize = 12f
+            typeface = fontRegular ?: Typeface.DEFAULT
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        val tvOnline = TextView(context).apply {
+            setBackgroundResource(R.drawable.wt_bg_live_pill)
+            setTextColor(Color.WHITE)
+            textSize = 11f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(8) }
+        }
+
+        val btnJoin = TextView(context).apply {
+            setBackgroundResource(R.drawable.wt_bg_btn_crimson)
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            text = "انضمام"
+            setPadding(dp(16), dp(7), dp(16), dp(7))
+        }
+
+        bottomRow.addView(tvAvatar)
+        bottomRow.addView(tvHost)
+        bottomRow.addView(tvOnline)
+        bottomRow.addView(btnJoin)
+
+        card.addView(topRow)
+        card.addView(tvStream)
+        card.addView(bottomRow)
+
+        return VH(card, tvTitle, tvCode, ivPrivacy, tvStream, tvAvatar, tvHost, tvOnline, btnJoin)
     }
+
     override fun onBindViewHolder(holder: VH, position: Int) {
         val r = items[position]
-        val lockBadge = if (r.isPrivate) "🔒 خاصة" else "🌐 عامة"
-        holder.tvTitle.text = "${r.roomName}  •  $lockBadge (#${r.roomCode})"
-        holder.tvStream.text = "🎬 ${r.streamTitle}"
-        holder.tvMeta.text = "👑 ${r.hostName}   •   🟢 ${r.onlineCount} متصل الآن"
-        holder.btnJoin.text = "دخول الغرفة ⬅"
+        holder.tvTitle.text = r.roomName
+        holder.tvCode.text = "#${r.roomCode}"
+        holder.ivPrivacy.setImageResource(if (r.isPrivate) R.drawable.ic_wt_lock else R.drawable.ic_wt_globe)
+        holder.ivPrivacy.setColorFilter(Color.parseColor(if (r.isPrivate) "#FFD54F" else "#60A5FA"))
+        holder.tvStream.text = r.streamTitle.ifBlank { "بث مشترك" }
+        holder.tvAvatar.text = r.hostName.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "P" }
+        holder.tvHost.text = r.hostName
+        holder.tvOnline.text = "${r.onlineCount} متصل"
         holder.btnJoin.setOnClickListener { onJoinClick(r) }
         holder.root.setOnClickListener { onJoinClick(r) }
     }
+
     override fun getItemCount(): Int = items.size
 }
 
 class ChatAdapter(
     private val context: Context,
+    private val localUserId: String,
     private val items: List<ChatMessageModel>,
     private val onMessageClick: (ChatMessageModel) -> Unit
-) : RecyclerView.Adapter<ChatAdapter.VH>() {
-    inner class VH(val tv: TextView) : RecyclerView.ViewHolder(tv)
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-        val tv = TextView(context).apply {
-            setPadding(20, 12, 20, 12); textSize = 12f; setBackgroundResource(R.drawable.wt_bg_card)
-            layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 6 }
-        }
-        return VH(tv)
+) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+
+    companion object {
+        private const val TYPE_SYSTEM = 0
+        private const val TYPE_ME = 1
+        private const val TYPE_OTHER = 2
     }
-    override fun onBindViewHolder(holder: VH, position: Int) {
+
+    private val fontBold = runCatching { ResourcesCompat.getFont(context, R.font.product_sans_bold) }.getOrNull()
+    private val fontRegular = runCatching { ResourcesCompat.getFont(context, R.font.product_sans_egular) }.getOrNull()
+    private fun dp(v: Int) = WatchRoomUtils.dp(context, v)
+
+    inner class SystemVH(val root: FrameLayout, val tv: TextView) : RecyclerView.ViewHolder(root)
+    inner class BubbleVH(
+        val root: LinearLayout,
+        val bubble: LinearLayout,
+        val tvSender: TextView?,
+        val tvBody: TextView,
+        val tvTime: TextView
+    ) : RecyclerView.ViewHolder(root)
+
+    override fun getItemViewType(position: Int): Int {
+        val m = items[position]
+        return when {
+            m.isSystemEvent -> TYPE_SYSTEM
+            m.senderId == localUserId -> TYPE_ME
+            else -> TYPE_OTHER
+        }
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        if (viewType == TYPE_SYSTEM) {
+            val wrap = FrameLayout(context).apply {
+                layoutParams = RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(4); bottomMargin = dp(6) }
+            }
+            val tv = TextView(context).apply {
+                setBackgroundResource(R.drawable.wt_bg_chat_system)
+                setTextColor(Color.parseColor("#CBD5E1"))
+                textSize = 11f
+                typeface = fontRegular ?: Typeface.DEFAULT
+                setPadding(dp(12), dp(5), dp(12), dp(5))
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER_HORIZONTAL
+                )
+            }
+            wrap.addView(tv)
+            return SystemVH(wrap, tv)
+        }
+
+        val isMe = viewType == TYPE_ME
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = if (isMe) Gravity.START else Gravity.END
+            layoutParams = RecyclerView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(6) }
+        }
+
+        val maxBubbleWidth = (context.resources.displayMetrics.widthPixels * 0.78).toInt()
+        val bubble = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(if (isMe) R.drawable.wt_bg_chat_bubble_me else R.drawable.wt_bg_chat_bubble_other)
+            setPadding(dp(12), dp(8), dp(12), dp(7))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        var tvSender: TextView? = null
+        if (!isMe) {
+            tvSender = TextView(context).apply {
+                textSize = 11f
+                typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                maxWidth = maxBubbleWidth
+                setPadding(0, 0, 0, dp(2))
+            }
+            bubble.addView(tvSender)
+        }
+
+        val tvBody = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            typeface = fontRegular ?: Typeface.DEFAULT
+            maxWidth = maxBubbleWidth
+        }
+
+        val tvTime = TextView(context).apply {
+            setTextColor(Color.parseColor(if (isMe) "#CCFFFFFF" else "#7E8BA3"))
+            textSize = 10f
+            gravity = Gravity.END
+            setPadding(0, dp(3), 0, 0)
+        }
+
+        bubble.addView(tvBody)
+        bubble.addView(tvTime)
+        row.addView(bubble)
+
+        return BubbleVH(row, bubble, tvSender, tvBody, tvTime)
+    }
+
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val m = items[position]
         val timeStr = chatTimeFormatter.get()?.format(Date(m.timestamp)) ?: ""
-        if (m.isSystemEvent) {
-            holder.tv.setTextColor(Color.parseColor("#FFE082"))
-            holder.tv.text = "[$timeStr] ${m.text}"
-            holder.tv.setOnClickListener(null)
-        } else {
-            val badge = if (m.senderRole == "HOST") "👑 " else "👤 "
-            holder.tv.setTextColor(Color.WHITE)
-            holder.tv.text = "[$timeStr] $badge${m.senderName}: ${m.text}"
-            holder.tv.setOnClickListener { onMessageClick(m) }
+        if (holder is SystemVH) {
+            holder.tv.text = m.text
+        } else if (holder is BubbleVH) {
+            holder.tvSender?.let { senderTv ->
+                val isHost = m.senderRole == "HOST"
+                senderTv.text = if (isHost) "${m.senderName} • المضيف" else m.senderName
+                senderTv.setTextColor(Color.parseColor(if (isHost) "#FFD54F" else "#7DD3FC"))
+            }
+            holder.tvBody.text = m.text
+            holder.tvTime.text = timeStr
+            if (m.senderId != localUserId) {
+                holder.bubble.setOnClickListener { onMessageClick(m) }
+            } else {
+                holder.bubble.setOnClickListener(null)
+            }
         }
     }
+
     override fun getItemCount(): Int = items.size
 }
 
@@ -122,11 +343,15 @@ class ParticipantsAdapter(
     private val context: Context,
     private val onItemClick: (ParticipantModel) -> Unit
 ) : RecyclerView.Adapter<ParticipantsAdapter.VH>() {
+
     private val items = mutableListOf<ParticipantModel>()
+    private val fontBold = runCatching { ResourcesCompat.getFont(context, R.font.product_sans_bold) }.getOrNull()
+    private val fontRegular = runCatching { ResourcesCompat.getFont(context, R.font.product_sans_egular) }.getOrNull()
+    private fun dp(v: Int) = WatchRoomUtils.dp(context, v)
 
     fun submitList(newItems: List<ParticipantModel>) {
         val snapshot = newItems.map { it.copy() }
-        val diff = androidx.recyclerview.widget.DiffUtil.calculateDiff(object : androidx.recyclerview.widget.DiffUtil.Callback() {
+        val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
             override fun getOldListSize() = items.size
             override fun getNewListSize() = snapshot.size
             override fun areItemsTheSame(oldPos: Int, newPos: Int) = items[oldPos].userId == snapshot[newPos].userId
@@ -137,34 +362,120 @@ class ParticipantsAdapter(
         diff.dispatchUpdatesTo(this)
     }
 
-    inner class VH(val tv: TextView) : RecyclerView.ViewHolder(tv)
+    inner class VH(
+        val root: LinearLayout,
+        val tvAvatar: TextView,
+        val tvName: TextView,
+        val tvRole: TextView,
+        val ivMic: ImageView
+    ) : RecyclerView.ViewHolder(root)
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-        val tv = TextView(context).apply {
-            setPadding(22, 14, 22, 14); textSize = 12f; setTextColor(Color.WHITE); setBackgroundResource(R.drawable.wt_bg_card)
-            layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 8 }
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.wt_bg_glass_card)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            layoutParams = RecyclerView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
         }
-        return VH(tv)
+
+        val tvAvatar = TextView(context).apply {
+            setBackgroundResource(R.drawable.wt_bg_avatar_circle)
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(12) }
+        }
+
+        val textCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        val tvName = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+
+        val tvRole = TextView(context).apply {
+            textSize = 11.5f
+            typeface = fontRegular ?: Typeface.DEFAULT
+            setPadding(0, dp(2), 0, 0)
+        }
+
+        textCol.addView(tvName)
+        textCol.addView(tvRole)
+
+        val ivMic = ImageView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(10) }
+        }
+
+        row.addView(tvAvatar)
+        row.addView(textCol)
+        row.addView(ivMic)
+
+        return VH(row, tvAvatar, tvName, tvRole, ivMic)
     }
+
     override fun onBindViewHolder(holder: VH, position: Int) {
         val p = items[position]
-        val roleBadge = if (p.role == "HOST") "👑 مضيف" else "مشاهد"
-        val micBadge = if (p.isSpeaking) "🟢 يتحدث الآن..." else if (p.isMuted) "🎤 مكتوم" else "🎙️ متصل"
-        holder.tv.text = "${p.userName} ($roleBadge)   •   $micBadge"
-        holder.tv.setOnClickListener { onItemClick(p) }
+        holder.tvAvatar.text = p.userName.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "U" }
+        holder.tvName.text = p.userName
+        val isHost = p.role == "HOST"
+        holder.tvRole.text = when {
+            p.isSpeaking -> "يتحدث الآن"
+            isHost -> "مضيف الغرفة"
+            else -> "مشاهد"
+        }
+        holder.tvRole.setTextColor(
+            Color.parseColor(
+                when {
+                    p.isSpeaking -> "#10B981"
+                    isHost -> "#FFD54F"
+                    else -> "#8D99AE"
+                }
+            )
+        )
+        holder.ivMic.setImageResource(if (p.isMuted) R.drawable.ic_wt_mic_off else R.drawable.ic_wt_mic_on)
+        holder.ivMic.setColorFilter(
+            Color.parseColor(
+                when {
+                    p.isSpeaking -> "#10B981"
+                    p.isMuted -> "#FF6B74"
+                    else -> "#FFFFFF"
+                }
+            )
+        )
+        holder.root.setOnClickListener { onItemClick(p) }
     }
+
     override fun getItemCount(): Int = items.size
 }
 
 class MediaPickerAdapter(
     private val context: Context,
-    private val httpClient: OkHttpClient,
-    private val scope: CoroutineScope,
     private val items: List<MediaStreamOption>,
     private val onSelect: (MediaStreamOption) -> Unit
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
+    companion object {
+        private const val TYPE_MOVIE = 1
+        private const val TYPE_CHANNEL = 2
+    }
+
+    private val fontBold = runCatching { ResourcesCompat.getFont(context, R.font.product_sans_bold) }.getOrNull()
+    private val fontRegular = runCatching { ResourcesCompat.getFont(context, R.font.product_sans_egular) }.getOrNull()
+    private fun dp(v: Int) = WatchRoomUtils.dp(context, v)
+
     inner class MoviePosterVH(
-        val cardRoot: FrameLayout,
+        val cardRoot: LinearLayout,
         val ivPoster: ImageView,
         val tvRatingBadge: TextView,
         val tvMovieTitle: TextView
@@ -172,95 +483,132 @@ class MediaPickerAdapter(
 
     inner class ChannelRowVH(
         val rowRoot: LinearLayout,
-        val tvIcon: TextView,
         val tvTitle: TextView,
         val tvSub: TextView,
-        val btnPlay: AppCompatButton
+        val btnPlay: TextView
     ) : RecyclerView.ViewHolder(rowRoot)
 
-    override fun getItemViewType(position: Int): Int = if (items[position].isMovie) 1 else 0
+    override fun getItemViewType(position: Int): Int =
+        if (items[position].isMovie) TYPE_MOVIE else TYPE_CHANNEL
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-        if (viewType == 1) {
-            val card = FrameLayout(context).apply {
-                background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#1A1E29"))
-                    cornerRadius = WatchRoomUtils.dpF(context, 16f)
-                }
-                clipToOutline = true
+        return if (viewType == TYPE_MOVIE) {
+            val container = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(4), dp(4), dp(4), dp(8))
                 layoutParams = RecyclerView.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    WatchRoomUtils.dp(context, 182)
-                ).apply {
-                    setMargins(WatchRoomUtils.dp(context, 5), WatchRoomUtils.dp(context, 6), WatchRoomUtils.dp(context, 5), WatchRoomUtils.dp(context, 6))
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            }
+
+            val posterFrame = FrameLayout(context).apply {
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#161C2A"))
+                    cornerRadius = WatchRoomUtils.dpF(context, 12f)
                 }
+                clipToOutline = true
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(154)
+                )
             }
 
             val ivPoster = ImageView(context).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            }
-
-            val bottomScrim = View(context).apply {
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.BOTTOM_TOP,
-                    intArrayOf(Color.parseColor("#EE0B0D14"), Color.parseColor("#880B0D14"), Color.TRANSPARENT)
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
                 )
-                layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, WatchRoomUtils.dp(context, 82), Gravity.BOTTOM)
             }
 
             val tvRating = TextView(context).apply {
-                setTextColor(Color.WHITE)
-                textSize = 10.5f
-                setTypeface(typeface, Typeface.BOLD)
-                setPadding(WatchRoomUtils.dp(context, 8), WatchRoomUtils.dp(context, 3), WatchRoomUtils.dp(context, 8), WatchRoomUtils.dp(context, 3))
+                setTextColor(Color.parseColor("#FFD54F"))
+                textSize = 10f
+                typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                setPadding(dp(7), dp(2), dp(7), dp(2))
                 background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#CC141720"))
-                    cornerRadius = WatchRoomUtils.dpF(context, 10f)
+                    setColor(Color.parseColor("#CC0A0D14"))
+                    cornerRadius = WatchRoomUtils.dpF(context, 8f)
                 }
-                layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
-                    setMargins(WatchRoomUtils.dp(context, 6), WatchRoomUtils.dp(context, 6), WatchRoomUtils.dp(context, 6), WatchRoomUtils.dp(context, 6))
-                }
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP or Gravity.END
+                ).apply { topMargin = dp(6); marginEnd = dp(6) }
             }
+
+            posterFrame.addView(ivPoster)
+            posterFrame.addView(tvRating)
 
             val tvTitle = TextView(context).apply {
                 setTextColor(Color.WHITE)
-                textSize = 12f
-                setTypeface(typeface, Typeface.BOLD)
+                textSize = 11.5f
+                typeface = fontBold ?: Typeface.DEFAULT_BOLD
                 maxLines = 2
                 ellipsize = TextUtils.TruncateAt.END
-                setPadding(WatchRoomUtils.dp(context, 8), WatchRoomUtils.dp(context, 4), WatchRoomUtils.dp(context, 8), WatchRoomUtils.dp(context, 8))
-                layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.START)
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(dp(2), dp(6), dp(2), 0)
             }
 
-            card.addView(ivPoster); card.addView(bottomScrim); card.addView(tvRating); card.addView(tvTitle)
-            return MoviePosterVH(card, ivPoster, tvRating, tvTitle)
+            container.addView(posterFrame)
+            container.addView(tvTitle)
+            MoviePosterVH(container, ivPoster, tvRating, tvTitle)
         } else {
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setBackgroundResource(R.drawable.wt_bg_card)
-                setPadding(20, 16, 20, 16)
-                layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 10 }
+                setBackgroundResource(R.drawable.wt_bg_glass_card)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                layoutParams = RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) }
             }
-            val tvIcon = TextView(context).apply {
-                textSize = 20f; gravity = Gravity.CENTER; setBackgroundResource(R.drawable.wt_bg_badge_dark); setPadding(18, 14, 18, 14)
+
+            val iconBox = FrameLayout(context).apply {
+                setBackgroundResource(R.drawable.wt_bg_live_pill)
+                layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(12) }
             }
+            val iv = ImageView(context).apply {
+                setImageDrawable(ContextCompat.getDrawable(context, R.drawable.ic_wt_tv))
+                setColorFilter(Color.parseColor("#FF4D57"))
+                layoutParams = FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER)
+            }
+            iconBox.addView(iv)
+
             val textCol = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = 16; marginEnd = 12 }
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             }
-            val tvTitle = TextView(context).apply { setTextColor(Color.WHITE); textSize = 13f; setTypeface(typeface, Typeface.BOLD); maxLines = 1 }
-            val tvSub = TextView(context).apply { setTextColor(Color.parseColor("#80D8FF")); textSize = 11f; setPadding(0, 4, 0, 0) }
-            textCol.addView(tvTitle); textCol.addView(tvSub)
-            
-            val btnPlay = AppCompatButton(context).apply {
-                setBackgroundResource(R.drawable.wt_bg_btn_primary); setTextColor(Color.WHITE); textSize = 11f; isAllCaps = false
-                text = "▶️ تشغيل"; setPadding(24, 0, 24, 0)
-                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 72)
+            val tvTitle = TextView(context).apply {
+                setTextColor(Color.WHITE)
+                textSize = 13.5f
+                typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
             }
-            row.addView(tvIcon); row.addView(textCol); row.addView(btnPlay)
-            return ChannelRowVH(row, tvIcon, tvTitle, tvSub, btnPlay)
+            val tvSub = TextView(context).apply {
+                setTextColor(Color.parseColor("#8D99AE"))
+                textSize = 11f
+                typeface = fontRegular ?: Typeface.DEFAULT
+            }
+            textCol.addView(tvTitle)
+            textCol.addView(tvSub)
+
+            val btnPlay = TextView(context).apply {
+                setBackgroundResource(R.drawable.wt_bg_btn_crimson)
+                setTextColor(Color.WHITE)
+                textSize = 11.5f
+                typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                text = "تشغيل"
+                setPadding(dp(14), dp(6), dp(14), dp(6))
+            }
+
+            row.addView(iconBox)
+            row.addView(textCol)
+            row.addView(btnPlay)
+            ChannelRowVH(row, tvTitle, tvSub, btnPlay)
         }
     }
 
@@ -269,28 +617,19 @@ class MediaPickerAdapter(
         if (holder is MoviePosterVH) {
             holder.tvMovieTitle.text = item.title
             holder.tvRatingBadge.text = "★ ${item.rating}"
-            WatchRoomUtils.loadPosterIntoImageView(context, httpClient, scope, item.posterUrl, holder.ivPoster)
+            Glide.with(context)
+                .load(item.posterUrl)
+                .centerCrop()
+                .transition(DrawableTransitionOptions.withCrossFade(180))
+                .into(holder.ivPoster)
             holder.cardRoot.setOnClickListener { onSelect(item) }
         } else if (holder is ChannelRowVH) {
-            holder.tvIcon.text = "📺"
             holder.tvTitle.text = item.title
             holder.tvSub.text = item.subtitle
             holder.btnPlay.setOnClickListener { onSelect(item) }
             holder.rowRoot.setOnClickListener { onSelect(item) }
         }
     }
-    override fun getItemCount(): Int = items.size
-}
 
-class EventLogsAdapter(private val context: Context, private val items: List<RoomEventLogItem>) : RecyclerView.Adapter<EventLogsAdapter.VH>() {
-    inner class VH(val tv: TextView) : RecyclerView.ViewHolder(tv)
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-        return VH(TextView(context).apply { setPadding(14, 8, 14, 8); textSize = 11f; setTextColor(Color.parseColor("#B0BEC5")) })
-    }
-    override fun onBindViewHolder(holder: VH, position: Int) {
-        val log = items[position]
-        val timeStr = logTimeFormatter.get()?.format(Date(log.timestamp)) ?: ""
-        holder.tv.text = "[$timeStr] [${log.type}] ${log.detail}"
-    }
     override fun getItemCount(): Int = items.size
 }
