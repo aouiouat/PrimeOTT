@@ -29,6 +29,7 @@
     <string name="auth_checking">Vérification...</string>
     <string name="auth_or_quick">Ou continuer avec</string>
     <string name="auth_google_btn">Compte Google</string>
+    <string name="auth_signing_in_with">Connexion en cours avec</string>
     <string name="auth_guest_btn">Mode invité</string>
     <string name="auth_new_user">Nouveau ici ? </string>
     <string name="auth_create_now">Créer un compte</string>

@@ -22,8 +22,8 @@ android {
         applicationId = "com.primeott.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 10
-        versionName = "2.0.0"
+        versionCode = 11
+        versionName = "2.1.0"
 
         buildConfigField("String", "API_BASE_URL", "\"${secret("API_BASE_URL", "https://prime-ott-panel.prime-ott-stream.workers.dev")}\"")
         buildConfigField("String", "SOCIAL_API_URL", "\"${secret("SOCIAL_API_URL", "https://prime-ott-friends.adilougm.workers.dev")}\"")

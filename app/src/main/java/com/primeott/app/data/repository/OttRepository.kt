@@ -956,7 +956,7 @@ object OttRepository {
 
     suspend fun fetchActiveWatchRooms(): List<WatchRoom> = withContext(Dispatchers.IO) {
         try {
-            val str = fastGet("${SessionManager.CLOUDFLARE_API_URL}/api/watch/rooms")
+            val str = fastGet("${com.primeott.app.core.AppConfig.SOCIAL_API_URL}/api/watch/rooms")
             val json = JSONObject(str)
             val arr = json.optJSONArray("rooms") ?: return@withContext emptyList()
             val list = ArrayList<WatchRoom>(arr.length())
@@ -1015,7 +1015,7 @@ object OttRepository {
                 put("content_poster", contentPoster)
                 put("stream_url", streamUrl)
             }
-            val (code, json) = fastPostJson("${SessionManager.CLOUDFLARE_API_URL}/api/watch/create", payload)
+            val (code, json) = fastPostJson("${com.primeott.app.core.AppConfig.SOCIAL_API_URL}/api/watch/create", payload)
             if (code in 200..299 && json.optString("status") == "success") {
                 return@withContext Pair(true, json.optString("room_code"))
             }
@@ -1045,7 +1045,7 @@ object OttRepository {
                 put("user_name", userName)
                 put("password", password)
             }
-            val (_, json) = fastPostJson("${SessionManager.CLOUDFLARE_API_URL}/api/watch/join", payload)
+            val (_, json) = fastPostJson("${com.primeott.app.core.AppConfig.SOCIAL_API_URL}/api/watch/join", payload)
             return@withContext parseRoomStateJson(json)
         } catch (_: Exception) {
             return@withContext RoomSyncResult("error", null, emptyList(), emptyList(), "Connection Error")
@@ -1069,7 +1069,7 @@ object OttRepository {
                 put("in_voice", inVoice)
                 if (playbackUpdate != null) put("playback_update", playbackUpdate)
             }
-            val (_, json) = fastPostJson("${SessionManager.CLOUDFLARE_API_URL}/api/watch/sync", payload)
+            val (_, json) = fastPostJson("${com.primeott.app.core.AppConfig.SOCIAL_API_URL}/api/watch/sync", payload)
             return@withContext parseRoomStateJson(json)
         } catch (_: Exception) {
             return@withContext RoomSyncResult("network_error", null, emptyList(), emptyList())
@@ -1089,7 +1089,7 @@ object OttRepository {
                 put("message_type", messageType)
                 put("content", content)
             }
-            val (code, _) = fastPostJson("${SessionManager.CLOUDFLARE_API_URL}/api/watch/message", payload)
+            val (code, _) = fastPostJson("${com.primeott.app.core.AppConfig.SOCIAL_API_URL}/api/watch/message", payload)
             return@withContext code in 200..299
         } catch (_: Exception) {
             return@withContext false
@@ -1109,7 +1109,7 @@ object OttRepository {
                 put("action", action)
                 if (targetDeviceId.isNotEmpty()) put("target_device_id", targetDeviceId)
             }
-            val (code, _) = fastPostJson("${SessionManager.CLOUDFLARE_API_URL}/api/watch/manage", payload)
+            val (code, _) = fastPostJson("${com.primeott.app.core.AppConfig.SOCIAL_API_URL}/api/watch/manage", payload)
             return@withContext code in 200..299
         } catch (_: Exception) {
             return@withContext false

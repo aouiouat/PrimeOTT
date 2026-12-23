@@ -109,27 +109,46 @@ object FriendsManager {
     }
 
     suspend fun fetchFriendsData(context: Context): FriendsSnapshot = withContext(Dispatchers.IO) {
+        val cachePrefs = context.getSharedPreferences("reyzo_friends_cache", Context.MODE_PRIVATE)
+        val rawUserKey = getCurrentUserKey(context)
+        val rawEmail = getCurrentEmail(context)
         try {
-            val userKey = URLEncoder.encode(getCurrentUserKey(context), "UTF-8")
+            val userKey = URLEncoder.encode(rawUserKey, "UTF-8")
+            val emailParam = if (rawEmail.isNotEmpty()) "&email=${URLEncoder.encode(rawEmail, "UTF-8")}" else ""
             val req = Request.Builder()
-                .url("$baseUrl/friends/list?user=$userKey")
+                .url("$baseUrl/friends/list?user=$userKey$emailParam")
                 .get()
                 .build()
             OttRepository.okHttpClient.newCall(req).execute().use { res ->
                 val raw = res.body?.string().orEmpty()
                 if (!res.isSuccessful || !raw.trim().startsWith("{")) {
-                    return@withContext FriendsSnapshot(serverSupported = false)
+                    return@withContext loadCachedSnapshot(cachePrefs, rawUserKey)
                 }
                 val json = JSONObject(raw)
                 val friends = parseFriends(json.optJSONArray("friends"))
                     .sortedWith(compareByDescending<FriendEntry> { it.isOnline }.thenBy { it.displayName.lowercase(Locale.US) })
                 val requests = parseRequests(json.optJSONArray("requests"))
                 val invites = parseInvites(json.optJSONArray("invites"))
+                cachePrefs.edit().putString("snap_$rawUserKey", raw).apply()
                 FriendsSnapshot(friends, requests, invites, serverSupported = true)
             }
         } catch (_: Exception) {
-            FriendsSnapshot(serverSupported = false)
+            loadCachedSnapshot(cachePrefs, rawUserKey)
         }
+    }
+
+    private fun loadCachedSnapshot(cachePrefs: android.content.SharedPreferences, userKey: String): FriendsSnapshot {
+        val cached = cachePrefs.getString("snap_$userKey", "").orEmpty()
+        if (cached.startsWith("{")) {
+            val json = runCatching { JSONObject(cached) }.getOrNull()
+            if (json != null) {
+                val friends = parseFriends(json.optJSONArray("friends"))
+                    .map { it.copy(isOnline = false) }
+                    .sortedBy { it.displayName.lowercase(Locale.US) }
+                return FriendsSnapshot(friends, emptyList(), emptyList(), serverSupported = true)
+            }
+        }
+        return FriendsSnapshot(serverSupported = false)
     }
 
     suspend fun sendFriendRequest(context: Context, targetIdentifier: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {

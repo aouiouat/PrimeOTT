@@ -29,6 +29,7 @@
     <string name="auth_checking">Verifying...</string>
     <string name="auth_or_quick">Or continue with</string>
     <string name="auth_google_btn">Google</string>
+    <string name="auth_signing_in_with">Signing in with</string>
     <string name="auth_guest_btn">Guest</string>
     <string name="auth_new_user">New user? </string>
     <string name="auth_create_now">Create an account</string>

@@ -44,7 +44,7 @@ class LoginActivity : AppCompatActivity() {
         .writeTimeout(7, TimeUnit.SECONDS)
         .build()
 
-    // 1. اختيار حساب Google من النظام ثم طلب تصريح التفويض الرسمي (Authorization)
+    // 1. اختيار حساب Google من النظام (نافذة Google الأصلية كما في Rave)
     private val googleAccountChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -55,7 +55,6 @@ class LoginActivity : AppCompatActivity() {
                 return@registerForActivityResult
             }
         }
-        showAccountChooserDialogFallback()
     }
 
     // 2. استقبال نتيجة شاشة تفويض أندرويد الرسمية إن طُلبت من Google Play Services
@@ -283,13 +282,28 @@ class LoginActivity : AppCompatActivity() {
             }.start()
         }
 
-        // زر المتابعة باستخدام Google (واجهة One-Tap عصرية بضغطة واحدة)
+        // زر المتابعة باستخدام Google (نافذة Google الأصلية كما في Rave)
         btnGoogleSignIn.setOnClickListener {
             if (!isInternetAvailable()) {
                 showSystemMessage("لا يوجد اتصال بالإنترنت", isError = true)
                 return@setOnClickListener
             }
-            showAccountChooserDialogFallback()
+            try {
+                @Suppress("DEPRECATION")
+                val intent = AccountManager.newChooseAccountIntent(
+                    null,
+                    null,
+                    arrayOf("com.google"),
+                    false,
+                    null,
+                    null,
+                    null,
+                    null
+                )
+                googleAccountChooserLauncher.launch(intent)
+            } catch (_: Exception) {
+                showAccountChooserDialogFallback()
+            }
         }
 
         val guestClickListener = View.OnClickListener {
@@ -606,10 +620,23 @@ class LoginActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun showGoogleLoadingOverlay(email: String) {
+        findViewById<View>(R.id.layoutGoogleLoadingOverlay)?.let { overlay ->
+            findViewById<TextView>(R.id.tvGoogleLoadingEmail)?.apply {
+                text = email
+                visibility = View.VISIBLE
+            }
+            overlay.alpha = 0f
+            overlay.visibility = View.VISIBLE
+            overlay.animate().alpha(1f).setDuration(220L).start()
+        }
+    }
+
     private fun completeAuthorizedGoogleLogin(email: String, oauthToken: String) {
         val cleanEmail = email.trim().lowercase(Locale.US)
         val prefs = getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
-        showSystemMessage("⏳ جاري مزامنة حساب Google مع سيرفر Cloudflare...", isError = false)
+        val startedAt = System.currentTimeMillis()
+        showGoogleLoadingOverlay(cleanEmail)
 
         Thread {
             var cloudUserObj: JSONObject? = null
@@ -630,7 +657,10 @@ class LoginActivity : AppCompatActivity() {
                 }
             } catch (_: Exception) {}
 
-            mainHandler.post {
+            val elapsed = System.currentTimeMillis() - startedAt
+            val remainDelay = (650L - elapsed).coerceAtLeast(0L)
+
+            mainHandler.postDelayed({
                 val usersArr = JSONArray(prefs.getString("registered_users", "[]"))
                 var existingAccount: JSONObject? = null
                 for (i in 0 until usersArr.length()) {
@@ -680,9 +710,8 @@ class LoginActivity : AppCompatActivity() {
 
                 val finalUsername = existingAccount?.optString("username") ?: cleanEmail.substringBefore("@")
                 activateAccountSession(cleanEmail)
-                Toast.makeText(this, "✅ تم تفويض ومزامنة الحساب عبر Cloudflare", Toast.LENGTH_SHORT).show()
                 navigateToMainHome(finalUsername, isGuest = false)
-            }
+            }, remainDelay)
         }.start()
     }
 

@@ -29,6 +29,7 @@
     <string name="auth_checking">جاري التحقق...</string>
     <string name="auth_or_quick">أو متابعة سريعة</string>
     <string name="auth_google_btn">حساب Google</string>
+    <string name="auth_signing_in_with">جاري تسجيل الدخول باستخدام</string>
     <string name="auth_guest_btn">دخول كزائر</string>
     <string name="auth_new_user">مستخدم جديد؟ </string>
     <string name="auth_create_now">أنشئ حساباً الآن</string>

@@ -1234,7 +1234,7 @@ class WatchTogetherController(
         if (playerUI.isFullscreenPlayer) playerUI.toggleFullscreen(false)
         val room = currentRoom
         if (room != null) {
-            val isClosing = closePermanently || room.hostId == localUserId
+            val isClosing = closePermanently
             if (isClosing) {
                 syncClient.broadcastRoomEvent(room.roomCode, "ROOM_CLOSED", JSONObject())
             }

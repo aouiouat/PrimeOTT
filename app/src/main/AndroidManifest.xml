@@ -69,6 +69,10 @@
                     android:scheme="https"
                     android:host="prime-ott-panel.prime-ott-stream.workers.dev"
                     android:pathPrefix="/join/" />
+                <data
+                    android:scheme="https"
+                    android:host="prime-ott-friends.adilougm.workers.dev"
+                    android:pathPrefix="/join/" />
             </intent-filter>
         </activity>
 
