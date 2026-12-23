@@ -59,7 +59,7 @@
                 android:id="@+id/tvOnboardTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="مرحباً بك في Prime OTT"
+                android:text="مرحباً بك في REYZO"
                 android:textColor="#FFFFFF"
                 android:textSize="22sp"
                 android:textStyle="bold" />

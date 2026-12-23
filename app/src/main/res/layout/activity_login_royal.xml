@@ -105,7 +105,7 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/product_sans_bold"
                 android:letterSpacing="0.10"
-                android:text="PRIME "
+                android:text="REY"
                 android:textColor="#FFFFFF"
                 android:textSize="28sp"
                 android:textStyle="bold" />
@@ -115,7 +115,7 @@
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/product_sans_bold"
                 android:letterSpacing="0.10"
-                android:text="OTT"
+                android:text="ZO"
                 android:textColor="#FF2A36"
                 android:textSize="28sp"
                 android:textStyle="bold" />

@@ -9,7 +9,7 @@
     <application
         android:name=".PrimeOttApp"
         android:allowBackup="true"
-        android:label="Prime OTT"
+        android:label="REYZO"
         android:supportsRtl="true"
         android:usesCleartextTraffic="true"
         android:hardwareAccelerated="true"

@@ -245,7 +245,7 @@ class WatchTogetherController(
         syncClient = WatchRoomSyncClient(
             httpClient = httpClient,
             scope = controllerScope,
-            workerBaseUrl = workerBaseUrl,
+            wsBaseUrl = com.primeott.app.core.AppConfig.SOCIAL_API_URL,
             localUserId = localUserId,
             localUserName = localUserName,
             authToken = authToken,
@@ -259,8 +259,8 @@ class WatchTogetherController(
             onRemoteSpeakerChanged = { speakerId, speakerName, isSpeaking ->
                 handleRemoteSpeakerIndicator(speakerId, speakerName, isSpeaking)
             },
-            onVoiceFrameReceived = { senderId, pcm ->
-                voiceChatManager?.playIncomingWebSocketVoice(senderId, pcm)
+            onBinaryVoiceReceived = { senderId, ulawBytes ->
+                voiceChatManager?.playIncomingUlawVoice(senderId, ulawBytes)
             },
             onImmediateSyncRequested = {
                 val room = currentRoom
@@ -472,9 +472,8 @@ class WatchTogetherController(
                 }
             }
         )
-        vm.onOutgoingVoiceFrame = { pcmBytes ->
-            val code = currentRoom?.roomCode
-            if (!code.isNullOrBlank()) syncClient.broadcastVoiceFrame(code, pcmBytes) else false
+        vm.onOutgoingUlawFrame = { ulawBytes ->
+            syncClient.sendBinaryVoiceFrame(ulawBytes)
         }
         voiceChatManager = vm
         updateMicButtonUI(isMuted = true)
@@ -1059,6 +1058,16 @@ class WatchTogetherController(
         animAlpha.start()
     }
 
+    fun onAudioPermissionGranted() {
+        val vm = voiceChatManager ?: return
+        vm.startVoiceChat()
+        if (!vm.isForceMutedByHost()) {
+            vm.setMuted(false)
+            participantsMap[localUserId]?.isMuted = false
+            updateMicButtonUI(false)
+        }
+    }
+
     private fun toggleMicrophoneState() {
         val vm = voiceChatManager ?: return
         if (ContextCompat.checkSelfPermission(hostContext, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -1395,6 +1404,13 @@ class WatchRoomActivity : AppCompatActivity() {
             controller?.confirmLeaveRoom()
         } else {
             super.onBackPressed()
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 901 && grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            controller?.onAudioPermissionGranted()
         }
     }
 

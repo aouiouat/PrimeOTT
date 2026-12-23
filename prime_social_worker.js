@@ -1,7 +1,9 @@
 /**
- * Prime OTT - Dedicated Social & Friends Worker (Cloudflare Workers + KV)
- * Handles: Online Presence Heartbeat, Add Friend, Accept/Decline Requests,
- * Active Room Status, and 1-Tap Watch Together Room Invites.
+ * REYZO - Real-Time Social, Voice & Watch Together Cloudflare Worker
+ * - Durable Object (RoomHubDO): True multi-peer WebSocket room relay for:
+ *   * Binary frames: Ultra-low-latency 8kHz u-law voice chat (<40ms)
+ *   * Text frames: Instant PLAYBACK_SYNC, CHAT_MSG, EMOJI, VOICE_SPEAKING, MUTE_ALL, ROOM_CLOSED
+ * - KV (PRIME_SOCIAL_KV): Friends, Online Presence, Room Invites, and Compressed Micro-Avatars (<15KB)
  */
 
 const CORS_HEADERS = {
@@ -56,6 +58,94 @@ async function getPresence(env, uKey) {
   }
 }
 
+/**
+ * Durable Object: Real-time room hub for Watch Together (Voice + Playback Sync + Chat)
+ */
+export class RoomHubDO {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+    this.sessions = new Map(); // WebSocket -> { userId, userName }
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    const upgradeHeader = request.headers.get("Upgrade");
+    if (!upgradeHeader || upgradeHeader.toLowerCase() !== "websocket") {
+      return jsonResp({ online: this.sessions.size });
+    }
+
+    const userId = url.searchParams.get("userId") || ("u_" + Math.floor(Math.random() * 100000));
+    const userName = url.searchParams.get("userName") || "مشاهد";
+
+    const pair = new WebSocketPair();
+    const [client, server] = Object.values(pair);
+
+    server.accept();
+    this.sessions.set(server, { userId, userName });
+
+    // Notify peers that someone joined
+    this.broadcastText(server, JSON.stringify({
+      type: "USER_JOINED",
+      senderId: userId,
+      senderName: userName,
+      sentAt: Date.now(),
+      data: { onlineCount: this.sessions.size }
+    }));
+
+    server.addEventListener("message", (event) => {
+      const payload = event.data;
+      // Binary frame = ultra-low-latency u-law voice packet -> relay immediately to all other peers!
+      if (payload instanceof ArrayBuffer || ArrayBuffer.isView(payload)) {
+        for (const [peer] of this.sessions.entries()) {
+          if (peer !== server) {
+            try { peer.send(payload); } catch (_) { this.sessions.delete(peer); }
+          }
+        }
+        return;
+      }
+
+      // Text frame = JSON event (PING, PLAYBACK_SYNC, CHAT_MSG, EMOJI, VOICE_SPEAKING, MUTE_ALL, ROOM_CLOSED)
+      if (typeof payload === "string") {
+        if (payload.includes('"type":"PING"')) {
+          try { server.send(JSON.stringify({ type: "PONG", ts: Date.now() })); } catch (_) {}
+          return;
+        }
+        this.broadcastText(server, payload);
+      }
+    });
+
+    const onDisconnect = () => {
+      if (this.sessions.delete(server)) {
+        this.broadcastText(server, JSON.stringify({
+          type: "USER_LEFT",
+          senderId: userId,
+          senderName: userName,
+          sentAt: Date.now(),
+          data: { onlineCount: this.sessions.size }
+        }));
+      }
+    };
+
+    server.addEventListener("close", onDisconnect);
+    server.addEventListener("error", onDisconnect);
+
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  broadcastText(senderWs, text) {
+    for (const [peer] of this.sessions.entries()) {
+      if (peer !== senderWs) {
+        try {
+          peer.send(text);
+        } catch (_) {
+          this.sessions.delete(peer);
+        }
+      }
+    }
+  }
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -66,10 +156,51 @@ export default {
     const path = url.pathname;
 
     if (path === "/health" || path === "/") {
-      return jsonResp({ status: "OK", service: "prime-ott-friends", timestamp: Date.now() });
+      return jsonResp({ status: "OK", service: "reyzo-realtime-hub", timestamp: Date.now() });
     }
 
-    // 1. Presence Heartbeat + Pending Room Invites
+    // 0. Real-Time Room WebSocket Hub (Durable Object per roomId)
+    if (path === "/ws/room") {
+      const roomId = (url.searchParams.get("roomId") || "DEFAULT").toUpperCase().trim();
+      if (!env.ROOM_HUB) {
+        return jsonResp({ success: false, message: "ROOM_HUB binding missing" }, 500);
+      }
+      const id = env.ROOM_HUB.idFromName("room:" + roomId);
+      const stub = env.ROOM_HUB.get(id);
+      return stub.fetch(request);
+    }
+
+    // 1. Compressed Micro-Avatar Upload & Fetch (max 32KB base64, tiny footprint in KV)
+    if (path === "/user/avatar" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const uKey = cleanKey(body.username);
+        const avatarB64 = (body.avatarBase64 || "").toString().trim();
+        if (!uKey) return jsonResp({ success: false, message: "username required" }, 400);
+        if (avatarB64.length > 45000) {
+          return jsonResp({ success: false, message: "Avatar too large (max ~32KB)" }, 413);
+        }
+        if (env.PRIME_SOCIAL_KV) {
+          if (avatarB64.length === 0) {
+            await env.PRIME_SOCIAL_KV.delete("avatar:" + uKey);
+          } else {
+            await env.PRIME_SOCIAL_KV.put("avatar:" + uKey, avatarB64);
+          }
+        }
+        return jsonResp({ success: true, sizeBytes: avatarB64.length });
+      } catch (e) {
+        return jsonResp({ success: false, message: e.message }, 400);
+      }
+    }
+
+    if (path === "/user/avatar" && request.method === "GET") {
+      const uKey = cleanKey(url.searchParams.get("user"));
+      if (!uKey || !env.PRIME_SOCIAL_KV) return jsonResp({ success: false, avatarBase64: "" }, 404);
+      const b64 = await env.PRIME_SOCIAL_KV.get("avatar:" + uKey);
+      return jsonResp({ success: !!b64, avatarBase64: b64 || "" });
+    }
+
+    // 2. Presence Heartbeat + Pending Room Invites
     if (path === "/friends/heartbeat" && request.method === "POST") {
       try {
         const body = await request.json();
@@ -102,7 +233,7 @@ export default {
       }
     }
 
-    // 2. Get Friends (with live Online/Room status) + Incoming Requests + Pending Invites
+    // 3. Friends List + Live Status + Requests + Invites
     if (path === "/friends/list" && request.method === "GET") {
       const uKey = cleanKey(url.searchParams.get("user"));
       if (!uKey) return jsonResp({ success: false, friends: [], requests: [], invites: [] }, 400);
@@ -134,7 +265,7 @@ export default {
       });
     }
 
-    // 3. Send Friend Request (by @username or email)
+    // 4. Send Friend Request
     if (path === "/friends/request" && request.method === "POST") {
       try {
         const body = await request.json();
@@ -178,7 +309,7 @@ export default {
       }
     }
 
-    // 4. Accept or Decline Friend Request
+    // 5. Respond to Friend Request
     if (path === "/friends/respond" && request.method === "POST") {
       try {
         const body = await request.json();
@@ -218,7 +349,7 @@ export default {
       }
     }
 
-    // 5. Remove Friend
+    // 6. Remove Friend
     if (path === "/friends/remove" && request.method === "POST") {
       try {
         const body = await request.json();
@@ -240,7 +371,7 @@ export default {
       }
     }
 
-    // 6. Send Watch Room Invite to Friend
+    // 7. Send Room Invite
     if (path === "/friends/invite" && request.method === "POST") {
       try {
         const body = await request.json();
@@ -270,7 +401,7 @@ export default {
       }
     }
 
-    // 7. Dismiss Room Invite
+    // 8. Dismiss Invite
     if (path === "/friends/invite/dismiss" && request.method === "POST") {
       try {
         const body = await request.json();

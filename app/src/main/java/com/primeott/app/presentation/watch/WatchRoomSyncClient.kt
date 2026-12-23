@@ -3,7 +3,6 @@ package com.primeott.app.presentation.watch
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
-import android.util.Base64
 import com.primeott.app.data.repository.OttRepository
 import com.primeott.app.data.repository.RoomSyncResult
 import kotlinx.coroutines.CoroutineScope
@@ -13,13 +12,15 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 
 class WatchRoomSyncClient(
     private val httpClient: OkHttpClient,
     private val scope: CoroutineScope,
-    private val workerBaseUrl: String,
+    private val wsBaseUrl: String,
     private val localUserId: String,
     private val localUserName: String,
     private val authToken: String,
@@ -29,7 +30,7 @@ class WatchRoomSyncClient(
     private val onSyncResultReceived: (RoomSyncResult) -> Unit,
     private val onRealtimePlaybackSync: (String, String, String, Boolean, Long, Long) -> Unit = { _, _, _, _, _, _ -> },
     private val onRemoteSpeakerChanged: (String, String, Boolean) -> Unit = { _, _, _ -> },
-    private val onVoiceFrameReceived: (String, ByteArray) -> Unit = { _, _ -> },
+    private val onBinaryVoiceReceived: (String, ByteArray) -> Unit = { _, _ -> },
     private val onImmediateSyncRequested: () -> Unit = {},
     private val onForceMuteReceived: () -> Unit = {},
     private val onRoomClosedByHost: () -> Unit = {},
@@ -39,6 +40,9 @@ class WatchRoomSyncClient(
     private var webSocket: WebSocket? = null
     private var activeRoomCode: String = ""
     private val isManuallyDisconnected = AtomicBoolean(true)
+    private val localIdBytes: ByteArray = localUserId.toByteArray(Charsets.UTF_8).let {
+        if (it.size > 60) it.copyOf(60) else it
+    }
 
     @Volatile
     var isWebSocketConnected: Boolean = false
@@ -73,7 +77,7 @@ class WatchRoomSyncClient(
     private fun openWebSocketInternal(roomCode: String) {
         closeSocketOnly()
         val encodedName = Uri.encode(localUserName)
-        val wsUrl = workerBaseUrl.replace("https://", "wss://").replace("http://", "ws://") +
+        val wsUrl = wsBaseUrl.trimEnd('/').replace("https://", "wss://").replace("http://", "ws://") +
             "/ws/room?roomId=$roomCode&userId=$localUserId&userName=$encodedName&token=$authToken"
         val req = Request.Builder().url(wsUrl).build()
         webSocket = httpClient.newWebSocket(req, object : WebSocketListener() {
@@ -88,6 +92,19 @@ class WatchRoomSyncClient(
 
             override fun onMessage(webSocket: WebSocket, text: String) {
                 mainHandler.post { handleIncomingRealtimeEvent(text) }
+            }
+
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                // Binary frame format: [1 byte senderIdLen][senderId UTF-8][u-law audio bytes]
+                val arr = bytes.toByteArray()
+                if (arr.size < 3) return
+                val idLen = arr[0].toInt() and 0xFF
+                if (idLen <= 0 || 1 + idLen >= arr.size) return
+                val senderId = String(arr, 1, idLen, Charsets.UTF_8)
+                if (senderId == localUserId || blockedUserIds.contains(senderId)) return
+                val ulaw = arr.copyOfRange(1 + idLen, arr.size)
+                // Direct background dispatch -> zero main-thread audio delay!
+                onBinaryVoiceReceived(senderId, ulaw)
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
@@ -137,6 +154,20 @@ class WatchRoomSyncClient(
         mainHandler.post { onConnectionStateChanged(false) }
     }
 
+    fun sendBinaryVoiceFrame(ulawBytes: ByteArray): Boolean {
+        if (!isWebSocketConnected) return false
+        val ws = webSocket ?: return false
+        val packet = ByteArray(1 + localIdBytes.size + ulawBytes.size)
+        packet[0] = localIdBytes.size.toByte()
+        System.arraycopy(localIdBytes, 0, packet, 1, localIdBytes.size)
+        System.arraycopy(ulawBytes, 0, packet, 1 + localIdBytes.size, ulawBytes.size)
+        return try {
+            ws.send(packet.toByteString())
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun broadcastRoomEvent(roomId: String, type: String, payload: JSONObject): Boolean {
         if (!isWebSocketConnected) return false
         val envelope = JSONObject().apply {
@@ -152,16 +183,6 @@ class WatchRoomSyncClient(
         } catch (_: Exception) {
             false
         }
-    }
-
-    fun broadcastVoiceFrame(roomCode: String, pcmBytes: ByteArray): Boolean {
-        if (!isWebSocketConnected) return false
-        val b64 = Base64.encodeToString(pcmBytes, Base64.NO_WRAP)
-        val payload = JSONObject().apply {
-            put("audio", b64)
-            put("ts", System.currentTimeMillis())
-        }
-        return broadcastRoomEvent(roomCode, "VOICE_FRAME", payload)
     }
 
     fun broadcastSpeakingState(roomCode: String, isSpeaking: Boolean) {
@@ -203,13 +224,6 @@ class WatchRoomSyncClient(
                     val posMs = data.optLong("playback_position_ms", data.optLong("position_ms", 0L))
                     onRealtimePlaybackSync(packedUrl, streamId, title, isPlaying, posMs, sentAt)
                 }
-                "VOICE_FRAME" -> {
-                    val b64 = data.optString("audio", "")
-                    if (b64.isNotEmpty()) {
-                        val pcm = Base64.decode(b64, Base64.NO_WRAP)
-                        onVoiceFrameReceived(senderId, pcm)
-                    }
-                }
                 "VOICE_SPEAKING" -> {
                     val speaking = data.optBoolean("isSpeaking", true)
                     onRemoteSpeakerChanged(senderId, senderName, speaking)
@@ -244,10 +258,8 @@ class WatchRoomSyncClient(
             put("position_ms", currentPosMs)
             put("sent_at", System.currentTimeMillis())
         }
-        // إرسال لحظي عبر الـ WebSocket أولاً (0ms تأخير)
         broadcastRoomEvent(room.roomCode, "PLAYBACK_SYNC", payload)
 
-        // ثم حفظ الحالة في قاعدة بيانات السيرفر للضيوف الجدد
         scope.launch {
             OttRepository.syncWatchRoom(
                 roomId = room.roomId,

@@ -276,21 +276,16 @@ object ProfileSettingsBinder {
             val friendHandle = FriendsManager.getCurrentUserKey(hostContext)
             tvEmail?.text = if (isGuest) hostContext.getString(R.string.common_guest_mode) else "@$friendHandle"
 
-            if (photoUri.isNotEmpty()) {
-                try {
-                    ivPhoto?.setImageURI(Uri.parse(photoUri))
-                    ivPhoto?.visibility = View.VISIBLE
-                    tvAvatarEmoji?.visibility = View.GONE
-                } catch (_: Exception) {
-                    ivPhoto?.visibility = View.GONE
-                    tvAvatarEmoji?.visibility = View.VISIBLE
-                    tvAvatarEmoji?.text = avatar
-                }
-            } else {
-                ivPhoto?.visibility = View.GONE
-                tvAvatarEmoji?.visibility = View.VISIBLE
-                tvAvatarEmoji?.text = if (avatar == "👑") displayName.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "P" } else avatar
-            }
+            val fallbackInitial = if (avatar == "👑" || avatar.isBlank()) {
+                displayName.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "R" }
+            } else avatar
+            AvatarStorageHelper.loadAvatarInto(
+                context = hostContext,
+                userKey = friendHandle,
+                ivPhoto = ivPhoto,
+                tvFallback = tvAvatarEmoji,
+                fallbackText = fallbackInitial
+            )
 
             val isGoogleNoPass = !isGuest && !hasPassword && email.contains("@") && !email.endsWith("@royaltv.local")
             btnCreatePass?.visibility = if (isGoogleNoPass) View.VISIBLE else View.GONE
@@ -400,6 +395,7 @@ object ProfileSettingsBinder {
             })
             root.addView(makeSheetOption("حذف الصورة واستخدام الحرف الافتراضي", textColor = Color.parseColor("#FF8A80")) {
                 sheet.dismiss()
+                AvatarStorageHelper.clearAvatar(hostContext, FriendsManager.getCurrentUserKey(hostContext))
                 updateCurrentAccountInStorage(hostContext) { accObj ->
                     accObj.put("photoUri", "")
                     accObj.put("avatar", "")
@@ -573,10 +569,10 @@ object ProfileSettingsBinder {
         // 5. Support & About Sheet
         rootView.findViewById<View>(R.id.cardSectionSupport)?.setOnClickListener {
             val (sheet, root) = createStyledSheet(hostContext)
-            addSheetHeader(root, "الدعم الفني وحول التطبيق", "Prime OTT • الإصدار 1.5.0")
-            root.addView(makeSheetOption("مراسلة الدعم عبر تيليجرام (@RoyalTV_Support)") {
+            addSheetHeader(root, "الدعم الفني وحول التطبيق", "REYZO • v2.0.0")
+            root.addView(makeSheetOption("مراسلة الدعم عبر تيليجرام (@REYZO_Support)") {
                 sheet.dismiss()
-                runCatching { hostContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/RoyalTV_Support"))) }
+                runCatching { hostContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/REYZO_Support"))) }
             })
             root.addView(makeSheetOption("إغلاق") { sheet.dismiss() })
             sheet.show()
@@ -613,22 +609,24 @@ object ProfileSettingsBinder {
 
     fun handlePickedPhoto(context: Context, rootView: View?, uri: Uri?) {
         if (uri == null) return
-        try {
-            context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        } catch (_: Exception) {}
+        val userKey = FriendsManager.getCurrentUserKey(context)
+        val savedFile = AvatarStorageHelper.compressSaveAndUpload(context, userKey, uri)
+        if (savedFile == null) {
+            Toast.makeText(context, "تعذّر حفظ الصورة، جرّب صورة أخرى", Toast.LENGTH_SHORT).show()
+            return
+        }
 
         updateCurrentAccountInStorage(context) { accObj ->
-            accObj.put("photoUri", uri.toString())
+            accObj.put("photoUri", savedFile.absolutePath)
         }
 
         if (rootView != null) {
             val iv = rootView.findViewById<ImageView>(R.id.ivUserProfilePhoto)
             val tv = rootView.findViewById<TextView>(R.id.tvUserProfileAvatarEmoji)
-            iv?.setImageURI(uri)
-            iv?.visibility = View.VISIBLE
-            tv?.visibility = View.GONE
+            AvatarStorageHelper.loadAvatarInto(context, userKey, iv, tv, "R")
         }
-        Toast.makeText(context, "تم تحديث الصورة الشخصية بنجاح", Toast.LENGTH_SHORT).show()
+        val kb = (savedFile.length() / 1024L).coerceAtLeast(1L)
+        Toast.makeText(context, "تم حفظ الصورة الشخصية بنجاح (${kb}KB)", Toast.LENGTH_SHORT).show()
     }
 }
 

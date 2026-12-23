@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Prime OTT</string>
+    <string name="app_name">REYZO</string>
     <string name="common_back">Retour</string>
     <string name="common_cancel">Annuler</string>
     <string name="common_close">Fermer</string>
@@ -36,7 +36,7 @@
     <string name="auth_privacy">Confidentialité</string>
     <string name="auth_back_login">Retour connexion</string>
     <string name="auth_register_title">Créer un compte</string>
-    <string name="auth_register_sub">Rejoignez Prime OTT et regardez avec vos amis</string>
+    <string name="auth_register_sub">Rejoignez REYZO et regardez avec vos amis</string>
     <string name="auth_pick_photo">Choisir photo</string>
     <string name="auth_full_name">Nom complet</string>
     <string name="auth_username_friends">Nom d\'utilisateur (pour vos amis)</string>

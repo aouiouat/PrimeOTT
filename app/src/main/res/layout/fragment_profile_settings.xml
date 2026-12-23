@@ -97,7 +97,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:fontFamily="@font/product_sans_bold"
-            android:text="مستخدم Prime OTT"
+            android:text="مستخدم REYZO"
             android:textColor="#FFFFFF"
             android:textSize="21sp"
             android:textStyle="bold" />
@@ -642,7 +642,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/product_sans_egular"
-                        android:text="Prime OTT • v1.6.0"
+                        android:text="REYZO • v2.0.0"
                         android:textColor="#7C889B"
                         android:textSize="11sp" />
                 </LinearLayout>

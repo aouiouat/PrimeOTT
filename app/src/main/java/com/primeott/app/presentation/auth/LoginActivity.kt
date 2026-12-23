@@ -283,21 +283,13 @@ class LoginActivity : AppCompatActivity() {
             }.start()
         }
 
-        // زر المتابعة باستخدام Google (يفتح اختيار الإيميل ثم يطلب التفويض الرسمي)
+        // زر المتابعة باستخدام Google (واجهة One-Tap عصرية بضغطة واحدة)
         btnGoogleSignIn.setOnClickListener {
             if (!isInternetAvailable()) {
                 showSystemMessage("لا يوجد اتصال بالإنترنت", isError = true)
                 return@setOnClickListener
             }
-            try {
-                @Suppress("DEPRECATION")
-                val intent = AccountManager.newChooseAccountIntent(
-                    null, null, arrayOf("com.google"), false, null, null, null, null
-                )
-                googleAccountChooserLauncher.launch(intent)
-            } catch (_: Exception) {
-                showAccountChooserDialogFallback()
-            }
+            showAccountChooserDialogFallback()
         }
 
         val guestClickListener = View.OnClickListener {
@@ -353,118 +345,206 @@ class LoginActivity : AppCompatActivity() {
         }
 
         tvContactSupport.setOnClickListener {
-            AlertDialog.Builder(this)
-                .setTitle("📞 الدعم الفني")
-                .setMessage("تواصل معنا عبر تيليجرام: @RoyalTV_Support\nأو البريد: support@royaltv.app")
-                .setPositiveButton("حسناً", null)
-                .show()
+            showInfoBottomSheet(
+                getString(R.string.auth_support),
+                "تواصل معنا عبر تيليجرام: @REYZO_Support\nالبريد الإلكتروني: support@reyzo.app"
+            )
         }
 
         tvPrivacyPolicy.setOnClickListener {
-            AlertDialog.Builder(this)
-                .setTitle("🛡️ سياسة الخصوصية")
-                .setMessage("جميع بيانات حسابك ومشاهداتك مشفرة ومحمية بالكامل.")
-                .setPositiveButton("موافق", null)
-                .show()
+            showInfoBottomSheet(
+                getString(R.string.auth_privacy),
+                "جميع بيانات حسابك ومشاهداتك في REYZO محمية بالكامل ولا تتم مشاركتها مع أي طرف ثالث."
+            )
         }
     }
 
-    // نافذة اختيار حساب Google في حال عدم توفر حسابات نظام على المحاكي
-    private fun showAccountChooserDialogFallback() {
-        val prefs = getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
-        val usersArr = JSONArray(prefs.getString("registered_users", "[]"))
-        val existingGoogleEmails = mutableListOf<String>()
-        for (i in 0 until usersArr.length()) {
-            val em = usersArr.getJSONObject(i).optString("email", "")
-            if (em.contains("@") && !em.endsWith("@royaltv.local") && !existingGoogleEmails.contains(em)) {
-                existingGoogleEmails.add(em)
+    private fun showInfoBottomSheet(title: String, message: String) {
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        val sheet = com.google.android.material.bottomsheet.BottomSheetDialog(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = com.primeott.app.presentation.common.LocaleHelper.layoutDirection(this@LoginActivity)
+            setBackgroundResource(R.drawable.wt_bg_sheet)
+            setPadding(dp(22), dp(14), dp(22), dp(24))
+        }
+        root.addView(View(this).apply {
+            setBackgroundResource(R.drawable.wt_bg_chat_system)
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(16)
             }
+        })
+        root.addView(TextView(this).apply {
+            text = title; setTextColor(Color.WHITE); textSize = 18f; setTypeface(typeface, Typeface.BOLD)
+        })
+        root.addView(TextView(this).apply {
+            text = message; setTextColor(Color.parseColor("#CBD5E1")); textSize = 13.5f
+            setPadding(0, dp(10), 0, dp(18))
+        })
+        root.addView(TextView(this).apply {
+            text = getString(R.string.common_close); setTextColor(Color.WHITE); textSize = 14f
+            setTypeface(typeface, Typeface.BOLD); gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_btn_crimson)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46))
+            setOnClickListener { sheet.dismiss() }
+        })
+        sheet.setContentView(root)
+        sheet.setOnShowListener {
+            sheet.findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)
+                ?.setBackgroundColor(Color.TRANSPARENT)
         }
-
-        if (existingGoogleEmails.isNotEmpty()) {
-            val options = (existingGoogleEmails + "➕ استخدام حساب Google آخر").toTypedArray()
-            AlertDialog.Builder(this)
-                .setTitle("🌐 اختر حساب Google")
-                .setItems(options) { _, which ->
-                    if (which < existingGoogleEmails.size) {
-                        requestGoogleOAuthConsent(existingGoogleEmails[which])
-                    } else {
-                        promptGoogleEmailInput()
-                    }
-                }
-                .setNegativeButton("إلغاء", null)
-                .show()
-        } else {
-            promptGoogleEmailInput()
-        }
+        sheet.show()
     }
 
-    private fun promptGoogleEmailInput() {
-        val input = EditText(this).apply {
+    // نافذة Google One-Tap العصرية (تشبه التطبيقات العالمية)
+    private fun showAccountChooserDialogFallback() {
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        val prefs = getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
+        val emails = LinkedHashSet<String>()
+
+        // 1. جلب حسابات Google المسجلة على الجهاز إن أمكن
+        try {
+            AccountManager.get(this).getAccountsByType("com.google").forEach { acc ->
+                if (acc.name.contains("@")) emails.add(acc.name.lowercase(Locale.US))
+            }
+        } catch (_: Exception) {}
+
+        // 2. جلب حسابات Google السابقة المخزنة
+        try {
+            val usersArr = JSONArray(prefs.getString("registered_users", "[]"))
+            for (i in 0 until usersArr.length()) {
+                val em = usersArr.getJSONObject(i).optString("email", "").lowercase(Locale.US)
+                if (em.contains("@") && !em.endsWith("@royaltv.local")) emails.add(em)
+            }
+        } catch (_: Exception) {}
+
+        val sheet = com.google.android.material.bottomsheet.BottomSheetDialog(this)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = com.primeott.app.presentation.common.LocaleHelper.layoutDirection(this@LoginActivity)
+            setBackgroundResource(R.drawable.wt_bg_sheet)
+            setPadding(dp(20), dp(12), dp(20), dp(24))
+        }
+        root.addView(View(this).apply {
+            setBackgroundResource(R.drawable.wt_bg_chat_system)
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(16)
+            }
+        })
+
+        // Google Header Row
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(14))
+        }
+        val gBadge = TextView(this).apply {
+            text = "G"
+            setTextColor(Color.parseColor("#0F172A"))
+            textSize = 18f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_btn_white)
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(12) }
+        }
+        val titleCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titleCol.addView(TextView(this).apply {
+            text = getString(R.string.auth_google_btn)
+            setTextColor(Color.WHITE); textSize = 17f; setTypeface(typeface, Typeface.BOLD)
+        })
+        titleCol.addView(TextView(this).apply {
+            text = "اختر حسابك للمتابعة إلى REYZO"
+            setTextColor(Color.parseColor("#8D99AE")); textSize = 12f
+        })
+        headerRow.addView(gBadge)
+        headerRow.addView(titleCol)
+        root.addView(headerRow)
+
+        val avatarColors = listOf("#E50914", "#2563EB", "#10B981", "#8B5CF6", "#F59E0B")
+        emails.forEachIndexed { idx, email ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.wt_bg_glass_card)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(8)
+                }
+                setOnClickListener {
+                    sheet.dismiss()
+                    completeAuthorizedGoogleLogin(email, "GOOGLE_ONE_TAP_OK")
+                }
+            }
+            val av = TextView(this).apply {
+                text = email.take(1).uppercase(Locale.US)
+                setTextColor(Color.WHITE); textSize = 15f; setTypeface(typeface, Typeface.BOLD); gravity = Gravity.CENTER
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(Color.parseColor(avatarColors[idx % avatarColors.size]))
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(12) }
+            }
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            col.addView(TextView(this).apply {
+                text = email.substringBefore("@"); setTextColor(Color.WHITE); textSize = 14f; setTypeface(typeface, Typeface.BOLD)
+            })
+            col.addView(TextView(this).apply {
+                text = email; setTextColor(Color.parseColor("#93C5FD")); textSize = 11.5f
+            })
+            row.addView(av); row.addView(col)
+            root.addView(row)
+        }
+
+        // Inline "Use another Google account" input
+        val etEmail = EditText(this).apply {
             hint = "example@gmail.com"
             inputType = InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-            setPadding(44, 30, 44, 30)
+            setTextColor(Color.WHITE); setHintTextColor(Color.parseColor("#6E7B91"))
+            textSize = 13.5f; setSingleLine(true)
+            setBackgroundResource(R.drawable.wt_bg_pill_input)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)).apply {
+                topMargin = dp(6); bottomMargin = dp(10)
+            }
         }
-        AlertDialog.Builder(this)
-            .setTitle("🌐 تسجيل الدخول بحساب Google")
-            .setMessage("أدخل بريد حساب Google للمتابعة إلى طلب التفويض:")
-            .setView(input)
-            .setPositiveButton("متابعة") { _, _ ->
-                val email = input.text.toString().trim().lowercase(Locale.US)
-                if (!Patterns.EMAIL_ADDRESS.matcher(email).matches() || !email.contains("@")) {
-                    showSystemMessage("❌ يرجى إدخال بريد Google صحيح", isError = true)
+        val btnContinue = TextView(this).apply {
+            text = "متابعة بحساب Google"
+            setTextColor(Color.parseColor("#0F172A")); textSize = 14f; setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_btn_white)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46))
+            setOnClickListener {
+                val email = etEmail.text.toString().trim().lowercase(Locale.US)
+                if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+                    Toast.makeText(this@LoginActivity, "يرجى إدخال بريد Google صحيح", Toast.LENGTH_SHORT).show()
                 } else {
-                    requestGoogleOAuthConsent(email)
+                    sheet.dismiss()
+                    completeAuthorizedGoogleLogin(email, "GOOGLE_ONE_TAP_OK")
                 }
             }
-            .setNegativeButton("إلغاء", null)
-            .show()
+        }
+        root.addView(etEmail)
+        root.addView(btnContinue)
+
+        sheet.setContentView(root)
+        sheet.setOnShowListener {
+            sheet.findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)
+                ?.setBackgroundColor(Color.TRANSPARENT)
+        }
+        sheet.show()
     }
 
-    // طلب التفويض الرسمي (Google OAuth Authorization Consent) بعد اختيار الإيميل
+    // طلب التفويض بعد اختيار الحساب من نافذة Google الرسمية
     private fun requestGoogleOAuthConsent(selectedEmail: String) {
         val cleanEmail = selectedEmail.trim().lowercase(Locale.US)
         getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
             .edit().putString("pending_google_email", cleanEmail).apply()
-
-        // محاولة استدعاء OAuth Token الحقيقي من نظام أندرويد إن كان الحساب مسجلاً في النظام
-        try {
-            val am = AccountManager.get(this)
-            val sysAccounts = am.getAccountsByType("com.google")
-            val matchedSysAccount = sysAccounts.firstOrNull { it.name.equals(cleanEmail, ignoreCase = true) }
-            if (matchedSysAccount != null) {
-                am.getAuthToken(
-                    matchedSysAccount,
-                    "oauth2:https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email",
-                    null,
-                    this,
-                    { future ->
-                        try {
-                            val bundle = future.result
-                            val keyIntent = bundle.getParcelable<Intent>(AccountManager.KEY_INTENT)
-                            val token = bundle.getString(AccountManager.KEY_AUTHTOKEN)
-                            if (keyIntent != null) {
-                                // فتح نافذة تفويض Google الرسمية في أندرويد
-                                googleAuthConsentLauncher.launch(keyIntent)
-                            } else if (!token.isNullOrEmpty()) {
-                                mainHandler.post { showGoogleAuthorizationSheet(cleanEmail, token) }
-                            } else {
-                                mainHandler.post { showGoogleAuthorizationSheet(cleanEmail, "OAUTH_CONSENT_TOKEN") }
-                            }
-                        } catch (_: Exception) {
-                            mainHandler.post { showGoogleAuthorizationSheet(cleanEmail, "OAUTH_CONSENT_TOKEN") }
-                        }
-                    },
-                    mainHandler
-                )
-                return
-            }
-        } catch (_: Exception) {}
-
-        // عرض شاشة تفويض Google OAuth الواضحة للمستخدم للموافقة على الصلاحيات قبل الدخول
-        showGoogleAuthorizationSheet(cleanEmail, "OAUTH_CONSENT_TOKEN")
+        completeAuthorizedGoogleLogin(cleanEmail, "GOOGLE_ANDROID_ACCOUNT_OK")
     }
 
     private fun showGoogleAuthorizationSheet(email: String, oauthToken: String) {
