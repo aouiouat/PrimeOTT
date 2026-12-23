@@ -14,6 +14,9 @@ object AppConfig {
     /** رابط Cloudflare Worker (لوحة التحكم / API) */
     const val API_BASE_URL: String = BuildConfig.API_BASE_URL
 
+    /** رابط Cloudflare Worker الخاص بنظام الأصدقاء والحالة المباشرة ودعوات الغرف */
+    const val SOCIAL_API_URL: String = BuildConfig.SOCIAL_API_URL
+
     /** مفتاح TMDB الأساسي (الكتالوج، البحث، التفاصيل) */
     const val TMDB_API_KEY: String = BuildConfig.TMDB_API_KEY
 

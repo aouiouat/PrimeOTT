@@ -54,7 +54,7 @@ data class FriendsSnapshot(
 object FriendsManager {
 
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
-    private val baseUrl: String get() = AppConfig.API_BASE_URL.trimEnd('/')
+    private val baseUrl: String get() = AppConfig.SOCIAL_API_URL.trimEnd('/')
 
     fun getCurrentUserKey(context: Context): String {
         val prefs = context.getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
