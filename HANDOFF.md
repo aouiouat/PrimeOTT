@@ -115,6 +115,17 @@
   - نظام الإشعارات الكامل (`/api/admin/notifications` CRUD + عدّاد القراءات + `/api/notifications/inbox` و`/api/notifications/read` للأندرويد).
 - [x] **Phase 3.2 (Operations UI — `reyzo-admin/ops-ui.js`):** شاشة الغرف النشطة بتحديث تلقائي + نافذة الإغلاق الإجباري مع سبب، وشاشة الإشعارات (إرسال عام أو لمستخدم محدد، نوع التنبيه، رابط إجراء، مدة صلاحية، إيقاف/تفعيل، حذف، وعدّاد قراءات).
 - [x] **Phase 3.3 (Android Integration):** إنشاء `InAppNotificationManager.kt` وربطه في `MainActivity.kt` (عرض الإعلانات العامة `ANNOUNCEMENT_TEXT` والإشعارات غير المقروءة ببطاقة زجاجية أنيقة وإرسال إيصال القراءة) + تمرير سبب الإغلاق الإداري في `WatchRoomSyncClient.kt` و`WatchRoomActivity.kt` + حماية شاملة لكل مداخل `WatchRoomActivity` بـ `WATCH_TOGETHER_ENABLED`.
-- **Next Step:** تنفيذ **المرحلة 4 (Phase 4)** — فحص حي شامل زرّاً بزرّ لكل API وواجهة، رفع الإصدار إلى `v2.9.0` (`versionCode = 19`)، وبناء ورفع `REYZO-v2.9.0.apk` على GitHub Releases.
+
+## REYZO v2.9.0 — Phase 4 Verification & APK Release COMPLETED ✅
+- **Current Version:** `v2.9.0` (`versionCode = 19`)
+- **Admin Panel URL (Cloudflare Pages):** https://reyzo-admin.pages.dev
+- **Unified API URL (Cloudflare Workers):** https://reyzo-api.reyzo-app.workers.dev (`version: 2.9.0`)
+- **APK Size:** `9.7 MB` (`GOOGLE_WEB_CLIENT_ID` verified baked in)
+- **APK SHA-256:** `8e0d392f3dc86d43dea2e97a2b5290237efa28d6a8ed4e026aacef9cb2fd8857`
+- **Direct APK Link:** https://github.com/makhloufadel2002-dotcom/PrimeOTT/raw/v2.9.0/REYZO-v2.9.0.apk
+- **GitHub Release:** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/tag/v2.9.0
+- [x] **Full E2E API Verification:** اختبار حي لكل المسارات (`Categories`, `Channels`, `/api/v2/catalog`, `isBroken`, `VOD Hide & Custom Streams`, `/api/v2/vod-stream`, `Rooms Monitor & Force-Close`, `Notifications & Inbox & Read Receipt`, `Remote Config PUT`, `Audit Logs`) ثم تنظيف جميع بيانات الاختبار من D1.
+- [x] **Full Browser Button-by-Button UI Audit:** اختبار حي بالمتصفح على `https://reyzo-admin.pages.dev` لكل الشاشات السبع، التبويبات الفرعية، النوافذ المنبثقة، تبديل اللغات (AR RTL / EN LTR / FR LTR)، وتسجيل الخروج — `0` أخطاء Console.
+- [x] **Release Build & Publish:** رفع الإصدار إلى `v2.9.0` (`versionCode = 19`)، بناء `./gradlew assembleRelease` بنجاح، ورفع `REYZO-v2.9.0.apk` على `apk-releases` + GitHub Release `v2.9.0`.
 
 
