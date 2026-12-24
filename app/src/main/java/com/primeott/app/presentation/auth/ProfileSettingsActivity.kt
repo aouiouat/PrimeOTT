@@ -147,25 +147,39 @@ object ProfileSettingsBinder {
 
     private fun createStyledSheet(context: Context): Pair<BottomSheetDialog, LinearLayout> {
         fun dp(v: Int) = WatchRoomUtils.dp(context, v)
+        val screenW = context.resources.displayMetrics.widthPixels
         val sheet = BottomSheetDialog(context)
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = com.primeott.app.presentation.common.LocaleHelper.layoutDirection(context)
             setBackgroundResource(R.drawable.wt_bg_sheet)
-            setPadding(dp(20), dp(12), dp(20), dp(24))
+            setPadding(dp(22), dp(14), dp(22), dp(26))
+            minimumWidth = screenW
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         root.addView(View(context).apply {
             setBackgroundResource(R.drawable.wt_bg_chat_system)
-            layoutParams = LinearLayout.LayoutParams(dp(42), dp(4)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(4)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
-                bottomMargin = dp(16)
+                bottomMargin = dp(18)
             }
         })
         sheet.setContentView(root)
+        sheet.behavior.apply {
+            skipCollapsed = true
+            state = BottomSheetBehavior.STATE_EXPANDED
+        }
         sheet.setOnShowListener {
             val bs = sheet.findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)
-            bs?.setBackgroundColor(Color.TRANSPARENT)
-            if (bs != null) BottomSheetBehavior.from(bs).state = BottomSheetBehavior.STATE_EXPANDED
+            if (bs != null) {
+                bs.setBackgroundColor(Color.TRANSPARENT)
+                bs.layoutParams = bs.layoutParams.apply { width = ViewGroup.LayoutParams.MATCH_PARENT }
+                bs.requestLayout()
+                BottomSheetBehavior.from(bs).apply {
+                    skipCollapsed = true
+                    state = BottomSheetBehavior.STATE_EXPANDED
+                }
+            }
         }
         return sheet to root
     }
@@ -689,26 +703,81 @@ object ProfileSettingsBinder {
             FriendsBottomSheet.show(hostContext)
         }
 
-        // Logout Sheet
+        // Logout Sheet (full-width spacious confirmation sheet)
         rootView.findViewById<View>(R.id.btnLogoutFromProfile)?.setOnClickListener {
             val (sheet, root) = createStyledSheet(hostContext)
-            addSheetHeader(root, "تسجيل الخروج؟", "يمكنك العودة لحسابك في أي وقت عبر شاشة الدخول")
-            root.addView(makeSheetPrimaryBtn("نعم، تسجيل الخروج") {
-                sheet.dismiss()
-                prefs.edit()
-                    .putBoolean("session_active", false)
-                    .putBoolean("is_guest", false)
-                    .remove("current_user")
-                    .remove("current_account_email")
-                    .apply()
-                val i = Intent(hostContext, LoginActivity::class.java).apply {
-                    putExtra("force_login", true)
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            root.setPadding(dp(24), dp(14), dp(24), dp(30))
+
+            val iconWrap = FrameLayout(hostContext).apply {
+                setBackgroundResource(R.drawable.wt_bg_live_pill)
+                layoutParams = LinearLayout.LayoutParams(dp(58), dp(58)).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    bottomMargin = dp(14)
                 }
-                hostContext.startActivity(i)
-                hostActivity?.finish()
+            }
+            iconWrap.addView(ImageView(hostContext).apply {
+                setImageResource(R.drawable.ic_wt_exit)
+                setColorFilter(Color.parseColor("#FF4D57"))
+                layoutParams = FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER)
             })
-            root.addView(makeSheetOption("إلغاء") { sheet.dismiss() })
+            root.addView(iconWrap)
+
+            root.addView(TextView(hostContext).apply {
+                text = hostContext.getString(R.string.profile_logout)
+                setTextColor(Color.WHITE)
+                textSize = 19f
+                typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            })
+            root.addView(TextView(hostContext).apply {
+                text = hostContext.getString(R.string.profile_logout_confirm_sub)
+                setTextColor(Color.parseColor("#9AA5B8"))
+                textSize = 13f
+                typeface = fontRegular ?: Typeface.DEFAULT
+                gravity = Gravity.CENTER
+                setPadding(dp(8), dp(8), dp(8), dp(22))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            })
+
+            val btnConfirm = TextView(hostContext).apply {
+                text = hostContext.getString(R.string.profile_logout_confirm_yes)
+                setTextColor(Color.WHITE)
+                textSize = 14.5f
+                typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setBackgroundResource(R.drawable.wt_bg_btn_crimson)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply {
+                    bottomMargin = dp(10)
+                }
+                setOnClickListener {
+                    sheet.dismiss()
+                    prefs.edit()
+                        .putBoolean("session_active", false)
+                        .putBoolean("is_guest", false)
+                        .remove("current_user")
+                        .remove("current_account_email")
+                        .apply()
+                    val i = Intent(hostContext, LoginActivity::class.java).apply {
+                        putExtra("force_login", true)
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                    }
+                    hostContext.startActivity(i)
+                    hostActivity?.finish()
+                }
+            }
+            val btnCancel = TextView(hostContext).apply {
+                text = hostContext.getString(R.string.common_cancel)
+                setTextColor(Color.parseColor("#E2E8F0"))
+                textSize = 14f
+                typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setBackgroundResource(R.drawable.wt_bg_glass_card)
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48))
+                setOnClickListener { sheet.dismiss() }
+            }
+            root.addView(btnConfirm)
+            root.addView(btnCancel)
             sheet.show()
         }
     }

@@ -213,4 +213,6 @@
     <string name="wt_guest_lock_title">Watch Together is for Members Only</string>
     <string name="wt_guest_lock_desc">Sign in or create a free account to host watch rooms, invite friends, and join live voice chat.</string>
     <string name="wt_guest_lock_cta">Sign In / Create Account</string>
+    <string name="profile_logout_confirm_sub">You can sign back into your account and keep your watch history anytime.</string>
+    <string name="profile_logout_confirm_yes">Yes, Sign Out</string>
 </resources>

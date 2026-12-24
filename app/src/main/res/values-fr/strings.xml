@@ -213,4 +213,6 @@
     <string name="wt_guest_lock_title">Watch Together réservé aux membres</string>
     <string name="wt_guest_lock_desc">Connectez-vous ou créez un compte gratuit pour créer des salons, inviter vos amis et utiliser le chat vocal.</string>
     <string name="wt_guest_lock_cta">Se connecter / Créer un compte</string>
+    <string name="profile_logout_confirm_sub">Vous pourrez vous reconnecter à votre compte à tout moment depuis l\'écran de connexion.</string>
+    <string name="profile_logout_confirm_yes">Oui, se déconnecter</string>
 </resources>
