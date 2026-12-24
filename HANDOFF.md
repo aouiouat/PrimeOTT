@@ -180,8 +180,7 @@
 - **APK Size:** `11 MB` (`GOOGLE_WEB_CLIENT_ID` & standalone `reyzo-api` URL verified baked in)
 - **APK SHA-256:** `c068302d981e65b4bf58025fe47ea710a9693240c952c429ddc46735bf574d0c`
 - **APK Signing SHA-1 (Debug Keystore):** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73`
-- **Direct APK Link (Raw):** https://github.com/makhloufadel2002-dotcom/PrimeOTT/raw/v3.0.0/REYZO-v3.0.0.apk
-- **Direct APK Link (Release Asset — recommended for `update_url`):** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/download/v3.0.0/REYZO-v3.0.0.apk
+- **Direct APK Link (HTTP 200 — جاهز لـ `update_url`):** https://github.com/makhloufadel2002-dotcom/PrimeOTT/raw/v3.0.0/REYZO-v3.0.0.apk
 - **GitHub Release:** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/tag/v3.0.0
 - [x] **Step 1 (Standalone `reyzo-api` v3.0.0 + D1 Migration `004` + Backup):**
   - حفظ نسخة احتياطية كاملة من كتالوج وإعدادات `prime-ott-panel` في `reyzo-api/backups/prime-ott-panel-backup.json` والتحقق أن جميع الأقسام والقنوات موجودة بالكامل في `reyzo-db`.
