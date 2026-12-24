@@ -87,7 +87,8 @@ object FriendsManager {
 
     data class LivePulseResult(
         val invites: List<RoomInviteEntry> = emptyList(),
-        val notifications: List<com.primeott.app.presentation.common.InAppNotificationItem> = emptyList()
+        val notifications: List<com.primeott.app.presentation.common.InAppNotificationItem> = emptyList(),
+        val friendRequests: List<FriendRequestEntry> = emptyList()
     )
 
     suspend fun sendLivePulse(
@@ -98,6 +99,7 @@ object FriendsManager {
         try {
             val authPrefs = context.getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
             val isGuest = authPrefs.getBoolean("is_guest", false)
+            val jwt = authPrefs.getString("auth_jwt_token", "").orEmpty()
             val lang = SessionManager.getLanguage(context)
             val payload = JSONObject().apply {
                 put("username", if (isGuest) "" else getCurrentUserKey(context))
@@ -109,11 +111,13 @@ object FriendsManager {
                 put("activeRoomCode", activeRoomCode)
                 put("activeRoomTitle", activeRoomTitle)
             }
-            val req = Request.Builder()
+            val reqBuilder = Request.Builder()
                 .url("$baseUrl/friends/heartbeat")
                 .post(payload.toString().toRequestBody(jsonMedia))
-                .build()
-            OttRepository.okHttpClient.newCall(req).execute().use { res ->
+            if (jwt.isNotBlank()) {
+                reqBuilder.header("Authorization", "Bearer $jwt")
+            }
+            OttRepository.okHttpClient.newCall(reqBuilder.build()).execute().use { res ->
                 val raw = res.body?.string() ?: return@withContext LivePulseResult()
                 val json = runCatching { JSONObject(raw) }.getOrNull() ?: return@withContext LivePulseResult()
                 if (res.code == 403 && json.optBoolean("banned", false)) {
@@ -131,7 +135,8 @@ object FriendsManager {
                 val invites = parseInvites(json.optJSONArray("invites"))
                 val notifications = com.primeott.app.presentation.common.InAppNotificationManager
                     .parseNotificationsArray(json.optJSONArray("notifications"))
-                LivePulseResult(invites = invites, notifications = notifications)
+                val friendRequests = parseRequests(json.optJSONArray("friendRequests"))
+                LivePulseResult(invites = invites, notifications = notifications, friendRequests = friendRequests)
             }
         } catch (_: Exception) {
             LivePulseResult()

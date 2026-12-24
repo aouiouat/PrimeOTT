@@ -22,10 +22,10 @@ android {
         applicationId = "com.primeott.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 21
-        versionName = "2.9.2"
+        versionCode = 22
+        versionName = "3.0.0"
 
-        buildConfigField("String", "API_BASE_URL", "\"${secret("API_BASE_URL", "https://prime-ott-panel.prime-ott-stream.workers.dev")}\"")
+        buildConfigField("String", "API_BASE_URL", "\"${secret("API_BASE_URL", "https://reyzo-api.reyzo-app.workers.dev")}\"")
         buildConfigField("String", "SOCIAL_API_URL", "\"${secret("SOCIAL_API_URL", "https://reyzo-api.reyzo-app.workers.dev")}\"")
         buildConfigField("String", "TMDB_API_KEY", "\"${secret("TMDB_API_KEY", "8265bd1679663a7ea12ac168da84d2e8")}\"")
         buildConfigField("String", "TMDB_API_KEY_ALT", "\"${secret("TMDB_API_KEY_ALT", "8476a7ab80ad76f0936744df0430e67c")}\"")

@@ -292,7 +292,7 @@ class WatchRoomSubtitleManager(
         val list = mutableListOf<SubtitleTrack>()
         try {
             val urlsToTry = listOf(
-                "${SessionManager.CLOUDFLARE_API_URL}/api/v2/subtitles?tmdb_id=$cleanTmdbId&type=movie",
+                "${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}/api/v2/subtitles?tmdb_id=$cleanTmdbId&type=movie",
                 "https://sub.wyzie.ru/search?id=$cleanTmdbId"
             )
             for (apiUrl in urlsToTry) {

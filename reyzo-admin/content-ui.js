@@ -329,19 +329,31 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
       btn.addEventListener("click", () => switchSubtab(btn.getAttribute("data-content-tab")));
     });
 
-    // Import from prime-ott-panel button
-    $("btnImportPanel")?.addEventListener("click", async () => {
-      const btn = $("btnImportPanel");
-      btn.disabled = true;
+    // Import catalog JSON into D1 (standalone, zero legacy panel dependency)
+    $("btnImportJson")?.addEventListener("click", () => {
+      const inp = $("importJsonFileInput");
+      if (inp) {
+        inp.value = "";
+        inp.click();
+      }
+    });
+
+    $("importJsonFileInput")?.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const btn = $("btnImportJson");
+      if (btn) btn.disabled = true;
       try {
-        const res = await AdminApi.importCatalogFromPanel();
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        const res = await AdminApi.importCatalogJson(parsed);
         showToast(t("toast_imported", { cats: res.importedCategories || 0, chs: res.importedChannels || 0 }), "success");
         await loadCategories();
         if (cState.subtab === "channels") await loadChannels();
       } catch (err) {
-        showToast(err.message, "error");
+        showToast(err instanceof SyntaxError ? t("toast_invalid_json") : err.message, "error");
       } finally {
-        btn.disabled = false;
+        if (btn) btn.disabled = false;
       }
     });
 
@@ -535,7 +547,7 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
     bindEvents,
     load() {
       const isAdmin = canAdmin();
-      ["btnImportPanel", "btnAddCategory", "btnAddChannel", "btnAddVod"].forEach((id) => {
+      ["btnImportJson", "btnAddCategory", "btnAddChannel", "btnAddVod"].forEach((id) => {
         const el = $(id);
         if (el) el.classList.toggle("hidden", !isAdmin);
       });

@@ -554,7 +554,7 @@ object OttRepository {
                 append("&s=").append(season)
                 append("&e=").append(episode)
             }
-            val apiUrl = "${SessionManager.CLOUDFLARE_API_URL.trimEnd('/')}/api/v2/subtitles?$query"
+            val apiUrl = "${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}/api/v2/subtitles?$query"
             val raw = fastGet(apiUrl)
             val json = JSONObject(raw)
             val arr = json.optJSONArray("subtitles") ?: JSONArray()
@@ -773,11 +773,7 @@ object OttRepository {
         try {
             val cleanLang = lang.trim().lowercase(Locale.US).take(2).ifBlank { "ar" }
             val primaryUrl = "${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}/api/app/config?lang=$cleanLang"
-            val fallbackUrl = "${SessionManager.CLOUDFLARE_API_URL.trimEnd('/')}/api/app/config"
-            val jsonStr = runCatching { fastGet(primaryUrl) }.getOrDefault("").let { res ->
-                if (res.trim().startsWith("{") && res.contains("\"status\":\"success\"")) res
-                else runCatching { fastGet(fallbackUrl) }.getOrDefault("")
-            }
+            val jsonStr = runCatching { fastGet(primaryUrl) }.getOrDefault("")
             if (!jsonStr.trim().startsWith("{")) return@withContext
             val root = JSONObject(jsonStr)
             if (root.optString("status") == "success") {
@@ -799,7 +795,7 @@ object OttRepository {
                     SessionManager.BANNER_STREAM_ID = rc.optString("banner_stream_id", "6171")
                 }
 
-                // Remote Maintenance, Force Update, Announcement & Feature Flags
+                // Remote Maintenance, Force Update, Announcement, Telegram/Support & Feature Flags
                 SessionManager.applyLiveConfigJson(root)
 
                 val matchesArr = root.optJSONArray("matches")
@@ -872,9 +868,9 @@ object OttRepository {
                 put("code", code)
                 put("device_id", deviceId)
             }
-            val (httpCode, json) = fastPostJson("${SessionManager.CLOUDFLARE_API_URL}/api/app/activate", payload)
+            val (httpCode, json) = fastPostJson("${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}/api/app/activate", payload)
             if (httpCode in 200..299 && json.optString("status") == "success") {
-                return@withContext Pair(true, json.optString("expire_date", "2027-01-01"))
+                return@withContext Pair(true, json.optString("expire_date", "2028-12-31"))
             }
             return@withContext Pair(false, json.optString("message", "Invalid Code"))
         } catch (_: Exception) {
@@ -885,11 +881,7 @@ object OttRepository {
     suspend fun fetchLiveCategories(): List<Category> = withContext(Dispatchers.IO) {
         try {
             val primaryUrl = "${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}/api/v2/catalog"
-            val fallbackUrl = "${SessionManager.CLOUDFLARE_API_URL.trimEnd('/')}/api/v2/catalog"
-            val jsonStr = runCatching { fastGet(primaryUrl) }.getOrDefault("").let { res ->
-                if (res.trim().startsWith("{") && res.contains("\"status\":\"success\"")) res
-                else runCatching { fastGet(fallbackUrl) }.getOrDefault("")
-            }
+            val jsonStr = runCatching { fastGet(primaryUrl) }.getOrDefault("")
             if (!jsonStr.trim().startsWith("{")) return@withContext cachedCategories
             val root = JSONObject(jsonStr)
             if (root.optString("status") == "success") {

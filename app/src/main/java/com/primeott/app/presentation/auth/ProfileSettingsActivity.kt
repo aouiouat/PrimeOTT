@@ -32,9 +32,12 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.primeott.app.R
 import com.primeott.app.core.AppConfig
 import com.primeott.app.data.remote.SessionManager
+import com.primeott.app.data.repository.OttRepository
 import com.primeott.app.presentation.friends.FriendsBottomSheet
 import com.primeott.app.presentation.friends.FriendsManager
 import com.primeott.app.presentation.watch.WatchRoomUtils
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
@@ -841,6 +844,12 @@ object ProfileSettingsBinder {
             sheet.show()
         }
 
+        // 4b. Official Telegram Channel (direct button)
+        rootView.findViewById<View>(R.id.cardSectionTelegramChannel)?.setOnClickListener {
+            val tgUrl = SessionManager.TELEGRAM_CHANNEL_URL.ifBlank { "https://t.me/reyzo_official" }
+            runCatching { hostContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(tgUrl))) }
+        }
+
         // 5. Support & About Sheet
         rootView.findViewById<View>(R.id.cardSectionSupport)?.setOnClickListener {
             val (sheet, root) = createStyledSheet(hostContext)
@@ -849,9 +858,42 @@ object ProfileSettingsBinder {
                 hostContext.getString(R.string.profile_sec_support),
                 hostContext.getString(R.string.profile_version_label, com.primeott.app.BuildConfig.VERSION_NAME)
             )
+            root.addView(makeSheetOption(hostContext.getString(R.string.profile_telegram_channel_btn), textColor = Color.parseColor("#38BDF8")) {
+                sheet.dismiss()
+                val tgUrl = SessionManager.TELEGRAM_CHANNEL_URL.ifBlank { "https://t.me/reyzo_official" }
+                runCatching { hostContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(tgUrl))) }
+            })
             root.addView(makeSheetOption(hostContext.getString(R.string.profile_support_telegram)) {
                 sheet.dismiss()
-                runCatching { hostContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/REYZO_Support"))) }
+                val supUrl = SessionManager.SUPPORT_URL.ifBlank { "https://t.me/REYZO_Support" }
+                runCatching { hostContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(supUrl))) }
+            })
+            root.addView(makeSheetOption(hostContext.getString(R.string.updater_check_now), textColor = Color.parseColor("#34D399")) {
+                sheet.dismiss()
+                Toast.makeText(hostContext, hostContext.getString(R.string.updater_checking), Toast.LENGTH_SHORT).show()
+                CoroutineScope(Dispatchers.Main).launch {
+                    OttRepository.syncWithCloudflare(SessionManager.getLanguage(hostContext))
+                    val updateUrl = SessionManager.REMOTE_UPDATE_URL.trim()
+                    val latestName = SessionManager.LATEST_VERSION_NAME.trim()
+                    val hasNewerCode = SessionManager.MIN_VERSION_CODE > com.primeott.app.BuildConfig.VERSION_CODE
+                    val hasNewerName = latestName.isNotEmpty() && latestName != com.primeott.app.BuildConfig.VERSION_NAME &&
+                        compareSemVer(latestName, com.primeott.app.BuildConfig.VERSION_NAME) > 0
+                    val act = hostActivity ?: (hostContext as? Activity)
+                    if ((hasNewerCode || hasNewerName) && updateUrl.isNotEmpty() && act != null) {
+                        com.primeott.app.presentation.common.InAppUpdater.startUpdate(
+                            activity = act,
+                            rawUrl = updateUrl,
+                            versionLabel = latestName.ifBlank { "v${SessionManager.MIN_VERSION_CODE}" },
+                            isForce = false
+                        )
+                    } else {
+                        Toast.makeText(
+                            hostContext,
+                            hostContext.getString(R.string.updater_up_to_date, com.primeott.app.BuildConfig.VERSION_NAME),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
             })
             root.addView(makeSheetOption(hostContext.getString(R.string.common_close)) { sheet.dismiss() })
             sheet.show()
@@ -963,6 +1005,18 @@ object ProfileSettingsBinder {
         }
         val kb = (savedFile.length() / 1024L).coerceAtLeast(1L)
         Toast.makeText(context, context.getString(R.string.settings_saved_toast), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun compareSemVer(remote: String, local: String): Int {
+        val rParts = remote.removePrefix("v").removePrefix("V").split(".").map { it.toIntOrNull() ?: 0 }
+        val lParts = local.removePrefix("v").removePrefix("V").split(".").map { it.toIntOrNull() ?: 0 }
+        val maxLen = maxOf(rParts.size, lParts.size)
+        for (i in 0 until maxLen) {
+            val rv = rParts.getOrElse(i) { 0 }
+            val lv = lParts.getOrElse(i) { 0 }
+            if (rv != lv) return rv.compareTo(lv)
+        }
+        return 0
     }
 }
 

@@ -615,10 +615,7 @@ object PrimeVodExtractor {
                 val encTitle = URLEncoder.encode(title, "UTF-8")
                 val query = "/api/v2/vod-stream?tmdb_id=$cleanTmdbId&imdb_id=$imdbId&type=$typeStr&s=$season&e=$episode&title=$encTitle"
                 val primaryUrl = "${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}$query"
-                val fallbackUrl = "${SessionManager.CLOUDFLARE_API_URL.trimEnd('/')}$query"
-                val rawJson = runCatching { httpGetFast(primaryUrl) }.getOrDefault("").let { res ->
-                    if (res.trim().startsWith("{")) res else runCatching { httpGetFast(fallbackUrl) }.getOrDefault("")
-                }
+                val rawJson = runCatching { httpGetFast(primaryUrl) }.getOrDefault("")
                 if (rawJson.isNotEmpty()) {
                     val root = JSONObject(rawJson)
                     if (root.optBoolean("hidden", false) || root.optString("status") == "hidden") {

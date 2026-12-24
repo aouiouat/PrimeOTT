@@ -125,9 +125,9 @@ class WatchLobbyManager(
             updateFilterChipsUI()
             applyRoomSearchAndFilters()
         }
+        chipFilterPrivate.visibility = View.GONE
         chipFilterAll.setOnClickListener(filterClick)
         chipFilterPublic.setOnClickListener(filterClick)
-        chipFilterPrivate.setOnClickListener(filterClick)
         chipFilterMovies.setOnClickListener(filterClick)
         chipFilterChannels.setOnClickListener(filterClick)
     }
@@ -177,6 +177,7 @@ class WatchLobbyManager(
             activeRoomsList.clear()
 
             for (r in rooms) {
+                if (r.isPrivate) continue
                 val rId = r.roomId.ifEmpty { r.roomCode }
                 if (rId.isBlank()) continue
 

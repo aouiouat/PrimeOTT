@@ -201,7 +201,8 @@
                     android:paddingHorizontal="16dp"
                     android:text="@string/wt_filter_private"
                     android:textColor="#C2CCDC"
-                    android:textSize="12sp" />
+                    android:textSize="12sp"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/chipFilterMovies"

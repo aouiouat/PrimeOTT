@@ -52,17 +52,45 @@ object ReyzoNotificationCenter {
     private const val KEY_SEEN_ADMIN_IDS = "seen_sys_admin_ids"
     private const val KEY_SEEN_INVITE_IDS = "seen_sys_invite_ids"
     private const val KEY_SEEN_FRIEND_KEYS = "seen_sys_friend_keys"
+    private const val KEY_SEEN_ANNOUNCEMENTS = "seen_sys_announcements"
+    private const val KEY_BG_POLL_STEP = "bg_poll_step"
 
     const val CHANNEL_ADMIN = "reyzo_channel_admin"
     const val CHANNEL_INVITES = "reyzo_channel_invites"
-    const val CHANNEL_FRIENDS = "reyzo_channel_friends"
+    const val CHANNEL_FRIENDS = "reyzo_channel_friends_v2"
+    private const val LEGACY_CHANNEL_FRIENDS = "reyzo_channel_friends"
 
     private const val PERIODIC_WORK_NAME = "reyzo_bg_notif_periodic"
     private const val QUICK_WORK_NAME = "reyzo_bg_notif_quick"
+    private const val MAX_BG_CHAIN_STEPS = 12
+    private val BG_CHAIN_DELAYS_SEC = longArrayOf(12L, 20L, 35L, 60L, 90L, 120L)
 
     const val EXTRA_OPEN_FRIENDS = "extra_open_friends"
 
+    @Volatile
+    var isAppInForeground: Boolean = false
+        private set
+
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+
+    fun onAppForegrounded(ctx: Context) {
+        isAppInForeground = true
+        prefs(ctx).edit().putInt(KEY_BG_POLL_STEP, 0).apply()
+        runCatching {
+            WorkManager.getInstance(ctx.applicationContext).cancelUniqueWork(QUICK_WORK_NAME)
+        }
+        if (isMasterEnabled(ctx)) {
+            schedulePeriodicWorker(ctx)
+        }
+    }
+
+    fun onAppBackgrounded(ctx: Context) {
+        isAppInForeground = false
+        if (!isMasterEnabled(ctx)) return
+        prefs(ctx).edit().putInt(KEY_BG_POLL_STEP, 0).apply()
+        schedulePeriodicWorker(ctx)
+        scheduleQuickBackgroundCheck(ctx, delaySeconds = BG_CHAIN_DELAYS_SEC[0])
+    }
 
     fun isMasterEnabled(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_MASTER, true)
     fun setMasterEnabled(ctx: Context, enabled: Boolean) {
@@ -107,6 +135,8 @@ object ReyzoNotificationCenter {
         val lCtx = localizedContext(ctx)
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
 
+        runCatching { nm.deleteNotificationChannel(LEGACY_CHANNEL_FRIENDS) }
+
         val chAdmin = NotificationChannel(
             CHANNEL_ADMIN,
             lCtx.getString(R.string.notif_ch_admin_name),
@@ -132,9 +162,11 @@ object ReyzoNotificationCenter {
         val chFriends = NotificationChannel(
             CHANNEL_FRIENDS,
             lCtx.getString(R.string.notif_ch_friends_name),
-            NotificationManager.IMPORTANCE_DEFAULT
+            NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = lCtx.getString(R.string.notif_ch_friends_desc)
+            enableLights(true)
+            lightColor = Color.parseColor("#38BDF8")
             enableVibration(true)
         }
 
@@ -154,20 +186,20 @@ object ReyzoNotificationCenter {
                 .build()
             WorkManager.getInstance(ctx.applicationContext).enqueueUniquePeriodicWork(
                 PERIODIC_WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
+                ExistingPeriodicWorkPolicy.UPDATE,
                 req
             )
         }
     }
 
-    fun scheduleQuickBackgroundCheck(ctx: Context, delaySeconds: Long = 35L) {
+    fun scheduleQuickBackgroundCheck(ctx: Context, delaySeconds: Long = 15L) {
         if (!isMasterEnabled(ctx)) return
         runCatching {
             val constraints = Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
             val req = OneTimeWorkRequestBuilder<ReyzoBackgroundNotifWorker>()
-                .setInitialDelay(delaySeconds, TimeUnit.SECONDS)
+                .setInitialDelay(delaySeconds.coerceAtLeast(5L), TimeUnit.SECONDS)
                 .setConstraints(constraints)
                 .build()
             WorkManager.getInstance(ctx.applicationContext).enqueueUniqueWork(
@@ -176,6 +208,16 @@ object ReyzoNotificationCenter {
                 req
             )
         }
+    }
+
+    internal fun scheduleNextChainedPollIfBackground(ctx: Context) {
+        if (isAppInForeground || !isMasterEnabled(ctx)) return
+        val p = prefs(ctx)
+        val nextStep = p.getInt(KEY_BG_POLL_STEP, 0) + 1
+        if (nextStep > MAX_BG_CHAIN_STEPS) return
+        p.edit().putInt(KEY_BG_POLL_STEP, nextStep).apply()
+        val delaySec = BG_CHAIN_DELAYS_SEC[nextStep.coerceAtMost(BG_CHAIN_DELAYS_SEC.lastIndex)]
+        scheduleQuickBackgroundCheck(ctx, delaySeconds = delaySec)
     }
 
     fun cancelAllWorkers(ctx: Context) {
@@ -204,6 +246,15 @@ object ReyzoNotificationCenter {
         markSeenIfNew(ctx, KEY_SEEN_INVITE_IDS, inviteId)
     }
 
+    fun markFriendRequestSeen(ctx: Context, fromUsername: String, createdAt: Long) {
+        markSeenIfNew(ctx, KEY_SEEN_FRIEND_KEYS, "${fromUsername}_$createdAt")
+    }
+
+    fun markAnnouncementSeen(ctx: Context, announcement: String) {
+        val clean = announcement.trim()
+        if (clean.isNotEmpty()) markSeenIfNew(ctx, KEY_SEEN_ANNOUNCEMENTS, clean.hashCode().toString())
+    }
+
     private fun postSystemNotification(
         ctx: Context,
         channelId: String,
@@ -224,6 +275,8 @@ object ReyzoNotificationCenter {
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
         val sound = isSoundEnabled(ctx)
         val vib = isVibrateEnabled(ctx)
@@ -265,6 +318,33 @@ object ReyzoNotificationCenter {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         postSystemNotification(ctx, CHANNEL_ADMIN, 10_000 + id, title, body, pi)
+    }
+
+    fun postAnnouncementIfNew(ctx: Context, announcement: String) {
+        val clean = announcement.trim()
+        if (clean.isEmpty() || !isMasterEnabled(ctx) || !isAdminAlertsEnabled(ctx)) return
+        val hashKey = clean.hashCode().toString()
+        if (!markSeenIfNew(ctx, KEY_SEEN_ANNOUNCEMENTS, hashKey)) return
+
+        val lCtx = localizedContext(ctx)
+        val intent = Intent(ctx, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val reqCode = 15_000 + (clean.hashCode() and 0x1FFF)
+        val pi = PendingIntent.getActivity(
+            ctx,
+            reqCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        postSystemNotification(
+            ctx = ctx,
+            channelId = CHANNEL_ADMIN,
+            notifId = reqCode,
+            title = lCtx.getString(R.string.notif_announcement_title),
+            body = clean,
+            pendingIntent = pi
+        )
     }
 
     fun postRoomInviteIfNew(
@@ -369,7 +449,11 @@ class ReyzoBackgroundNotifWorker(
             val authPrefs = ctx.getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
             if (!authPrefs.getBoolean("session_active", false)) return Result.success()
 
+            // Do not post duplicate external system notifications while the user is actively inside the app
+            if (ReyzoNotificationCenter.isAppInForeground) return Result.success()
+
             val isGuest = authPrefs.getBoolean("is_guest", false)
+            val jwt = authPrefs.getString("auth_jwt_token", "").orEmpty()
             val lang = SessionManager.getLanguage(ctx)
             val payload = JSONObject().apply {
                 put("username", if (isGuest) "" else FriendsManager.getCurrentUserKey(ctx))
@@ -381,18 +465,29 @@ class ReyzoBackgroundNotifWorker(
                 put("backgroundPoll", true)
             }
             val url = "${AppConfig.REYZO_API_URL.trimEnd('/')}/friends/heartbeat"
-            val req = Request.Builder()
+            val reqBuilder = Request.Builder()
                 .url(url)
                 .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
-                .build()
+            if (jwt.isNotBlank()) {
+                reqBuilder.header("Authorization", "Bearer $jwt")
+            }
 
-            OttRepository.okHttpClient.newCall(req).execute().use { res ->
-                if (!res.isSuccessful) return Result.success()
+            OttRepository.okHttpClient.newCall(reqBuilder.build()).execute().use { res ->
+                if (!res.isSuccessful) return@use
                 val raw = res.body?.string().orEmpty()
-                if (!raw.trim().startsWith("{")) return Result.success()
+                if (!raw.trim().startsWith("{")) return@use
                 val json = JSONObject(raw)
 
-                // 1. Admin / Global Notifications
+                // 0. Global Admin Announcement (from liveConfig)
+                val liveCfg = json.optJSONObject("liveConfig")
+                if (liveCfg != null) {
+                    val ann = liveCfg.optString("announcement_text", "").trim()
+                    if (ann.isNotEmpty()) {
+                        ReyzoNotificationCenter.postAnnouncementIfNew(ctx, ann)
+                    }
+                }
+
+                // 1. Admin / Global / Targeted Notifications
                 val notifArr = json.optJSONArray("notifications")
                 if (notifArr != null) {
                     for (i in 0 until notifArr.length()) {
@@ -444,7 +539,10 @@ class ReyzoBackgroundNotifWorker(
                     }
                 }
             }
-        } catch (_: Exception) {}
+        } catch (_: Exception) {
+        } finally {
+            ReyzoNotificationCenter.scheduleNextChainedPollIfBackground(ctx)
+        }
         return Result.success()
     }
 }

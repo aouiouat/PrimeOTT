@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:name=".PrimeOttApp"
@@ -18,6 +19,16 @@
         android:hardwareAccelerated="true"
         android:largeHeap="true"
         android:theme="@style/Theme.MaterialComponents.DayNight.NoActionBar">
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <activity
             android:name=".presentation.onboarding.SplashActivity"
@@ -66,24 +77,12 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data
                     android:scheme="https"
-                    android:host="prime-ott-panel.prime-ott-stream.workers.dev"
-                    android:pathPrefix="/watch" />
-                <data
-                    android:scheme="https"
-                    android:host="prime-ott-panel.prime-ott-stream.workers.dev"
-                    android:pathPrefix="/join/" />
-                <data
-                    android:scheme="https"
                     android:host="reyzo-api.reyzo-app.workers.dev"
                     android:pathPrefix="/join/" />
                 <data
                     android:scheme="https"
                     android:host="reyzo-api.reyzo-app.workers.dev"
                     android:pathPrefix="/watch" />
-                <data
-                    android:scheme="https"
-                    android:host="prime-ott-friends.adilougm.workers.dev"
-                    android:pathPrefix="/join/" />
             </intent-filter>
         </activity>
 

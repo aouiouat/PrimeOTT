@@ -404,4 +404,20 @@
     <string name="player_default_audio">Default audio track active</string>
     <string name="player_creating_room">Creating Watch Together room...</string>
     <string name="nav_library_title">Library</string>
+    <string name="profile_telegram_channel_title">Official REYZO Telegram Channel</string>
+    <string name="profile_telegram_channel_sub">Latest updates &amp; news (@reyzo_official)</string>
+    <string name="profile_telegram_channel_btn">Join Official Telegram Channel (@reyzo_official)</string>
+    <string name="updater_title">Update REYZO</string>
+    <string name="updater_title_ver">Update REYZO (%1$s)</string>
+    <string name="updater_preparing">Preparing update package...</string>
+    <string name="updater_downloading">Downloading update inside the app...</string>
+    <string name="updater_ready_install">Download complete! Tap to install.</string>
+    <string name="updater_install_now">Install Update Now</string>
+    <string name="updater_open_browser">Open Download Link in Browser</string>
+    <string name="updater_allow_unknown_sources">Please allow REYZO to install updates in Settings, then return</string>
+    <string name="updater_not_direct_apk">Link is not a direct APK — you can open it in your browser</string>
+    <string name="updater_err_failed">Download failed. Try again or open in browser</string>
+    <string name="updater_check_now">Check for Updates</string>
+    <string name="updater_checking">Checking for updates...</string>
+    <string name="updater_up_to_date">You are on the latest version of REYZO (%1$s)</string>
 </resources>

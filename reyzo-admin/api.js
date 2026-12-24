@@ -107,7 +107,7 @@ export const AdminApi = {
   updateChannel: (id, payload) => apiRequest(`/api/admin/channels/${encodeURIComponent(id)}`, { method: "PATCH", body: payload }),
   deleteChannel: (id) => apiRequest(`/api/admin/channels/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
-  importCatalogFromPanel: () => apiRequest("/api/admin/catalog/import-panel", { method: "POST" }),
+  importCatalogJson: (payload) => apiRequest("/api/admin/catalog/import-json", { method: "POST", body: payload }),
 
   listVodOverrides: ({ q = "", media_type = "ALL" } = {}) => {
     const qs = new URLSearchParams({ q, media_type });

@@ -273,6 +273,7 @@ class WatchRoomSyncClient(
             put("stream_url", packedStream)
             put("content_title", room.streamTitle)
             put("content_type", if (room.isMovie) "VOD" else "LIVE")
+            put("is_private", room.isPrivate)
             put("is_playing", isPlaying)
             put("playback_position_ms", currentPosMs)
             put("position_ms", currentPosMs)
@@ -301,15 +302,18 @@ class WatchRoomSyncClient(
         isMicMuted: Boolean
     ) {
         scope.launch {
-            val playbackObj = if (isHost && (room.streamUrl.isNotBlank() || room.streamId.isNotBlank())) {
+            val playbackObj = if (isHost) {
                 JSONObject().apply {
-                    put("stream_id", room.streamId)
-                    put("stream_url", WatchRoomStreamSniffer.packUrlAndReferer(room.streamUrl, room.streamReferer))
-                    put("content_title", room.streamTitle)
-                    put("content_type", if (room.isMovie) "VOD" else "LIVE")
-                    put("is_playing", isPlaying)
-                    put("playback_position_ms", currentPosMs)
-                    put("position_ms", currentPosMs)
+                    if (room.streamUrl.isNotBlank() || room.streamId.isNotBlank()) {
+                        put("stream_id", room.streamId)
+                        put("stream_url", WatchRoomStreamSniffer.packUrlAndReferer(room.streamUrl, room.streamReferer))
+                        put("content_title", room.streamTitle)
+                        put("content_type", if (room.isMovie) "VOD" else "LIVE")
+                        put("is_playing", isPlaying)
+                        put("playback_position_ms", currentPosMs)
+                        put("position_ms", currentPosMs)
+                    }
+                    put("is_private", room.isPrivate)
                     put("sent_at", System.currentTimeMillis())
                 }
             } else null

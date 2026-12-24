@@ -11,10 +11,8 @@ import java.util.Locale
  * القيم تُحقن وقت البناء عبر BuildConfig (من secrets.properties أو القيم الافتراضية في app/build.gradle.kts).
  */
 object AppConfig {
-    /** رابط خادم الكتالوج والقنوات المؤقت (app/config, v2/catalog, v2/subtitles) */
+    /** رابط الخادم الموحد المستقل reyzo-api (الكتالوج، الإعدادات، الترجمات، المصادقة، الأصدقاء، والغرف) */
     const val API_BASE_URL: String = BuildConfig.API_BASE_URL
-
-    /** رابط الخادم الموحد الجديد reyzo-api (المصادقة، الأصدقاء، الغرف، الصوت، الصور، واستعادة كلمة السر) */
     const val SOCIAL_API_URL: String = BuildConfig.SOCIAL_API_URL
     const val REYZO_API_URL: String = BuildConfig.SOCIAL_API_URL
 

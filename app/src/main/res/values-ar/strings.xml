@@ -404,4 +404,20 @@
     <string name="player_default_audio">المسار الصوتي الافتراضي نشط</string>
     <string name="player_creating_room">جاري إنشاء غرفة Watch Together...</string>
     <string name="nav_library_title">المكتبة</string>
+    <string name="profile_telegram_channel_title">قناة REYZO الرسمية على تيليغرام</string>
+    <string name="profile_telegram_channel_sub">آخر التحديثات والأخبار (@reyzo_official)</string>
+    <string name="profile_telegram_channel_btn">الانضمام لقناة تيليغرام الرسمية (@reyzo_official)</string>
+    <string name="updater_title">تحديث REYZO</string>
+    <string name="updater_title_ver">تحديث REYZO (%1$s)</string>
+    <string name="updater_preparing">جاري تجهيز ملف التحديث...</string>
+    <string name="updater_downloading">جاري تنزيل التحديث داخل التطبيق...</string>
+    <string name="updater_ready_install">اكتمل التنزيل! اضغط لتثبيت التحديث.</string>
+    <string name="updater_install_now">تثبيت التحديث الآن</string>
+    <string name="updater_open_browser">فتح رابط التحميل في المتصفح</string>
+    <string name="updater_allow_unknown_sources">يرجى السماح لتطبيق REYZO بتثبيت التحديثات من الإعدادات ثم العودة</string>
+    <string name="updater_not_direct_apk">الرابط ليس ملف APK مباشر — يمكنك فتحه في المتصفح</string>
+    <string name="updater_err_failed">تعذّر تنزيل التحديث، حاول مجدداً أو افتح في المتصفح</string>
+    <string name="updater_check_now">التحقق من وجود تحديثات</string>
+    <string name="updater_checking">جاري التحقق من التحديثات...</string>
+    <string name="updater_up_to_date">لديك أحدث إصدار من REYZO (%1$s)</string>
 </resources>

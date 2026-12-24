@@ -518,8 +518,6 @@ class WatchRoomDialogs(
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44))
             setOnClickListener {
                 val p = etPrivatePass.text.toString().trim()
-                room.isPrivate = true
-                onRoomUpdated()
                 onPrivacyChanged(true, p)
             }
         }
@@ -527,9 +525,7 @@ class WatchRoomDialogs(
         passRow.addView(btnApplyPass)
 
         root.addView(makeSwitchRow(hostContext.getString(R.string.wt_host_make_private), room.isPrivate) { isPriv ->
-            room.isPrivate = isPriv
             passRow.visibility = if (isPriv) View.VISIBLE else View.GONE
-            onRoomUpdated()
             onPrivacyChanged(isPriv, if (isPriv) etPrivatePass.text.toString().trim() else "")
         })
         root.addView(passRow)

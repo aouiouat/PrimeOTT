@@ -1211,6 +1211,7 @@ class WatchTogetherController(
                     }
                 },
                 onPrivacyChanged = { isPriv, pass ->
+                    val prevPriv = room.isPrivate
                     controllerScope.launch {
                         val ok = OttRepository.manageWatchRoom(
                             roomId = room.roomId,
@@ -1222,6 +1223,14 @@ class WatchTogetherController(
                         if (ok) {
                             room.isPrivate = isPriv
                             updateRoomHeaderAndPermissionsUI()
+                            syncClient.performCloudflareRoomSync(
+                                room = room,
+                                isHost = true,
+                                isPlaying = playerEngine.isPlaying(),
+                                currentPosMs = playerEngine.player?.currentPosition ?: 0L,
+                                lastSyncedMessageId = lastSyncedMessageId,
+                                isMicMuted = voiceChatManager?.isMuted() ?: true
+                            )
                             Toast.makeText(
                                 hostContext,
                                 hostContext.getString(
@@ -1230,6 +1239,8 @@ class WatchTogetherController(
                                 Toast.LENGTH_SHORT
                             ).show()
                         } else {
+                            room.isPrivate = prevPriv
+                            updateRoomHeaderAndPermissionsUI()
                             Toast.makeText(
                                 hostContext,
                                 hostContext.getString(R.string.wt_privacy_update_failed),
@@ -1473,6 +1484,13 @@ class WatchTogetherController(
     private fun applyServerSyncResult(res: RoomSyncResult) {
         val room = currentRoom ?: return
         val srvRoom = res.room ?: return
+
+        if (room.hostId != localUserId) {
+            val stateChanged = room.isPrivate != srvRoom.isPrivate || room.isChatLocked != srvRoom.isLocked
+            room.isPrivate = srvRoom.isPrivate
+            room.isChatLocked = srvRoom.isLocked
+            if (stateChanged) updateRoomHeaderAndPermissionsUI()
+        }
 
         if (res.participants.isNotEmpty()) {
             val previousSpeaking = participantsMap.mapValues { it.value.isSpeaking }

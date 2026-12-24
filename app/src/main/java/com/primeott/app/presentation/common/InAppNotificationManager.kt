@@ -138,6 +138,7 @@ object InAppNotificationManager {
         if (announcement == lastSeen) return false
 
         prefs.edit().putString("last_seen_announcement", announcement).apply()
+        ReyzoNotificationCenter.markAnnouncementSeen(activity, announcement)
         showCenteredDialog(
             activity = activity,
             iconRes = R.drawable.ic_auth_bell,

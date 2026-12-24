@@ -238,7 +238,7 @@ class MainActivity : AppCompatActivity() {
             "UPDATE" -> {
                 remoteGateDialogShown = true
                 activeGateType = "UPDATE"
-                val verLabel = sm.LATEST_VERSION_NAME.ifBlank { "v2.9+" }
+                val verLabel = sm.LATEST_VERSION_NAME.ifBlank { "v3.0.0" }
                 val msg = sm.REMOTE_UPDATE_MSG.ifBlank {
                     getString(R.string.gate_update_default_msg, verLabel)
                 }
@@ -253,11 +253,13 @@ class MainActivity : AppCompatActivity() {
                     primaryLabel = getString(R.string.gate_update_now),
                     secondaryLabel = getString(R.string.gate_close_app),
                     onPrimary = {
-                        runCatching {
-                            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(updateUrl)))
-                        }
                         dismissActiveGateDialog()
-                        mainHandlerPostGateRecheck()
+                        com.primeott.app.presentation.common.InAppUpdater.startUpdate(
+                            activity = this,
+                            rawUrl = updateUrl,
+                            versionLabel = verLabel,
+                            isForce = true
+                        )
                     },
                     onSecondary = { finishAffinity() }
                 )
@@ -391,6 +393,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val shownInviteIds = HashSet<String>()
+    private val shownFriendReqKeys = HashSet<String>()
     private val presenceHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var isPulseRunning = false
     private val presenceRunnable = object : Runnable {
@@ -414,6 +417,17 @@ class MainActivity : AppCompatActivity() {
                         this@MainActivity,
                         pulse.notifications
                     )
+                }
+
+                for (req in pulse.friendRequests) {
+                    val key = "${req.fromUsername}_${req.createdAt}"
+                    if (shownFriendReqKeys.add(key)) {
+                        com.primeott.app.presentation.common.ReyzoNotificationCenter.markFriendRequestSeen(
+                            this@MainActivity,
+                            req.fromUsername,
+                            req.createdAt
+                        )
+                    }
                 }
             }
             presenceHandler.postDelayed(this, 6_000L)
@@ -452,16 +466,13 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         requestNotificationPermissionIfNeeded()
+        com.primeott.app.presentation.common.InAppUpdater.resumePendingInstallIfAllowed(this)
         ensureBottomNavState()
         startFriendsPresenceLoop(immediateDelayMs = 400L)
     }
 
     override fun onStop() {
         stopFriendsPresenceLoop()
-        if (!isChangingConfigurations) {
-            com.primeott.app.presentation.friends.FriendsManager.sendOfflineAsync(this)
-            com.primeott.app.presentation.common.ReyzoNotificationCenter.scheduleQuickBackgroundCheck(this, delaySeconds = 35L)
-        }
         super.onStop()
     }
 

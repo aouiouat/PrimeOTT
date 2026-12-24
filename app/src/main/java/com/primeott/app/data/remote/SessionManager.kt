@@ -20,7 +20,7 @@ object SessionManager {
     private const val KEY_WATCH_HISTORY_JSON = "watch_history_v2_json"
 
     const val CURRENT_APP_VERSION = 3
-    const val CLOUDFLARE_API_URL = com.primeott.app.core.AppConfig.API_BASE_URL
+    const val CLOUDFLARE_API_URL = com.primeott.app.core.AppConfig.REYZO_API_URL
 
     var XTREAM_BASE_URL = "http://kwick.cc:8080"
     var XTREAM_USER = "Harry123"
@@ -37,6 +37,8 @@ object SessionManager {
     var REMOTE_UPDATE_URL = ""
     var REMOTE_UPDATE_MSG = ""
     var LIVEKIT_URL = ""
+    var TELEGRAM_CHANNEL_URL = "https://t.me/reyzo_official"
+    var SUPPORT_URL = "https://t.me/REYZO_Support"
 
     // Remote Admin Control (synced from reyzo-api /api/app/config)
     var MAINTENANCE_MODE = false
@@ -71,6 +73,14 @@ object SessionManager {
         }
         if (root.has("announcement_text")) {
             ANNOUNCEMENT_TEXT = root.optString("announcement_text", "")
+        }
+        val tg = root.optString("telegram_channel_url", "").trim()
+        if (tg.startsWith("http://") || tg.startsWith("https://")) {
+            TELEGRAM_CHANNEL_URL = tg
+        }
+        val sup = root.optString("support_url", "").trim()
+        if (sup.startsWith("http://") || sup.startsWith("https://")) {
+            SUPPORT_URL = sup
         }
         root.optJSONObject("feature_flags")?.let { ff ->
             WATCH_TOGETHER_ENABLED = ff.optBoolean("watch_together_enabled", true)

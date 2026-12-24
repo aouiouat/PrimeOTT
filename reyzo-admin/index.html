@@ -351,7 +351,7 @@
                 </div>
                 <div class="field">
                   <label for="cfgLatestVersionName" data-i18n="cfg_latest_ver_name">اسم آخر نسخة</label>
-                  <input id="cfgLatestVersionName" type="text" value="2.9.1" dir="ltr" class="mono-input" />
+                  <input id="cfgLatestVersionName" type="text" value="3.0.0" dir="ltr" class="mono-input" />
                 </div>
               </div>
               <div class="field">
@@ -445,6 +445,16 @@
                   <input id="cfgBannerTitle" type="text" />
                 </div>
               </div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="cfgTelegramChannelUrl" data-i18n="cfg_telegram_url">رابط قناة تيليغرام الرسمية</label>
+                  <input id="cfgTelegramChannelUrl" type="url" dir="ltr" placeholder="https://t.me/reyzo_official" />
+                </div>
+                <div class="field">
+                  <label for="cfgSupportUrl" data-i18n="cfg_support_url">رابط الدعم الفني (Support)</label>
+                  <input id="cfgSupportUrl" type="url" dir="ltr" placeholder="https://t.me/REYZO_Support" />
+                </div>
+              </div>
               <details class="advanced-box">
                 <summary data-i18n="cfg_xtream_summary">إعدادات Xtream (اختياري — يُترك فارغاً لاستخدام الخادم الافتراضي)</summary>
                 <div class="field">
@@ -534,7 +544,8 @@
               <button type="button" class="subtab-btn" data-content-tab="channels" data-i18n="tab_channels">القنوات المباشرة</button>
               <button type="button" class="subtab-btn" data-content-tab="vod" data-i18n="tab_vod">الأفلام والمسلسلات (VOD)</button>
             </div>
-            <button type="button" id="btnImportPanel" class="btn btn-secondary" data-i18n="btn_import_panel">استيراد من prime-ott-panel</button>
+            <input type="file" id="importJsonFileInput" accept="application/json,.json" hidden />
+            <button type="button" id="btnImportJson" class="btn btn-secondary" data-i18n="btn_import_json">استيراد كتالوج JSON</button>
           </div>
 
           <!-- Sub-panel 1: Categories -->

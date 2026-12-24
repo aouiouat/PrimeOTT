@@ -435,7 +435,7 @@ async function loadConfig() {
 
     $("cfgForceUpdate").checked = !!c.force_update;
     $("cfgMinVersionCode").value = String(c.min_version_code || 1);
-    $("cfgLatestVersionName").value = c.latest_version_name || "2.9.1";
+    $("cfgLatestVersionName").value = c.latest_version_name || "3.0.0";
     $("cfgUpdateUrl").value = c.update_url || "";
     $("cfgUpdateMsg").value = c.update_message || "";
     if ($("cfgUpdateMsgEn")) $("cfgUpdateMsgEn").value = c.update_message_en || "";
@@ -453,6 +453,9 @@ async function loadConfig() {
     $("cfgBannerBadge").value = c.banner_badge || "";
     $("cfgBannerTitle").value = c.banner_title || "";
     $("cfgBannerStreamId").value = c.banner_stream_id || "";
+
+    if ($("cfgTelegramChannelUrl")) $("cfgTelegramChannelUrl").value = c.telegram_channel_url || "https://t.me/reyzo_official";
+    if ($("cfgSupportUrl")) $("cfgSupportUrl").value = c.support_url || "https://t.me/REYZO_Support";
 
     $("cfgXtreamHost").value = c.xtream_host || "";
     $("cfgXtreamUser").value = c.xtream_username || "";
@@ -492,6 +495,8 @@ async function saveConfig(e) {
       banner_badge: $("cfgBannerBadge").value.trim(),
       banner_title: $("cfgBannerTitle").value.trim(),
       banner_stream_id: $("cfgBannerStreamId").value.trim(),
+      telegram_channel_url: $("cfgTelegramChannelUrl")?.value.trim() || "",
+      support_url: $("cfgSupportUrl")?.value.trim() || "",
       xtream_host: $("cfgXtreamHost").value.trim(),
       xtream_username: $("cfgXtreamUser").value.trim(),
       xtream_password: $("cfgXtreamPass").value.trim(),
