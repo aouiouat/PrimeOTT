@@ -186,4 +186,22 @@
     <string name="profile_glass_icons">Icônes en verre</string>
     <string name="profile_glass_icons_on">Style verre dépoli activé</string>
     <string name="profile_glass_icons_off">Style classique épuré activé</string>
+    <string name="profile_edit_display_name">Modifier le nom affiché</string>
+    <string name="profile_edit_display_name_sub">Visible par vos amis et dans les salons, modifiable à tout moment</string>
+    <string name="profile_edit_display_name_hint">Nom affiché</string>
+    <string name="profile_edit_display_name_saved">Nom affiché mis à jour</string>
+    <string name="profile_edit_username">Modifier l\'identifiant (@)</string>
+    <string name="profile_edit_username_sub">Votre identifiant unique • Modifiable une fois tous les 15 jours</string>
+    <string name="profile_edit_username_hint">Identifiant (lettres et chiffres)</string>
+    <string name="profile_edit_username_cooldown">Modifiable une fois tous les 15 jours (%1$d j restants)</string>
+    <string name="profile_edit_username_invalid">Utilisez 3 à 24 lettres/chiffres (a-z, 0-9, _)</string>
+    <string name="profile_edit_username_saved">Identifiant mis à jour</string>
+    <string name="profile_edit_profile_title">Modifier le profil</string>
+    <string name="profile_edit_profile_sub">Modifiez votre nom, identifiant ou photo</string>
+    <string name="invite_popup_badge">Invitation Watch Together</string>
+    <string name="invite_popup_watching">Regarde en ce moment</string>
+    <string name="wt_share_invite_text">Rejoins-moi dans « %1$s » pour regarder « %2$s » sur REYZO !\n%3$s\nCode : %4$s</string>
+    <string name="wt_participant_host">Hôte</string>
+    <string name="wt_participant_viewer">Spectateur</string>
+    <string name="wt_participant_speaking">En train de parler</string>
 </resources>

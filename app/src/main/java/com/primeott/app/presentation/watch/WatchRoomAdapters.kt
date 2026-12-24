@@ -44,6 +44,7 @@ class ActiveRoomsAdapter(
         val ivPrivacy: ImageView,
         val tvStream: TextView,
         val tvAvatar: TextView,
+        val ivAvatar: ImageView,
         val tvHost: TextView,
         val tvOnline: TextView,
         val btnJoin: TextView
@@ -58,7 +59,8 @@ class ActiveRoomsAdapter(
                 items[oldPos].roomName == newItems[newPos].roomName &&
                     items[oldPos].onlineCount == newItems[newPos].onlineCount &&
                     items[oldPos].streamTitle == newItems[newPos].streamTitle &&
-                    items[oldPos].isPrivate == newItems[newPos].isPrivate
+                    items[oldPos].isPrivate == newItems[newPos].isPrivate &&
+                    items[oldPos].hostAvatarBase64 == newItems[newPos].hostAvatarBase64
         })
         items.clear()
         items.addAll(newItems)
@@ -128,25 +130,41 @@ class ActiveRoomsAdapter(
             setPadding(0, dp(8), 0, dp(12))
         }
 
-        // Bottom row: Host avatar + Host name + Online pill + Join CTA
+        // Bottom row: Host circular avatar photo + Host name + Online pill + Join CTA
         val bottomRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
 
+        val avatarFrame = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(8) }
+        }
         val tvAvatar = TextView(context).apply {
             setBackgroundResource(R.drawable.wt_bg_avatar_circle)
             setTextColor(Color.WHITE)
-            textSize = 11f
+            textSize = 11.5f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply { marginEnd = dp(8) }
+            layoutParams = FrameLayout.LayoutParams(dp(30), dp(30))
         }
+        val ivAvatar = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            visibility = View.GONE
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setOval(0, 0, view.width, view.height)
+                }
+            }
+            clipToOutline = true
+            layoutParams = FrameLayout.LayoutParams(dp(30), dp(30))
+        }
+        avatarFrame.addView(tvAvatar)
+        avatarFrame.addView(ivAvatar)
 
         val tvHost = TextView(context).apply {
-            setTextColor(Color.parseColor("#B0BACB"))
-            textSize = 12f
-            typeface = fontRegular ?: Typeface.DEFAULT
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 12.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -170,11 +188,11 @@ class ActiveRoomsAdapter(
             textSize = 12f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            text = "انضمام"
+            text = context.getString(R.string.common_join)
             setPadding(dp(16), dp(7), dp(16), dp(7))
         }
 
-        bottomRow.addView(tvAvatar)
+        bottomRow.addView(avatarFrame)
         bottomRow.addView(tvHost)
         bottomRow.addView(tvOnline)
         bottomRow.addView(btnJoin)
@@ -183,7 +201,7 @@ class ActiveRoomsAdapter(
         card.addView(tvStream)
         card.addView(bottomRow)
 
-        return VH(card, tvTitle, tvCode, ivPrivacy, tvStream, tvAvatar, tvHost, tvOnline, btnJoin)
+        return VH(card, tvTitle, tvCode, ivPrivacy, tvStream, tvAvatar, ivAvatar, tvHost, tvOnline, btnJoin)
     }
 
     override fun onBindViewHolder(holder: VH, position: Int) {
@@ -192,10 +210,19 @@ class ActiveRoomsAdapter(
         holder.tvCode.text = "#${r.roomCode}"
         holder.ivPrivacy.setImageResource(if (r.isPrivate) R.drawable.ic_wt_lock else R.drawable.ic_wt_globe)
         holder.ivPrivacy.setColorFilter(Color.parseColor(if (r.isPrivate) "#FFD54F" else "#60A5FA"))
-        holder.tvStream.text = r.streamTitle.ifBlank { "بث مشترك" }
-        holder.tvAvatar.text = r.hostName.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "P" }
+        holder.tvStream.text = r.streamTitle.ifBlank { context.getString(R.string.wt_choose_media_prompt) }
+        val initChar = r.hostName.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "R" }
+        com.primeott.app.presentation.auth.AvatarStorageHelper.loadBase64OrRemoteAvatar(
+            context = context,
+            userKey = r.hostHandle.ifBlank { r.hostName.lowercase(Locale.US) },
+            avatarBase64 = r.hostAvatarBase64,
+            ivPhoto = holder.ivAvatar,
+            tvFallback = holder.tvAvatar,
+            fallbackText = initChar
+        )
         holder.tvHost.text = r.hostName
-        holder.tvOnline.text = "${r.onlineCount} متصل"
+        holder.tvOnline.text = context.getString(R.string.wt_online_count, r.onlineCount)
+        holder.btnJoin.text = context.getString(R.string.common_join)
         holder.btnJoin.setOnClickListener { onJoinClick(r) }
         holder.root.setOnClickListener { onJoinClick(r) }
     }
@@ -365,6 +392,7 @@ class ParticipantsAdapter(
     inner class VH(
         val root: LinearLayout,
         val tvAvatar: TextView,
+        val ivAvatar: ImageView,
         val tvName: TextView,
         val tvRole: TextView,
         val ivMic: ImageView
@@ -382,14 +410,30 @@ class ParticipantsAdapter(
             ).apply { bottomMargin = dp(8) }
         }
 
+        val avatarWrap = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(12) }
+        }
         val tvAvatar = TextView(context).apply {
             setBackgroundResource(R.drawable.wt_bg_avatar_circle)
             setTextColor(Color.WHITE)
             textSize = 14f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(12) }
+            layoutParams = FrameLayout.LayoutParams(dp(40), dp(40))
         }
+        val ivAvatar = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            visibility = View.GONE
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setOval(0, 0, view.width, view.height)
+                }
+            }
+            clipToOutline = true
+            layoutParams = FrameLayout.LayoutParams(dp(40), dp(40))
+        }
+        avatarWrap.addView(tvAvatar)
+        avatarWrap.addView(ivAvatar)
 
         val textCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -417,22 +461,30 @@ class ParticipantsAdapter(
             layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(10) }
         }
 
-        row.addView(tvAvatar)
+        row.addView(avatarWrap)
         row.addView(textCol)
         row.addView(ivMic)
 
-        return VH(row, tvAvatar, tvName, tvRole, ivMic)
+        return VH(row, tvAvatar, ivAvatar, tvName, tvRole, ivMic)
     }
 
     override fun onBindViewHolder(holder: VH, position: Int) {
         val p = items[position]
-        holder.tvAvatar.text = p.userName.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "U" }
+        val initChar = p.userName.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "R" }
+        com.primeott.app.presentation.auth.AvatarStorageHelper.loadBase64OrRemoteAvatar(
+            context = context,
+            userKey = p.userHandle.ifBlank { p.userName.lowercase(Locale.US) },
+            avatarBase64 = p.avatarBase64,
+            ivPhoto = holder.ivAvatar,
+            tvFallback = holder.tvAvatar,
+            fallbackText = initChar
+        )
         holder.tvName.text = p.userName
         val isHost = p.role == "HOST"
         holder.tvRole.text = when {
-            p.isSpeaking -> "يتحدث الآن"
-            isHost -> "مضيف الغرفة"
-            else -> "مشاهد"
+            p.isSpeaking -> context.getString(R.string.wt_participant_speaking)
+            isHost -> context.getString(R.string.wt_participant_host)
+            else -> context.getString(R.string.wt_participant_viewer)
         }
         holder.tvRole.setTextColor(
             Color.parseColor(

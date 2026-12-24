@@ -742,7 +742,8 @@ class LoginActivity : AppCompatActivity() {
             }
         }
 
-        val username = targetAccount?.optString("username") ?: cleanEmail.substringBefore("@")
+        val username = targetAccount?.optString("username")?.takeIf { it.isNotEmpty() } ?: cleanEmail.substringBefore("@")
+        val displayName = targetAccount?.optString("fullName")?.takeIf { it.isNotEmpty() } ?: username
         val avatar = targetAccount?.optString("avatar", "👑") ?: "👑"
         val photoUri = targetAccount?.optString("photoUri", "") ?: ""
         val hasPass = targetAccount?.optBoolean("hasPassword", true) ?: true
@@ -751,6 +752,7 @@ class LoginActivity : AppCompatActivity() {
             putString("current_account_email", cleanEmail)
             putString("current_email", cleanEmail)
             putString("current_user", username)
+            putString("current_display_name", displayName)
             putString("current_avatar", avatar)
             putString("current_photo_uri", photoUri)
             putBoolean("current_has_password", hasPass)
@@ -759,11 +761,12 @@ class LoginActivity : AppCompatActivity() {
             apply()
         }
 
+        com.primeott.app.data.remote.SessionManager.setUserName(this, displayName)
         getSharedPreferences("prime_ott_prefs", Context.MODE_PRIVATE).edit()
             .putString("username", username)
             .apply()
         getSharedPreferences("watch_together_prefs", Context.MODE_PRIVATE).edit()
-            .putString("display_name", username)
+            .putString("display_name", displayName)
             .apply()
     }
 

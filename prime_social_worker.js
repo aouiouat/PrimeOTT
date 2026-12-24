@@ -206,9 +206,59 @@ export class RoomHubDO {
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  async getAvatarForUser(handle, fallbackName) {
+    if (!this.env.PRIME_SOCIAL_KV) return "";
+    const k1 = cleanKey(handle);
+    if (k1) {
+      const a1 = await this.env.PRIME_SOCIAL_KV.get("avatar:" + k1);
+      if (a1) return a1;
+    }
+    const k2 = cleanKey(fallbackName);
+    if (k2 && k2 !== k1) {
+      const a2 = await this.env.PRIME_SOCIAL_KV.get("avatar:" + k2);
+      if (a2) return a2;
+    }
+    return "";
+  }
+
+  async enrichParticipants(parts) {
+    const out = [];
+    for (const p of (parts || [])) {
+      const av = await this.getAvatarForUser(p.user_handle, p.user_name);
+      out.push({ ...p, user_handle: p.user_handle || "", avatar_base64: av });
+    }
+    return out;
+  }
+
   async handleWatchApi(request, path) {
     await this.ensureRoomsLoaded();
     const now = Date.now();
+    const url = new URL(request.url);
+
+    if (path === "/api/watch/room-info" && request.method === "GET") {
+      const code = (url.searchParams.get("code") || "").toUpperCase().trim();
+      const r = this.rooms.get(code);
+      if (!r) return jsonResp({ found: false }, 404);
+      const parts = (r.participants || []).filter(p => (now - (p.last_seen || 0)) < 35000);
+      if (parts.length === 0) {
+        await this.removeRoom(code);
+        return jsonResp({ found: false }, 404);
+      }
+      const hostAvatar = await this.getAvatarForUser(r.host_handle, r.host_name);
+      return jsonResp({
+        found: true,
+        room_code: r.room_code,
+        room_name: r.room_name,
+        host_name: r.host_name,
+        host_handle: r.host_handle || "",
+        host_avatar: hostAvatar,
+        content_title: r.content_title || "",
+        content_poster: r.content_poster || "",
+        content_type: r.content_type || "VOD",
+        is_private: !!r.is_private,
+        participant_count: parts.length
+      });
+    }
 
     if (path === "/api/watch/rooms" && request.method === "GET") {
       const activeRooms = [];
@@ -220,12 +270,15 @@ export class RoomHubDO {
           toDelete.push(code);
           continue;
         }
+        const hostAvatar = await this.getAvatarForUser(r.host_handle, r.host_name);
         activeRooms.push({
           room_id: r.room_code,
           room_code: r.room_code,
           room_name: r.room_name,
           room_icon: r.room_icon || "🎬",
           host_name: r.host_name,
+          host_handle: r.host_handle || "",
+          host_avatar: hostAvatar,
           is_private: !!r.is_private,
           is_locked: !!r.is_locked,
           content_type: r.content_type || "VOD",
@@ -251,6 +304,7 @@ export class RoomHubDO {
         const code = genRoomCode();
         const deviceId = (body.device_id || "").toString().trim();
         const userName = (body.user_name || body.host_name || "مضيف").toString().trim();
+        const userHandle = cleanKey(body.user_handle || body.host_handle || "");
 
         const room = {
           room_id: code,
@@ -259,6 +313,7 @@ export class RoomHubDO {
           room_icon: body.room_icon || "🎬",
           host_id: deviceId,
           host_name: userName,
+          host_handle: userHandle,
           is_private: !!body.is_private,
           password: (body.password || "").toString().trim(),
           is_locked: false,
@@ -274,7 +329,7 @@ export class RoomHubDO {
           created_at: now,
           last_active_at: now,
           participants: [
-            { device_id: deviceId, user_name: userName, role: "HOST", is_muted: 1, in_voice: 1, last_seen: now }
+            { device_id: deviceId, user_name: userName, user_handle: userHandle, role: "HOST", is_muted: 1, in_voice: 1, last_seen: now }
           ],
           messages: [],
           next_msg_id: 1
@@ -293,6 +348,7 @@ export class RoomHubDO {
         const code = (body.room_code || body.room_id || "").toString().toUpperCase().trim();
         const deviceId = (body.device_id || "").toString().trim();
         const userName = (body.user_name || "مشاهد").toString().trim();
+        const userHandle = cleanKey(body.user_handle || "");
         const password = (body.password || "").toString().trim();
 
         const room = this.rooms.get(code);
@@ -307,11 +363,13 @@ export class RoomHubDO {
         const existing = room.participants.find(p => p.device_id === deviceId);
         if (existing) {
           existing.user_name = userName;
+          if (userHandle) existing.user_handle = userHandle;
           existing.last_seen = now;
         } else {
           room.participants.push({
             device_id: deviceId,
             user_name: userName,
+            user_handle: userHandle,
             role: isHost ? "HOST" : "MEMBER",
             is_muted: 1,
             in_voice: 1,
@@ -321,10 +379,12 @@ export class RoomHubDO {
         room.last_active_at = now;
         await this.putRoom(room);
 
+        const enrichedParts = await this.enrichParticipants(room.participants);
+        const hostAvatar = await this.getAvatarForUser(room.host_handle, room.host_name);
         return jsonResp({
           status: "success",
-          room: { ...room, is_host: isHost, invite_url: "https://prime-ott-friends.adilougm.workers.dev/join/" + code },
-          participants: room.participants,
+          room: { ...room, host_avatar: hostAvatar, is_host: isHost, invite_url: "https://prime-ott-friends.adilougm.workers.dev/join/" + code },
+          participants: enrichedParts,
           messages: (room.messages || []).slice(-30)
         });
       } catch (e) {
@@ -361,6 +421,7 @@ export class RoomHubDO {
           if (pu.stream_id !== undefined) room.stream_id = pu.stream_id.toString();
           if (pu.stream_url !== undefined) room.stream_url = pu.stream_url.toString();
           if (pu.content_title !== undefined) room.content_title = pu.content_title.toString();
+          if (pu.content_poster !== undefined) room.content_poster = pu.content_poster.toString();
           if (pu.is_playing !== undefined) room.is_playing = !!pu.is_playing;
           const pos = pu.playback_position_ms ?? pu.position_ms;
           if (pos !== undefined) room.playback_position_ms = Number(pos) || 0;
@@ -370,11 +431,13 @@ export class RoomHubDO {
         room.last_active_at = now;
         await this.putRoom(room);
 
+        const enrichedParts = await this.enrichParticipants(room.participants);
+        const hostAvatar = await this.getAvatarForUser(room.host_handle, room.host_name);
         const newMessages = (room.messages || []).filter(m => Number(m.id) > lastMsgId);
         return jsonResp({
           status: "success",
-          room: { ...room, is_host: isHost, invite_url: "https://prime-ott-friends.adilougm.workers.dev/join/" + code },
-          participants: room.participants,
+          room: { ...room, host_avatar: hostAvatar, is_host: isHost, invite_url: "https://prime-ott-friends.adilougm.workers.dev/join/" + code },
+          participants: enrichedParts,
           messages: newMessages
         });
       } catch (e) {
@@ -485,6 +548,237 @@ export class RoomHubDO {
   }
 }
 
+function escapeHtml(str) {
+  return (str || "").toString()
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function renderInviteLandingPage(code, roomInfo) {
+  const safeCode = escapeHtml(code);
+  const isLive = !!(roomInfo && roomInfo.found);
+  const roomName = escapeHtml(isLive ? roomInfo.room_name : ("غرفة #" + code));
+  const hostName = escapeHtml(isLive ? roomInfo.host_name : "مضيف REYZO");
+  const watchingTitle = escapeHtml(isLive ? (roomInfo.content_title || "مشاهدة جماعية مباشرة") : "انتهت هذه الجلسة أو أُغلقت الغرفة");
+  const viewers = isLive ? (roomInfo.participant_count || 1) : 0;
+  const hostAvatarB64 = isLive && roomInfo.host_avatar ? roomInfo.host_avatar : "";
+  const posterUrl = isLive && roomInfo.content_poster ? escapeHtml(roomInfo.content_poster) : "";
+  const initialChar = escapeHtml((isLive ? roomInfo.host_name : "R").trim().slice(0, 1).toUpperCase() || "R");
+
+  const deepLinkScheme = "primeott://watch?code=" + encodeURIComponent(code);
+  const androidIntentUrl = "intent://watch?code=" + encodeURIComponent(code) + "#Intent;scheme=primeott;package=com.primeott.app;end";
+
+  const ogTitle = isLive ? ("🎬 " + roomName + " • REYZO Watch Together") : "REYZO • Watch Together";
+  const ogDesc = isLive
+    ? (hostName + " يدعوك لمشاهدة «" + watchingTitle + "» مباشرة الآن مع " + viewers + " مشاهد • الكود #" + safeCode)
+    : ("افتح تطبيق REYZO للمشاهدة الجماعية مع أصدقائك • الكود #" + safeCode);
+
+  const avatarHtml = hostAvatarB64
+    ? `<img src="data:image/jpeg;base64,${hostAvatarB64}" alt="${hostName}" class="avatar-img" />`
+    : `<div class="avatar-fallback">${initialChar}</div>`;
+
+  const posterHtml = posterUrl
+    ? `<img src="${posterUrl}" alt="${watchingTitle}" class="poster-thumb" />`
+    : `<div class="poster-icon">🎬</div>`;
+
+  return `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>${ogTitle}</title>
+  <meta name="theme-color" content="#0A0E17" />
+  <meta property="og:title" content="${ogTitle}" />
+  <meta property="og:description" content="${ogDesc}" />
+  <meta property="og:type" content="website" />
+  ${posterUrl ? `<meta property="og:image" content="${posterUrl}" />` : ""}
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Arabic", sans-serif;
+      background: radial-gradient(circle at 50% 0%, rgba(229,9,20,0.28) 0%, rgba(16,24,43,0.92) 45%, #070A12 100%);
+      color: #F8FAFC;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .shell {
+      width: 100%;
+      max-width: 420px;
+      text-align: center;
+    }
+    .brand {
+      direction: ltr;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      font-size: 32px;
+      font-weight: 900;
+      letter-spacing: 0.12em;
+      margin-bottom: 18px;
+      text-shadow: 0 6px 26px rgba(229,9,20,0.45);
+    }
+    .brand .rey { color: #FFFFFF; }
+    .brand .zo { color: #FF2A36; }
+    .card {
+      background: linear-gradient(155deg, rgba(22,30,48,0.88), rgba(11,15,25,0.94));
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 26px;
+      padding: 26px 22px 24px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.16);
+      backdrop-filter: blur(18px);
+    }
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: ${isLive ? "rgba(229,9,20,0.18)" : "rgba(148,163,184,0.16)"};
+      border: 1px solid ${isLive ? "rgba(255,42,54,0.45)" : "rgba(148,163,184,0.28)"};
+      color: ${isLive ? "#FF6B74" : "#94A3B8"};
+      margin-bottom: 18px;
+    }
+    .dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: ${isLive ? "#FF2A36" : "#64748B"};
+      box-shadow: ${isLive ? "0 0 10px #FF2A36" : "none"};
+      animation: ${isLive ? "pulse 1.5s infinite" : "none"};
+    }
+    @keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .45; transform: scale(1.25); } }
+    .host-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+    .avatar-ring {
+      width: 78px; height: 78px; border-radius: 50%;
+      padding: 3px;
+      background: linear-gradient(135deg, #FF2A36, #60A5FA);
+      box-shadow: 0 10px 28px rgba(229,9,20,0.35);
+      margin-bottom: 12px;
+    }
+    .avatar-img, .avatar-fallback {
+      width: 100%; height: 100%; border-radius: 50%;
+      object-fit: cover; display: flex; align-items: center; justify-content: center;
+      background: #131B2E; color: #FFFFFF; font-size: 28px; font-weight: 800;
+    }
+    .room-title { font-size: 21px; font-weight: 800; color: #FFFFFF; margin-bottom: 4px; }
+    .host-sub { font-size: 13px; color: #94A3B8; }
+    .host-sub strong { color: #E2E8F0; }
+    .watching-box {
+      display: flex; align-items: center; gap: 12px;
+      text-align: right;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.10);
+      border-radius: 18px;
+      padding: 12px 14px;
+      margin-bottom: 20px;
+    }
+    .poster-thumb {
+      width: 48px; height: 64px; border-radius: 10px; object-fit: cover; flex-shrink: 0;
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+    .poster-icon {
+      width: 48px; height: 48px; border-radius: 12px; flex-shrink: 0;
+      background: rgba(229,9,20,0.18);
+      border: 1px solid rgba(255,42,54,0.35);
+      display: flex; align-items: center; justify-content: center; font-size: 22px;
+    }
+    .watching-meta { flex: 1; min-width: 0; }
+    .watching-lbl { font-size: 11px; color: #93C5FD; font-weight: 700; margin-bottom: 3px; }
+    .watching-title {
+      font-size: 14.5px; font-weight: 700; color: #FFFFFF;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .cta-btn {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      width: 100%; height: 52px; border-radius: 16px; border: none;
+      background: linear-gradient(135deg, #E50914, #FF2A36);
+      color: #FFFFFF; font-size: 15.5px; font-weight: 800; text-decoration: none;
+      box-shadow: 0 12px 28px rgba(229,9,20,0.42);
+      cursor: pointer; margin-bottom: 10px;
+    }
+    .code-btn {
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      width: 100%; height: 44px; border-radius: 14px;
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.14);
+      color: #CBD5E1; font-size: 13.5px; font-weight: 700;
+      cursor: pointer;
+    }
+    .hint { font-size: 11.5px; color: #64748B; margin-top: 14px; line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="brand"><span class="rey">REY</span><span class="zo">ZO</span></div>
+    <div class="card">
+      <div class="live-pill">
+        <span class="dot"></span>
+        <span>${isLive ? ("مباشر الآن • " + viewers + " مشاهد") : "الغرفة غير نشطة حالياً"}</span>
+      </div>
+      <div class="host-wrap">
+        <div class="avatar-ring">${avatarHtml}</div>
+        <div class="room-title">${roomName}</div>
+        <div class="host-sub">صاحب الغرفة: <strong>${hostName}</strong></div>
+      </div>
+      <div class="watching-box">
+        ${posterHtml}
+        <div class="watching-meta">
+          <div class="watching-lbl">${isLive ? "يشاهد الآن" : "حالة الغرفة"}</div>
+          <div class="watching-title">${watchingTitle}</div>
+        </div>
+      </div>
+      <a id="openAppBtn" class="cta-btn" href="${androidIntentUrl}">
+        <span>▶</span>
+        <span>افتح تطبيق REYZO وانضم الآن</span>
+      </a>
+      <button id="copyCodeBtn" class="code-btn" type="button">
+        <span>نسخ كود الغرفة:</span>
+        <span style="color:#93C5FD;direction:ltr">#${safeCode}</span>
+      </button>
+      <div class="hint" id="statusHint">جاري فتح تطبيق REYZO تلقائياً للدخول مباشرة إلى الغرفة...</div>
+    </div>
+  </div>
+  <script>
+    (function() {
+      var code = ${JSON.stringify(code)};
+      var intentUrl = ${JSON.stringify(androidIntentUrl)};
+      var schemeUrl = ${JSON.stringify(deepLinkScheme)};
+      var isAndroid = /Android/i.test(navigator.userAgent || "");
+      var btn = document.getElementById("openAppBtn");
+      btn.href = isAndroid ? intentUrl : schemeUrl;
+
+      document.getElementById("copyCodeBtn").addEventListener("click", function() {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).then(function() {
+            document.getElementById("statusHint").textContent = "✓ تم نسخ الكود #" + code + " — الصقه داخل REYZO للانضمام";
+          });
+        }
+      });
+
+      ${isLive ? `
+      setTimeout(function() {
+        try {
+          window.location.href = isAndroid ? intentUrl : schemeUrl;
+        } catch (e) {}
+      }, 350);
+      ` : ""}
+    })();
+  </script>
+</body>
+</html>`;
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -496,6 +790,27 @@ export default {
 
     if (path === "/health" || path === "/") {
       return jsonResp({ status: "OK", service: "reyzo-realtime-hub", timestamp: Date.now() });
+    }
+
+    // ==================== LUXURY INVITE LANDING PAGE (/join/CODE) ====================
+    if ((path.startsWith("/join/") || path === "/watch") && request.method === "GET") {
+      const rawCode = path.startsWith("/join/")
+        ? path.slice("/join/".length).split("/")[0]
+        : (url.searchParams.get("code") || url.searchParams.get("room") || "");
+      const code = (rawCode || "").toUpperCase().trim();
+      let roomInfo = null;
+      if (code && env.ROOM_HUB) {
+        try {
+          const id = env.ROOM_HUB.idFromName("__ROOMS_REGISTRY__");
+          const stub = env.ROOM_HUB.get(id);
+          const infoRes = await stub.fetch("https://internal/api/watch/room-info?code=" + encodeURIComponent(code));
+          if (infoRes.ok) roomInfo = await infoRes.json();
+        } catch (_) {}
+      }
+      return new Response(renderInviteLandingPage(code, roomInfo), {
+        status: 200,
+        headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }
+      });
     }
 
     // ==================== 0. WEBSOCKET ROOM HUB ====================

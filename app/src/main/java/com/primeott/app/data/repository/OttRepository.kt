@@ -976,7 +976,9 @@ object OttRepository {
                         contentTitle = r.optString("content_title"),
                         contentPoster = r.optString("content_poster"),
                         participantCount = r.optInt("participant_count", 1),
-                        inviteUrl = r.optString("invite_url")
+                        inviteUrl = r.optString("invite_url"),
+                        hostHandle = r.optString("host_handle"),
+                        hostAvatarBase64 = r.optString("host_avatar")
                     )
                 )
             }
@@ -998,12 +1000,14 @@ object OttRepository {
         streamId: String,
         contentTitle: String,
         contentPoster: String,
-        streamUrl: String
+        streamUrl: String,
+        userHandle: String = ""
     ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         try {
             val payload = JSONObject().apply {
                 put("device_id", deviceId)
                 put("user_name", userName)
+                put("user_handle", userHandle)
                 put("room_name", roomName)
                 put("room_icon", roomIcon)
                 put("is_private", isPrivate)
@@ -1029,7 +1033,8 @@ object OttRepository {
         codeOrId: String,
         deviceId: String,
         userName: String,
-        password: String = ""
+        password: String = "",
+        userHandle: String = ""
     ): RoomSyncResult = withContext(Dispatchers.IO) {
         try {
             val cleanCode = codeOrId
@@ -1043,6 +1048,7 @@ object OttRepository {
                 put("room_id", cleanCode)
                 put("device_id", deviceId)
                 put("user_name", userName)
+                put("user_handle", userHandle)
                 put("password", password)
             }
             val (_, json) = fastPostJson("${com.primeott.app.core.AppConfig.SOCIAL_API_URL}/api/watch/join", payload)
@@ -1147,7 +1153,9 @@ object OttRepository {
             isPlaying = r.optBoolean("is_playing", true),
             playbackPositionMs = r.optLong("playback_position_ms", 0L),
             syncSeq = r.optInt("sync_seq", 1),
-            inviteUrl = r.optString("invite_url")
+            inviteUrl = r.optString("invite_url"),
+            hostHandle = r.optString("host_handle"),
+            hostAvatarBase64 = r.optString("host_avatar")
         )
         val partsArr = json.optJSONArray("participants")
         val parts = mutableListOf<RoomParticipant>()
@@ -1160,7 +1168,9 @@ object OttRepository {
                         userName = p.optString("user_name"),
                         role = p.optString("role", "MEMBER"),
                         isMuted = p.optInt("is_muted", 1) == 1,
-                        inVoice = p.optInt("in_voice", 0) == 1
+                        inVoice = p.optInt("in_voice", 0) == 1,
+                        userHandle = p.optString("user_handle"),
+                        avatarBase64 = p.optString("avatar_base64")
                     )
                 )
             }

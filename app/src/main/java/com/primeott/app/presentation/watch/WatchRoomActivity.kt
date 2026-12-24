@@ -168,8 +168,10 @@ class WatchTogetherController(
 
     private fun initIdentityAndPreferences() {
         localUserId = SessionManager.getDeviceId(hostContext)
-        localUserName = SessionManager.getUserName(hostContext).let {
-            if (it == "Prime User" || it.isBlank()) "${hostContext.getString(R.string.wt_default_viewer)}_${localUserId.takeLast(4)}" else it
+        localUserName = com.primeott.app.presentation.friends.FriendsManager.getCurrentDisplayName(hostContext).let {
+            if (it == "Prime User" || it.isBlank() || it == "زائر") {
+                "${hostContext.getString(R.string.wt_default_viewer)}_${localUserId.takeLast(4)}"
+            } else it
         }
         workerBaseUrl = SessionManager.CLOUDFLARE_API_URL
         VoiceSyncHelper.baseUrl = workerBaseUrl
@@ -639,13 +641,15 @@ class WatchTogetherController(
         chatAdapter.notifyDataSetChanged()
         participantsMap.clear()
 
+        val myHandle = com.primeott.app.presentation.friends.FriendsManager.getCurrentUserKey(hostContext)
         if (isHost) {
             room.hostId = localUserId
             room.hostName = localUserName
-            participantsMap[localUserId] = ParticipantModel(localUserId, localUserName, "HOST", isMuted = true)
+            room.hostHandle = myHandle
+            participantsMap[localUserId] = ParticipantModel(localUserId, localUserName, "HOST", isMuted = true, userHandle = myHandle)
         } else {
-            participantsMap[room.hostId] = ParticipantModel(room.hostId, room.hostName, "HOST", isMuted = true)
-            participantsMap[localUserId] = ParticipantModel(localUserId, localUserName, "PARTICIPANT", isMuted = true)
+            participantsMap[room.hostId] = ParticipantModel(room.hostId, room.hostName, "HOST", isMuted = true, userHandle = room.hostHandle, avatarBase64 = room.hostAvatarBase64)
+            participantsMap[localUserId] = ParticipantModel(localUserId, localUserName, "PARTICIPANT", isMuted = true, userHandle = myHandle)
         }
 
         appendSystemChat(hostContext.getString(R.string.wt_welcome_msg, room.roomName, room.roomCode))
@@ -761,9 +765,10 @@ class WatchTogetherController(
             }
             circleWrap.addView(tvInit)
             circleWrap.addView(ivPhoto)
-            com.primeott.app.presentation.auth.AvatarStorageHelper.loadAvatarInto(
+            com.primeott.app.presentation.auth.AvatarStorageHelper.loadBase64OrRemoteAvatar(
                 context = hostContext,
-                userKey = p.userName.lowercase(java.util.Locale.US),
+                userKey = p.userHandle.ifBlank { p.userName.lowercase(java.util.Locale.US) },
+                avatarBase64 = p.avatarBase64,
                 ivPhoto = ivPhoto,
                 tvFallback = tvInit,
                 fallbackText = p.userName.trim().take(1).uppercase(java.util.Locale.getDefault()).ifEmpty { "R" }
@@ -1228,7 +1233,9 @@ class WatchTogetherController(
                     userName = p.userName,
                     role = roleNorm,
                     isMuted = p.isMuted,
-                    isSpeaking = previousSpeaking[p.deviceId] ?: false
+                    isSpeaking = previousSpeaking[p.deviceId] ?: false,
+                    userHandle = p.userHandle,
+                    avatarBase64 = p.avatarBase64
                 )
             }
             room.onlineCount = participantsMap.size
@@ -1329,17 +1336,24 @@ class WatchTogetherController(
 
     private fun copyInviteCodeAndLink(shareSheet: Boolean) {
         val room = currentRoom ?: return
-        val inviteText = "انضم لغرفة «${room.roomName}» لمشاهدة «${room.streamTitle}»! كود الغرفة: ${room.roomCode}"
+        val inviteLink = "${com.primeott.app.core.AppConfig.SOCIAL_API_URL.trimEnd('/')}/join/${room.roomCode}"
+        val inviteText = hostContext.getString(
+            R.string.wt_share_invite_text,
+            room.roomName,
+            room.streamTitle.ifBlank { hostContext.getString(R.string.wt_choose_media_prompt) },
+            inviteLink,
+            room.roomCode
+        )
         val clipboard = hostContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("WatchTogetherInvite", room.roomCode))
-        Toast.makeText(hostContext, "تم نسخ كود الغرفة (#${room.roomCode})", Toast.LENGTH_SHORT).show()
+        clipboard.setPrimaryClip(ClipData.newPlainText("WatchTogetherInvite", inviteLink))
+        Toast.makeText(hostContext, "✓ #${room.roomCode}", Toast.LENGTH_SHORT).show()
         if (shareSheet) {
             runCatching {
                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
                     putExtra(Intent.EXTRA_TEXT, inviteText)
                 }
-                hostContext.startActivity(Intent.createChooser(shareIntent, "مشاركة دعوة الغرفة:"))
+                hostContext.startActivity(Intent.createChooser(shareIntent, hostContext.getString(R.string.wt_menu_share)))
             }
         }
     }
@@ -1385,7 +1399,10 @@ class WatchTogetherController(
         if (intent == null) return
         val data = intent.data
         if (data != null) {
-            val code = data.getQueryParameter("code") ?: data.getQueryParameter("room")
+            val pathCode = if (data.path?.startsWith("/join/") == true) {
+                data.path?.substringAfter("/join/")?.substringBefore("/")?.trim()
+            } else null
+            val code = data.getQueryParameter("code") ?: data.getQueryParameter("room") ?: pathCode
             if (!code.isNullOrEmpty()) {
                 lobbyManager.joinRoomByCodeOrLink(code)
                 return
@@ -1415,9 +1432,10 @@ class WatchTogetherController(
         val isHostFlag = intent.getBooleanExtra(WatchRoomActivity.EXTRA_IS_HOST, true)
 
         if (isDirectMovie || passedUrl.isNotEmpty() || passedStreamId.isNotEmpty()) {
-            val titleToUse = passedTitle.ifEmpty { "فيلم مشترك" }
-            val rName = passedRoomName.ifEmpty { "غرفة $titleToUse" }
+            val titleToUse = passedTitle.ifEmpty { hostContext.getString(R.string.wt_choose_media_prompt) }
+            val rName = passedRoomName.ifEmpty { hostContext.getString(R.string.wt_default_room_name, localUserName) }
             val isDirectValid = passedUrl.isNotEmpty() && streamSniffer.isLikelyDirectStreamUrl(passedUrl)
+            val myHandle = com.primeott.app.presentation.friends.FriendsManager.getCurrentUserKey(hostContext)
 
             controllerScope.launch {
                 val finalCode = if (passedCode.isNotEmpty()) {
@@ -1435,7 +1453,8 @@ class WatchTogetherController(
                         streamId = passedStreamId.ifEmpty { "0" },
                         contentTitle = titleToUse,
                         contentPoster = "",
-                        streamUrl = if (isDirectValid) passedUrl else ""
+                        streamUrl = if (isDirectValid) passedUrl else "",
+                        userHandle = myHandle
                     )
                     if (ok && srvCode.isNotEmpty()) srvCode else lobbyManager.generateRoomCode()
                 }

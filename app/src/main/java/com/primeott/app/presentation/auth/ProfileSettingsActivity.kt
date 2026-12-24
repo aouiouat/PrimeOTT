@@ -93,14 +93,17 @@ object ProfileSettingsBinder {
 
                 val emailToSync = u.optString("email", currentEmail)
                 val finalU = u.optString("username", currentUser)
+                val finalDisplay = u.optString("fullName", "").ifBlank { finalU }
                 prefs.edit()
                     .putString("current_user", finalU)
+                    .putString("current_display_name", finalDisplay)
                     .putString("current_account_email", emailToSync)
                     .putString("current_email", emailToSync)
                     .putString("current_avatar", u.optString("avatar", "P"))
                     .putString("current_photo_uri", u.optString("photoUri", ""))
                     .putString("registered_users", arr.toString())
                     .apply()
+                SessionManager.setUserName(context, finalDisplay)
 
                 if (emailToSync.isNotEmpty() && !emailToSync.endsWith("@royaltv.local")) {
                     val syncPayload = JSONObject(u.toString())
@@ -122,19 +125,23 @@ object ProfileSettingsBinder {
             val newAcc = JSONObject().apply {
                 put("email", currentEmail.ifEmpty { "$currentUser@royaltv.local" })
                 put("username", currentUser)
-                put("fullName", currentUser)
+                put("fullName", prefs.getString("current_display_name", currentUser)?.ifBlank { currentUser } ?: currentUser)
                 put("avatar", prefs.getString("current_avatar", "P") ?: "P")
                 put("photoUri", prefs.getString("current_photo_uri", "") ?: "")
                 put("hasPassword", false)
             }
             updater(newAcc)
             arr.put(newAcc)
+            val finalU = newAcc.optString("username", currentUser)
+            val finalDisplay = newAcc.optString("fullName", "").ifBlank { finalU }
             prefs.edit()
-                .putString("current_user", newAcc.optString("username", currentUser))
+                .putString("current_user", finalU)
+                .putString("current_display_name", finalDisplay)
                 .putString("current_avatar", newAcc.optString("avatar", "P"))
                 .putString("current_photo_uri", newAcc.optString("photoUri", ""))
                 .putString("registered_users", arr.toString())
                 .apply()
+            SessionManager.setUserName(context, finalDisplay)
         }
     }
 
@@ -265,7 +272,9 @@ object ProfileSettingsBinder {
         val refreshProfileHeader = {
             val acc = getCurrentAccountObject(prefs)
             val isGuest = prefs.getBoolean("is_guest", false)
-            val displayName = acc?.optString("username")?.takeIf { it.isNotEmpty() }
+            val displayName = acc?.optString("fullName")?.takeIf { it.isNotEmpty() }
+                ?: prefs.getString("current_display_name", null)?.takeIf { it.isNotEmpty() }
+                ?: acc?.optString("username")?.takeIf { it.isNotEmpty() }
                 ?: prefs.getString("current_user", "زائر") ?: "زائر"
             val email = acc?.optString("email")?.takeIf { it.isNotEmpty() }
                 ?: prefs.getString("current_email", "") ?: ""
@@ -416,63 +425,140 @@ object ProfileSettingsBinder {
         rootView.findViewById<View>(R.id.flUserProfileAvatar)?.setOnClickListener(openPhotoSheet)
         rootView.findViewById<View>(R.id.btnChangeProfilePhoto)?.setOnClickListener(openPhotoSheet)
 
-        // Edit Username Sheet
-        val openEditNameSheet = View.OnClickListener {
+        // 1A. Edit Display Name Sheet (changeable anytime independently)
+        val openEditDisplayNameSheet = {
             val acc = getCurrentAccountObject(prefs)
-            val currentUsername = acc?.optString("username") ?: prefs.getString("current_user", "") ?: ""
-            val currentEmail = acc?.optString("email") ?: prefs.getString("current_email", "") ?: ""
+            val currentDisplay = acc?.optString("fullName")?.takeIf { it.isNotEmpty() }
+                ?: prefs.getString("current_display_name", null)?.takeIf { it.isNotEmpty() }
+                ?: acc?.optString("username")?.takeIf { it.isNotEmpty() }
+                ?: prefs.getString("current_user", "") ?: ""
 
             val (sheet, root) = createStyledSheet(hostContext)
-            addSheetHeader(root, "تعديل اسم المستخدم", "البريد الإلكتروني مرتبط بحسابك ولا يمكن تغييره")
-
-            root.addView(makeSheetInput("البريد الإلكتروني", if (currentEmail.isNotEmpty()) currentEmail else "غير محدد", enabled = false))
-            val etNewName = makeSheetInput("اسم المستخدم الجديد", currentUsername)
-            root.addView(etNewName)
-
-            root.addView(makeSheetPrimaryBtn("حفظ التغييرات") {
-                val newName = etNewName.text.toString().trim()
-                if (newName.length < 3) {
-                    Toast.makeText(hostContext, "اسم المستخدم يجب أن لا يقل عن 3 أحرف", Toast.LENGTH_SHORT).show()
+            addSheetHeader(
+                root,
+                hostContext.getString(R.string.profile_edit_display_name),
+                hostContext.getString(R.string.profile_edit_display_name_sub)
+            )
+            val etDisplay = makeSheetInput(hostContext.getString(R.string.profile_edit_display_name_hint), currentDisplay)
+            root.addView(etDisplay)
+            root.addView(makeSheetPrimaryBtn(hostContext.getString(R.string.common_save)) {
+                val newDisplay = etDisplay.text.toString().trim()
+                if (newDisplay.length < 2) {
+                    Toast.makeText(hostContext, "الاسم يجب أن لا يقل عن حرفين", Toast.LENGTH_SHORT).show()
                     return@makeSheetPrimaryBtn
                 }
-                val arr = JSONArray(prefs.getString("registered_users", "[]"))
-                for (i in 0 until arr.length()) {
-                    val o = arr.getJSONObject(i)
-                    val em = o.optString("email", "")
-                    val un = o.optString("username", "")
-                    if (!em.equals(currentEmail, ignoreCase = true) && un.equals(newName, ignoreCase = true)) {
-                        Toast.makeText(hostContext, "اسم المستخدم هذا محجوز لحساب آخر", Toast.LENGTH_SHORT).show()
-                        return@makeSheetPrimaryBtn
-                    }
-                }
-                val oldUserKey = FriendsManager.getCurrentUserKey(hostContext)
                 updateCurrentAccountInStorage(hostContext) { accObj ->
-                    accObj.put("username", newName)
-                    accObj.put("fullName", newName)
-                }
-                val newUserKey = FriendsManager.getCurrentUserKey(hostContext)
-                AvatarStorageHelper.migrateAvatar(hostContext, oldUserKey, newUserKey, currentEmail)
-                val migratedFile = AvatarStorageHelper.getLocalAvatarFile(hostContext, newUserKey)
-                if (migratedFile.exists() && migratedFile.length() > 100) {
-                    updateCurrentAccountInStorage(hostContext) { accObj ->
-                        accObj.put("photoUri", Uri.fromFile(migratedFile).toString())
-                    }
+                    accObj.put("fullName", newDisplay)
                 }
                 sheet.dismiss()
                 refreshProfileHeader()
-                Toast.makeText(hostContext, "تم تحديث اسم المستخدم بنجاح", Toast.LENGTH_SHORT).show()
+                Toast.makeText(hostContext, hostContext.getString(R.string.profile_edit_display_name_saved), Toast.LENGTH_SHORT).show()
             })
             sheet.show()
         }
-        rootView.findViewById<View>(R.id.btnEditProfileInfo)?.setOnClickListener(openEditNameSheet)
+
+        // 1B. Edit Username (@handle) Sheet — locked to once every 15 days
+        val openEditUsernameSheet = {
+            val acc = getCurrentAccountObject(prefs)
+            val currentUsername = acc?.optString("username") ?: prefs.getString("current_user", "") ?: ""
+            val currentEmail = acc?.optString("email") ?: prefs.getString("current_email", "") ?: ""
+            val lastChangedAt = acc?.optLong("usernameLastChangedAt", 0L)
+                ?: prefs.getLong("username_last_changed_${currentEmail.ifEmpty { currentUsername }}", 0L)
+            val cooldownMs = 15L * 24L * 60L * 60L * 1000L
+            val elapsedMs = System.currentTimeMillis() - lastChangedAt
+            val remainingMs = if (lastChangedAt > 0L) (cooldownMs - elapsedMs).coerceAtLeast(0L) else 0L
+            val remainingDays = if (remainingMs > 0L) ((remainingMs + 86_399_999L) / 86_400_000L).toInt() else 0
+
+            val (sheet, root) = createStyledSheet(hostContext)
+            addSheetHeader(
+                root,
+                hostContext.getString(R.string.profile_edit_username),
+                if (remainingDays > 0) hostContext.getString(R.string.profile_edit_username_cooldown, remainingDays)
+                else hostContext.getString(R.string.profile_edit_username_sub)
+            )
+
+            val etNewHandle = makeSheetInput(
+                hostContext.getString(R.string.profile_edit_username_hint),
+                currentUsername,
+                enabled = remainingDays == 0
+            )
+            root.addView(etNewHandle)
+
+            if (remainingDays > 0) {
+                root.addView(makeSheetOption(hostContext.getString(R.string.common_close)) { sheet.dismiss() })
+            } else {
+                root.addView(makeSheetPrimaryBtn(hostContext.getString(R.string.common_save)) {
+                    val newHandle = etNewHandle.text.toString().trim().removePrefix("@").lowercase(Locale.US)
+                    if (!Regex("^[a-z0-9_.]{3,24}$").matches(newHandle)) {
+                        Toast.makeText(hostContext, hostContext.getString(R.string.profile_edit_username_invalid), Toast.LENGTH_SHORT).show()
+                        return@makeSheetPrimaryBtn
+                    }
+                    if (newHandle.equals(currentUsername, ignoreCase = true)) {
+                        sheet.dismiss()
+                        return@makeSheetPrimaryBtn
+                    }
+                    val arr = JSONArray(prefs.getString("registered_users", "[]"))
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val em = o.optString("email", "")
+                        val un = o.optString("username", "")
+                        if (!em.equals(currentEmail, ignoreCase = true) && un.equals(newHandle, ignoreCase = true)) {
+                            Toast.makeText(hostContext, "اسم المستخدم هذا محجوز لحساب آخر", Toast.LENGTH_SHORT).show()
+                            return@makeSheetPrimaryBtn
+                        }
+                    }
+                    val oldUserKey = FriendsManager.getCurrentUserKey(hostContext)
+                    val now = System.currentTimeMillis()
+                    updateCurrentAccountInStorage(hostContext) { accObj ->
+                        accObj.put("username", newHandle)
+                        accObj.put("usernameLastChangedAt", now)
+                    }
+                    prefs.edit().putLong("username_last_changed_${currentEmail.ifEmpty { newHandle }}", now).apply()
+                    val newUserKey = FriendsManager.getCurrentUserKey(hostContext)
+                    AvatarStorageHelper.migrateAvatar(hostContext, oldUserKey, newUserKey, currentEmail)
+                    val migratedFile = AvatarStorageHelper.getLocalAvatarFile(hostContext, newUserKey)
+                    if (migratedFile.exists() && migratedFile.length() > 100) {
+                        updateCurrentAccountInStorage(hostContext) { accObj ->
+                            accObj.put("photoUri", Uri.fromFile(migratedFile).toString())
+                        }
+                    }
+                    sheet.dismiss()
+                    refreshProfileHeader()
+                    Toast.makeText(hostContext, hostContext.getString(R.string.profile_edit_username_saved), Toast.LENGTH_SHORT).show()
+                })
+            }
+            sheet.show()
+        }
+
+        // Hub sheet for the compact "Edit" button in Profile Header
+        val openEditProfileHub = View.OnClickListener {
+            val (sheet, root) = createStyledSheet(hostContext)
+            addSheetHeader(
+                root,
+                hostContext.getString(R.string.profile_edit_profile_title),
+                hostContext.getString(R.string.profile_edit_profile_sub)
+            )
+            root.addView(makeSheetOption(hostContext.getString(R.string.profile_edit_display_name)) {
+                sheet.dismiss(); openEditDisplayNameSheet()
+            })
+            root.addView(makeSheetOption(hostContext.getString(R.string.profile_edit_username)) {
+                sheet.dismiss(); openEditUsernameSheet()
+            })
+            root.addView(makeSheetOption("تغيير الصورة الشخصية") {
+                sheet.dismiss(); openPhotoSheet.onClick(it)
+            })
+            sheet.show()
+        }
+        rootView.findViewById<View>(R.id.btnEditProfileInfo)?.setOnClickListener(openEditProfileHub)
 
         // 1. Account & Security Sheet
         rootView.findViewById<View>(R.id.cardSectionAccount)?.setOnClickListener {
             val acc = getCurrentAccountObject(prefs)
             val hasPass = acc?.optBoolean("hasPassword", true) ?: true
             val (sheet, root) = createStyledSheet(hostContext)
-            addSheetHeader(root, "الحساب والأمان")
-            root.addView(makeSheetOption("تعديل اسم المستخدم") { sheet.dismiss(); openEditNameSheet.onClick(it) })
+            addSheetHeader(root, hostContext.getString(R.string.profile_sec_account))
+            root.addView(makeSheetOption(hostContext.getString(R.string.profile_edit_display_name)) { sheet.dismiss(); openEditDisplayNameSheet() })
+            root.addView(makeSheetOption(hostContext.getString(R.string.profile_edit_username)) { sheet.dismiss(); openEditUsernameSheet() })
             root.addView(makeSheetOption("تغيير الصورة الشخصية") { sheet.dismiss(); openPhotoSheet.onClick(it) })
             root.addView(makeSheetOption(if (hasPass) "تغيير كلمة المرور" else "تعيين كلمة مرور للحساب") {
                 sheet.dismiss()
@@ -613,7 +699,7 @@ object ProfileSettingsBinder {
         // 5. Support & About Sheet
         rootView.findViewById<View>(R.id.cardSectionSupport)?.setOnClickListener {
             val (sheet, root) = createStyledSheet(hostContext)
-            addSheetHeader(root, hostContext.getString(R.string.profile_sec_support), "REYZO • v2.4.0")
+            addSheetHeader(root, hostContext.getString(R.string.profile_sec_support), "REYZO • v2.5.0")
             root.addView(makeSheetOption("مراسلة الدعم عبر تيليجرام (@REYZO_Support)") {
                 sheet.dismiss()
                 runCatching { hostContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/REYZO_Support"))) }

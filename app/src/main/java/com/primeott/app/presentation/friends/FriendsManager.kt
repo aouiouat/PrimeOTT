@@ -72,8 +72,11 @@ object FriendsManager {
 
     fun getCurrentDisplayName(context: Context): String {
         val prefs = context.getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
+        val display = prefs.getString("current_display_name", "")?.trim().orEmpty()
+        if (display.isNotEmpty() && !display.equals("Prime User", true)) return display
         val user = prefs.getString("current_user", "")?.trim().orEmpty()
-        return user.ifEmpty { SessionManager.getUserName(context) }
+        if (user.isNotEmpty() && !user.equals("Prime User", true)) return user
+        return SessionManager.getUserName(context)
     }
 
     fun getCurrentEmail(context: Context): String {

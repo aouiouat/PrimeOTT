@@ -186,4 +186,22 @@
     <string name="profile_glass_icons">الأيقونات الزجاجية</string>
     <string name="profile_glass_icons_on">النمط الزجاجي الفاخر مفعّل</string>
     <string name="profile_glass_icons_off">النمط الكلاسيكي البسيط مفعّل</string>
+    <string name="profile_edit_display_name">تعديل الاسم الظاهر</string>
+    <string name="profile_edit_display_name_sub">يظهر هذا الاسم لأصدقائك وداخل غرف المشاهدة ويمكن تغييره في أي وقت</string>
+    <string name="profile_edit_display_name_hint">الاسم الظاهر</string>
+    <string name="profile_edit_display_name_saved">تم تحديث الاسم الظاهر بنجاح</string>
+    <string name="profile_edit_username">تعديل اسم المستخدم (@)</string>
+    <string name="profile_edit_username_sub">معرّفك الفريد للإضافة والبحث • يمكن تغييره مرة واحدة كل 15 يوماً</string>
+    <string name="profile_edit_username_hint">اسم المستخدم (أحرف وأرقام إنجليزية)</string>
+    <string name="profile_edit_username_cooldown">يمكنك تغيير اسم المستخدم مرة كل 15 يوماً (متبقي %1$d يوم)</string>
+    <string name="profile_edit_username_invalid">استخدم 3 إلى 24 حرفاً/رقماً إنجليزياً فقط (a-z, 0-9, _)</string>
+    <string name="profile_edit_username_saved">تم تحديث اسم المستخدم بنجاح</string>
+    <string name="profile_edit_profile_title">تعديل الملف الشخصي</string>
+    <string name="profile_edit_profile_sub">عدّل اسمك الظاهر، معرّفك، أو صورتك الشخصية</string>
+    <string name="invite_popup_badge">دعوة مشاهدة جماعية</string>
+    <string name="invite_popup_watching">يشاهد الآن</string>
+    <string name="wt_share_invite_text">انضم إليّ في «%1$s» لمشاهدة «%2$s» على REYZO!\n%3$s\nالكود: %4$s</string>
+    <string name="wt_participant_host">المضيف</string>
+    <string name="wt_participant_viewer">مشاهد</string>
+    <string name="wt_participant_speaking">يتحدث الآن</string>
 </resources>

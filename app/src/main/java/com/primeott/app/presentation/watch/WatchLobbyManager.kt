@@ -168,8 +168,10 @@ class WatchLobbyManager(
                         onlineCount = r.participantCount.coerceAtLeast(1),
                         status = "LIVE",
                         streamUrl = "",
-                        streamTitle = r.contentTitle.ifEmpty { "بث مشترك" },
-                        isMovie = r.contentType == "VOD"
+                        streamTitle = r.contentTitle.ifEmpty { hostContext.getString(R.string.wt_choose_media_prompt) },
+                        isMovie = r.contentType == "VOD",
+                        hostHandle = r.hostHandle,
+                        hostAvatarBase64 = r.hostAvatarBase64
                     )
                 )
             }
@@ -179,9 +181,11 @@ class WatchLobbyManager(
 
     private fun createNewRoomOnServer(title: String, isPriv: Boolean, rawPass: String) {
         scope.launch {
+            val myHandle = com.primeott.app.presentation.friends.FriendsManager.getCurrentUserKey(hostContext)
+            val myDisplay = com.primeott.app.presentation.friends.FriendsManager.getCurrentDisplayName(hostContext).ifBlank { localUserName }
             val (ok, serverCode) = OttRepository.createWatchRoom(
                 deviceId = localUserId,
-                userName = localUserName,
+                userName = myDisplay,
                 roomName = title,
                 roomIcon = "🎬",
                 isPrivate = isPriv,
@@ -189,9 +193,10 @@ class WatchLobbyManager(
                 allowGuestsControl = true,
                 contentType = "VOD",
                 streamId = "0",
-                contentTitle = "اختر فيلماً أو قناة للبدء",
+                contentTitle = hostContext.getString(R.string.wt_choose_media_prompt),
                 contentPoster = "",
-                streamUrl = ""
+                streamUrl = "",
+                userHandle = myHandle
             )
 
             val finalCode = if (ok && serverCode.isNotEmpty()) serverCode else generateRoomCode()
@@ -200,14 +205,15 @@ class WatchLobbyManager(
                 roomCode = finalCode,
                 roomName = title,
                 hostId = localUserId,
-                hostName = localUserName,
+                hostName = myDisplay,
                 isPrivate = isPriv,
                 passwordHash = if (isPriv && rawPass.isNotEmpty()) WatchRoomUtils.sha256(rawPass) else "",
                 onlineCount = 1,
                 status = "LIVE",
                 streamUrl = "",
-                streamTitle = "اختر فيلماً أو قناة للبدء",
-                isPlaying = false
+                streamTitle = hostContext.getString(R.string.wt_choose_media_prompt),
+                isPlaying = false,
+                hostHandle = myHandle
             )
             onEnterRoom(newRoom, true, null)
         }
@@ -215,21 +221,26 @@ class WatchLobbyManager(
 
     fun joinRoomByCodeOrLink(input: String, password: String = "") {
         var extractedCode = input.uppercase(Locale.US)
-        if (input.contains("code=")) {
+        if (input.contains("/join/")) {
+            extractedCode = input.substringAfterLast("/join/").substringBefore("?").substringBefore("/").uppercase(Locale.US)
+        } else if (input.contains("code=")) {
             extractedCode = Uri.parse(input).getQueryParameter("code")?.uppercase(Locale.US) ?: extractedCode
         } else if (input.contains("room=")) {
-            extractedCode = Uri.parse(input).getQueryParameter("room") ?: extractedCode
+            extractedCode = Uri.parse(input).getQueryParameter("room")?.uppercase(Locale.US) ?: extractedCode
         }
         extractedCode = extractedCode.replace("#", "").trim()
 
-        Toast.makeText(hostContext, "جاري الاتصال بالغرفة #$extractedCode...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(hostContext, "#$extractedCode...", Toast.LENGTH_SHORT).show()
 
         scope.launch {
+            val myHandle = com.primeott.app.presentation.friends.FriendsManager.getCurrentUserKey(hostContext)
+            val myDisplay = com.primeott.app.presentation.friends.FriendsManager.getCurrentDisplayName(hostContext).ifBlank { localUserName }
             val res = OttRepository.joinWatchRoom(
                 codeOrId = extractedCode,
                 deviceId = localUserId,
-                userName = localUserName,
-                password = password
+                userName = myDisplay,
+                password = password,
+                userHandle = myHandle
             )
             if (res.status == "success" && res.room != null) {
                 val r = res.room

@@ -26,7 +26,9 @@ data class WatchRoomModel(
     var playbackPositionMs: Long = 0L,
     val createdAt: Long = System.currentTimeMillis(),
     var expiresAt: Long = System.currentTimeMillis() + 3 * 3600_000L,
-    var isChatLocked: Boolean = false
+    var isChatLocked: Boolean = false,
+    var hostHandle: String = "",
+    var hostAvatarBase64: String = ""
 )
 
 data class ParticipantModel(
@@ -34,7 +36,9 @@ data class ParticipantModel(
     val userName: String,
     var role: String = "PARTICIPANT",
     var isMuted: Boolean = true,
-    var isSpeaking: Boolean = false
+    var isSpeaking: Boolean = false,
+    var userHandle: String = "",
+    var avatarBase64: String = ""
 )
 
 data class ChatMessageModel(

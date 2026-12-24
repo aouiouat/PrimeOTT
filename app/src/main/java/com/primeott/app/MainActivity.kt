@@ -148,23 +148,205 @@ class MainActivity : AppCompatActivity() {
 
     private fun showIncomingRoomInvitePopup(inv: com.primeott.app.presentation.friends.RoomInviteEntry) {
         if (isFinishing || isDestroyed) return
-        android.app.AlertDialog.Builder(this)
-            .setTitle(getString(R.string.friends_invite_popup_title))
-            .setMessage(getString(R.string.friends_invite_popup_msg, inv.fromDisplayName, inv.roomName, inv.roomCode))
-            .setPositiveButton(getString(R.string.common_join_now)) { _, _ ->
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        val fontBold = runCatching { androidx.core.content.res.ResourcesCompat.getFont(this, R.font.product_sans_bold) }.getOrNull()
+        val fontReg = runCatching { androidx.core.content.res.ResourcesCompat.getFont(this, R.font.product_sans_egular) }.getOrNull()
+
+        val sheet = com.google.android.material.bottomsheet.BottomSheetDialog(this)
+        val root = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            layoutDirection = com.primeott.app.presentation.common.LocaleHelper.layoutDirection(this@MainActivity)
+            setBackgroundResource(R.drawable.wt_bg_sheet)
+            setPadding(dp(20), dp(12), dp(20), dp(24))
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+        }
+
+        // Drag handle
+        root.addView(View(this).apply {
+            setBackgroundResource(R.drawable.wt_bg_chat_system)
+            layoutParams = android.widget.LinearLayout.LayoutParams(dp(42), dp(4)).apply {
+                bottomMargin = dp(16)
+            }
+        })
+
+        // Glowing Live Invite Pill
+        val pill = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.wt_bg_live_pill)
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(14) }
+        }
+        pill.addView(View(this).apply {
+            setBackgroundResource(R.drawable.wt_bg_live_dot)
+            layoutParams = android.widget.LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginEnd = dp(6) }
+        })
+        pill.addView(android.widget.TextView(this).apply {
+            text = getString(R.string.invite_popup_badge)
+            setTextColor(Color.parseColor("#FF6B74"))
+            textSize = 11.5f
+            typeface = fontBold ?: android.graphics.Typeface.DEFAULT_BOLD
+        })
+        root.addView(pill)
+
+        // Inviter Circular Avatar + Online Dot
+        val avatarWrap = android.widget.FrameLayout(this).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(dp(66), dp(66)).apply { bottomMargin = dp(10) }
+        }
+        val tvInitial = android.widget.TextView(this).apply {
+            setBackgroundResource(R.drawable.wt_bg_avatar_glow)
+            text = inv.fromDisplayName.trim().take(1).uppercase(java.util.Locale.getDefault()).ifEmpty { "R" }
+            setTextColor(Color.WHITE)
+            textSize = 24f
+            typeface = fontBold ?: android.graphics.Typeface.DEFAULT_BOLD
+            gravity = android.view.Gravity.CENTER
+            layoutParams = android.widget.FrameLayout.LayoutParams(dp(64), dp(64), android.view.Gravity.CENTER)
+        }
+        val ivAvatar = android.widget.ImageView(this).apply {
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            visibility = View.GONE
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setOval(0, 0, view.width, view.height)
+                }
+            }
+            clipToOutline = true
+            layoutParams = android.widget.FrameLayout.LayoutParams(dp(64), dp(64), android.view.Gravity.CENTER)
+        }
+        avatarWrap.addView(tvInitial)
+        avatarWrap.addView(ivAvatar)
+        avatarWrap.addView(View(this).apply {
+            setBackgroundResource(R.drawable.wt_bg_online_dot)
+            layoutParams = android.widget.FrameLayout.LayoutParams(dp(14), dp(14), android.view.Gravity.BOTTOM or android.view.Gravity.END)
+        })
+        com.primeott.app.presentation.auth.AvatarStorageHelper.loadAvatarInto(
+            context = this,
+            userKey = inv.fromUsername.ifBlank { inv.fromDisplayName },
+            ivPhoto = ivAvatar,
+            tvFallback = tvInitial,
+            fallbackText = inv.fromDisplayName.trim().take(1).uppercase(java.util.Locale.getDefault()).ifEmpty { "R" }
+        )
+        root.addView(avatarWrap)
+
+        // Inviter Name & Subtitle
+        root.addView(android.widget.TextView(this).apply {
+            text = getString(R.string.friends_invited_you, inv.fromDisplayName)
+            setTextColor(Color.WHITE)
+            textSize = 17.5f
+            typeface = fontBold ?: android.graphics.Typeface.DEFAULT_BOLD
+            gravity = android.view.Gravity.CENTER
+        })
+
+        // Room + Movie Glass Info Card
+        val infoCard = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.wt_bg_glass_card)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(14); bottomMargin = dp(18) }
+        }
+        val iconWrap = android.widget.FrameLayout(this).apply {
+            setBackgroundResource(R.drawable.wt_bg_live_pill)
+            layoutParams = android.widget.LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(12) }
+        }
+        iconWrap.addView(android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.ic_wt_movie)
+            setColorFilter(Color.parseColor("#FF4D57"))
+            layoutParams = android.widget.FrameLayout.LayoutParams(dp(20), dp(20), android.view.Gravity.CENTER)
+        })
+        val infoCol = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        infoCol.addView(android.widget.TextView(this).apply {
+            text = inv.roomName.ifBlank { "#${inv.roomCode}" }
+            setTextColor(Color.WHITE)
+            textSize = 14.5f
+            typeface = fontBold ?: android.graphics.Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        infoCol.addView(android.widget.TextView(this).apply {
+            text = "${getString(R.string.invite_popup_watching)}: ${inv.streamTitle.ifBlank { getString(R.string.wt_title) }}"
+            setTextColor(Color.parseColor("#93C5FD"))
+            textSize = 12f
+            typeface = fontReg ?: android.graphics.Typeface.DEFAULT
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        val codeChip = android.widget.TextView(this).apply {
+            text = "#${inv.roomCode}"
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 11f
+            typeface = fontBold ?: android.graphics.Typeface.DEFAULT_BOLD
+            setBackgroundResource(R.drawable.wt_bg_btn_glass)
+            setPadding(dp(9), dp(4), dp(9), dp(4))
+        }
+        infoCard.addView(iconWrap)
+        infoCard.addView(infoCol)
+        infoCard.addView(codeChip)
+        root.addView(infoCard)
+
+        // Action Row: Join Now (Crimson) + Later (Glass)
+        val btnRow = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(48)
+            )
+        }
+        val btnJoin = android.widget.TextView(this).apply {
+            text = getString(R.string.common_join_now)
+            setTextColor(Color.WHITE)
+            textSize = 14.5f
+            typeface = fontBold ?: android.graphics.Typeface.DEFAULT_BOLD
+            gravity = android.view.Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_btn_crimson)
+            layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.5f).apply {
+                marginEnd = dp(10)
+            }
+            setOnClickListener {
+                sheet.dismiss()
                 kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
                     com.primeott.app.presentation.friends.FriendsManager.dismissRoomInvite(this@MainActivity, inv.inviteId)
                 }
-                startActivity(Intent(this, WatchRoomActivity::class.java).apply {
+                startActivity(Intent(this@MainActivity, WatchRoomActivity::class.java).apply {
                     putExtra(WatchRoomActivity.EXTRA_ROOM_CODE, inv.roomCode)
                 })
             }
-            .setNegativeButton(getString(R.string.common_later)) { _, _ ->
+        }
+        val btnLater = android.widget.TextView(this).apply {
+            text = getString(R.string.common_later)
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 13.5f
+            typeface = fontBold ?: android.graphics.Typeface.DEFAULT_BOLD
+            gravity = android.view.Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_btn_glass)
+            layoutParams = android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+            setOnClickListener {
+                sheet.dismiss()
                 kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
                     com.primeott.app.presentation.friends.FriendsManager.dismissRoomInvite(this@MainActivity, inv.inviteId)
                 }
             }
-            .show()
+        }
+        btnRow.addView(btnJoin)
+        btnRow.addView(btnLater)
+        root.addView(btnRow)
+
+        sheet.setContentView(root)
+        sheet.setOnShowListener {
+            sheet.findViewById<android.widget.FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)
+                ?.setBackgroundColor(Color.TRANSPARENT)
+        }
+        sheet.show()
     }
 
     override fun onDestroy() {

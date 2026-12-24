@@ -186,4 +186,22 @@
     <string name="profile_glass_icons">Glass Icons</string>
     <string name="profile_glass_icons_on">Frosted glass style enabled</string>
     <string name="profile_glass_icons_off">Classic minimal style enabled</string>
+    <string name="profile_edit_display_name">Edit Display Name</string>
+    <string name="profile_edit_display_name_sub">Shown to friends &amp; inside watch rooms; can be changed anytime</string>
+    <string name="profile_edit_display_name_hint">Display Name</string>
+    <string name="profile_edit_display_name_saved">Display name updated</string>
+    <string name="profile_edit_username">Edit Username (@)</string>
+    <string name="profile_edit_username_sub">Your unique friend handle • Can be changed once every 15 days</string>
+    <string name="profile_edit_username_hint">Username (letters &amp; numbers)</string>
+    <string name="profile_edit_username_cooldown">You can change your username once every 15 days (%1$d days left)</string>
+    <string name="profile_edit_username_invalid">Use 3-24 English letters/numbers only (a-z, 0-9, _)</string>
+    <string name="profile_edit_username_saved">Username updated successfully</string>
+    <string name="profile_edit_profile_title">Edit Profile</string>
+    <string name="profile_edit_profile_sub">Change your display name, handle, or photo</string>
+    <string name="invite_popup_badge">Watch Together Invite</string>
+    <string name="invite_popup_watching">Watching now</string>
+    <string name="wt_share_invite_text">Join me in \"%1$s\" to watch \"%2$s\" on REYZO!\n%3$s\nCode: %4$s</string>
+    <string name="wt_participant_host">Host</string>
+    <string name="wt_participant_viewer">Viewer</string>
+    <string name="wt_participant_speaking">Speaking</string>
 </resources>
