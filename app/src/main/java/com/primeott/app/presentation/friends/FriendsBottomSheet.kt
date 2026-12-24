@@ -56,11 +56,13 @@ object FriendsBottomSheet {
         val sheet = BottomSheetDialog(context)
         val screenH = context.resources.displayMetrics.heightPixels
 
+        val targetSheetHeight = (screenH * 0.84).toInt()
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = dir
             setBackgroundResource(R.drawable.wt_bg_sheet)
-            setPadding(dp(18), dp(12), dp(18), dp(22))
+            setPadding(dp(18), dp(12), dp(18), dp(20))
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, targetSheetHeight)
         }
 
         // Drag handle
@@ -194,7 +196,8 @@ object FriendsBottomSheet {
 
         val scroll = ScrollView(context).apply {
             overScrollMode = View.OVER_SCROLL_NEVER
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (screenH * 0.44).toInt())
+            isFillViewport = true
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
         }
         val listContainer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -662,10 +665,25 @@ object FriendsBottomSheet {
         }
 
         sheet.setContentView(root)
+        sheet.behavior.apply {
+            peekHeight = targetSheetHeight
+            skipCollapsed = true
+            isFitToContents = true
+            state = BottomSheetBehavior.STATE_EXPANDED
+        }
         sheet.setOnShowListener {
             val bs = sheet.findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)
-            bs?.setBackgroundColor(Color.TRANSPARENT)
-            if (bs != null) BottomSheetBehavior.from(bs).state = BottomSheetBehavior.STATE_EXPANDED
+            if (bs != null) {
+                bs.setBackgroundColor(Color.TRANSPARENT)
+                bs.layoutParams = bs.layoutParams.apply { height = targetSheetHeight }
+                bs.requestLayout()
+                BottomSheetBehavior.from(bs).apply {
+                    peekHeight = targetSheetHeight
+                    skipCollapsed = true
+                    isFitToContents = true
+                    state = BottomSheetBehavior.STATE_EXPANDED
+                }
+            }
         }
         sheet.setOnDismissListener { scope.cancel() }
         sheet.show()
