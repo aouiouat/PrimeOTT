@@ -345,11 +345,15 @@ class PlayerActivity : AppCompatActivity() {
         val ch = channel ?: return
         val currentUrl = sourcesList.getOrNull(currentSourceIndex)?.url ?: return
         Toast.makeText(this, "⏳ جاري إنشاء غرفة Watch Together...", Toast.LENGTH_SHORT).show()
+        val displayName = com.primeott.app.presentation.friends.FriendsManager.getCurrentDisplayName(this)
+            .ifBlank { SessionManager.getUserName(this) }
+        val userHandle = com.primeott.app.presentation.friends.FriendsManager.getCurrentUserKey(this)
+        val userRoomName = getString(R.string.wt_default_room_name, displayName)
         lifecycleScope.launch {
             val (ok, codeOrMsg) = OttRepository.createWatchRoom(
                 deviceId = SessionManager.getDeviceId(this@PlayerActivity),
-                userName = SessionManager.getUserName(this@PlayerActivity),
-                roomName = ch.name.take(25),
+                userName = displayName,
+                roomName = userRoomName,
                 roomIcon = "🎬",
                 isPrivate = false,
                 password = "",
@@ -358,7 +362,8 @@ class PlayerActivity : AppCompatActivity() {
                 streamId = ch.id,
                 contentTitle = ch.name,
                 contentPoster = PrimePlayerEngine.sanitizeImageUrl(ch.logoUrl),
-                streamUrl = currentUrl
+                streamUrl = currentUrl,
+                userHandle = userHandle
             )
             if (ok) {
                 startActivity(Intent(this@PlayerActivity, WatchRoomActivity::class.java).apply {

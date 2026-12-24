@@ -2313,11 +2313,16 @@ class ContentDetailActivity : AppCompatActivity() {
         val refererUrl = providerTargets.getOrNull(currentProviderIndex)?.url ?: directStream
         val customUa = SessionManager.CUSTOM_USER_AGENT
 
+        val displayName = com.primeott.app.presentation.friends.FriendsManager.getCurrentDisplayName(this)
+            .ifBlank { SessionManager.getUserName(this) }
+        val userHandle = com.primeott.app.presentation.friends.FriendsManager.getCurrentUserKey(this)
+        val userRoomName = getString(R.string.wt_default_room_name, displayName)
+
         lifecycleScope.launch {
             val (ok, codeOrErr) = OttRepository.createWatchRoom(
                 deviceId = SessionManager.getDeviceId(this@ContentDetailActivity),
-                userName = SessionManager.getUserName(this@ContentDetailActivity),
-                roomName = "غرفة ${vod.title.take(22)}",
+                userName = displayName,
+                roomName = userRoomName,
                 roomIcon = "🎬",
                 isPrivate = false,
                 password = "",
@@ -2326,14 +2331,15 @@ class ContentDetailActivity : AppCompatActivity() {
                 streamId = vod.id,
                 contentTitle = vod.title,
                 contentPoster = vod.posterUrl,
-                streamUrl = directStream
+                streamUrl = directStream,
+                userHandle = userHandle
             )
 
             playerEngine.pauseAndReleaseSocket()
 
             startActivity(Intent(this@ContentDetailActivity, WatchRoomActivity::class.java).apply {
                 putExtra(WatchRoomActivity.EXTRA_ROOM_CODE, if (ok) codeOrErr else "")
-                putExtra(WatchRoomActivity.EXTRA_ROOM_NAME, "غرفة ${vod.title.take(22)}")
+                putExtra(WatchRoomActivity.EXTRA_ROOM_NAME, userRoomName)
                 putExtra(WatchRoomActivity.EXTRA_STREAM_URL, directStream)
                 putExtra(WatchRoomActivity.EXTRA_STREAM_TITLE, vod.title)
                 putExtra(WatchRoomActivity.EXTRA_IS_HOST, true)

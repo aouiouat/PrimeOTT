@@ -286,11 +286,16 @@ class LiveTvFragment : Fragment() {
         binding.btnInlineWatchParty.setOnClickListener {
             val ch = currentPlayingChannel ?: return@setOnClickListener
             val url = currentSources.getOrNull(currentSourceIndex)?.url ?: ch.streamUrls.firstOrNull() ?: ""
+            val ctx = requireContext()
+            val displayName = com.primeott.app.presentation.friends.FriendsManager.getCurrentDisplayName(ctx)
+                .ifBlank { SessionManager.getUserName(ctx) }
+            val userHandle = com.primeott.app.presentation.friends.FriendsManager.getCurrentUserKey(ctx)
+            val userRoomName = getString(R.string.wt_default_room_name, displayName)
             viewLifecycleOwner.lifecycleScope.launch {
                 val (ok, code) = OttRepository.createWatchRoom(
-                    deviceId = SessionManager.getDeviceId(requireContext()),
-                    userName = SessionManager.getUserName(requireContext()),
-                    roomName = ch.name,
+                    deviceId = SessionManager.getDeviceId(ctx),
+                    userName = displayName,
+                    roomName = userRoomName,
                     roomIcon = "📺",
                     isPrivate = false,
                     password = "",
@@ -299,7 +304,8 @@ class LiveTvFragment : Fragment() {
                     streamId = ch.id,
                     contentTitle = ch.name,
                     contentPoster = PrimePlayerEngine.sanitizeImageUrl(ch.logoUrl),
-                    streamUrl = url
+                    streamUrl = url,
+                    userHandle = userHandle
                 )
                 if (ok) {
                     if (isInlineFullscreen) setFullscreenMode(false)
