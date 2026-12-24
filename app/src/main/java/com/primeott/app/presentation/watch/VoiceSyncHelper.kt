@@ -26,7 +26,7 @@ object VoiceSyncHelper {
         .writeTimeout(4, TimeUnit.SECONDS)
         .build()
 
-    var baseUrl: String = com.primeott.app.core.AppConfig.API_BASE_URL
+    var baseUrl: String = com.primeott.app.core.AppConfig.REYZO_API_URL
 
     fun pushAudioChunk(
         roomId: String,

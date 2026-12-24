@@ -26,7 +26,7 @@ android {
         versionName = "2.7.0"
 
         buildConfigField("String", "API_BASE_URL", "\"${secret("API_BASE_URL", "https://prime-ott-panel.prime-ott-stream.workers.dev")}\"")
-        buildConfigField("String", "SOCIAL_API_URL", "\"${secret("SOCIAL_API_URL", "https://prime-ott-friends.adilougm.workers.dev")}\"")
+        buildConfigField("String", "SOCIAL_API_URL", "\"${secret("SOCIAL_API_URL", "https://reyzo-api.reyzo-app.workers.dev")}\"")
         buildConfigField("String", "TMDB_API_KEY", "\"${secret("TMDB_API_KEY", "8265bd1679663a7ea12ac168da84d2e8")}\"")
         buildConfigField("String", "TMDB_API_KEY_ALT", "\"${secret("TMDB_API_KEY_ALT", "8476a7ab80ad76f0936744df0430e67c")}\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${secret("GOOGLE_WEB_CLIENT_ID", "")}\"")

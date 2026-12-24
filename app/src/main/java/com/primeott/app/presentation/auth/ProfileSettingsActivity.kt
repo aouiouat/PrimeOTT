@@ -107,13 +107,22 @@ object ProfileSettingsBinder {
 
                 if (emailToSync.isNotEmpty() && !emailToSync.endsWith("@royaltv.local")) {
                     val syncPayload = JSONObject(u.toString())
+                    val jwt = prefs.getString("auth_jwt_token", "") ?: ""
                     Thread {
                         try {
-                            val req = Request.Builder()
-                                .url("${AppConfig.API_BASE_URL}/user/profile")
+                            val reqBuilder = Request.Builder()
+                                .url("${AppConfig.REYZO_API_URL}/user/profile")
                                 .post(syncPayload.toString().toRequestBody("application/json".toMediaTypeOrNull()))
-                                .build()
-                            httpClient.newCall(req).execute().close()
+                            if (jwt.isNotEmpty()) reqBuilder.header("Authorization", "Bearer $jwt")
+                            httpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                                val raw = resp.body?.string() ?: ""
+                                if (resp.isSuccessful && raw.contains("\"token\"")) {
+                                    val newJwt = runCatching { JSONObject(raw).optString("token", "") }.getOrDefault("")
+                                    if (newJwt.isNotEmpty()) {
+                                        prefs.edit().putString("auth_jwt_token", newJwt).apply()
+                                    }
+                                }
+                            }
                         } catch (_: Exception) {}
                     }.start()
                 }
@@ -390,6 +399,7 @@ object ProfileSettingsBinder {
                 }
 
                 if (currentEmail.isNotEmpty() && !currentEmail.endsWith("@royaltv.local")) {
+                    val jwt = prefs.getString("auth_jwt_token", "") ?: ""
                     Thread {
                         try {
                             val payload = JSONObject().apply {
@@ -397,11 +407,11 @@ object ProfileSettingsBinder {
                                 put("username", currentUsername)
                                 put("password", p1)
                             }
-                            val req = Request.Builder()
-                                .url("${AppConfig.API_BASE_URL}/auth/register")
+                            val reqBuilder = Request.Builder()
+                                .url("${AppConfig.REYZO_API_URL}/user/profile")
                                 .post(payload.toString().toRequestBody("application/json".toMediaTypeOrNull()))
-                                .build()
-                            httpClient.newCall(req).execute().close()
+                            if (jwt.isNotEmpty()) reqBuilder.header("Authorization", "Bearer $jwt")
+                            httpClient.newCall(reqBuilder.build()).execute().close()
                         } catch (_: Exception) {}
                     }.start()
                 }
@@ -757,6 +767,7 @@ object ProfileSettingsBinder {
                         .putBoolean("is_guest", false)
                         .remove("current_user")
                         .remove("current_account_email")
+                        .remove("auth_jwt_token")
                         .apply()
                     val i = Intent(hostContext, LoginActivity::class.java).apply {
                         putExtra("force_login", true)

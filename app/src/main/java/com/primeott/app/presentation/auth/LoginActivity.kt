@@ -32,7 +32,7 @@ class LoginActivity : AppCompatActivity() {
     private var isPasswordVisible = false
     private lateinit var tvAuthMessageBanner: TextView
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val workerUrl = com.primeott.app.core.AppConfig.API_BASE_URL
+    private val workerUrl = com.primeott.app.core.AppConfig.REYZO_API_URL
 
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(7, TimeUnit.SECONDS)
@@ -187,6 +187,10 @@ class LoginActivity : AppCompatActivity() {
                                 val json = JSONObject(bodyStr)
                                 cloudVerified = true
                                 cloudUserObj = json.optJSONObject("user")
+                                val jwt = json.optString("token", "")
+                                if (jwt.isNotEmpty()) {
+                                    prefs.edit().putString("auth_jwt_token", jwt).apply()
+                                }
                             }
                         }
                     } catch (_: Exception) {}
@@ -799,7 +803,12 @@ class LoginActivity : AppCompatActivity() {
                 httpClient.newCall(req).execute().use { resp ->
                     val bodyStr = resp.body?.string() ?: ""
                     if (resp.isSuccessful && bodyStr.contains("\"success\":true")) {
-                        cloudUserObj = JSONObject(bodyStr).optJSONObject("user")
+                        val json = JSONObject(bodyStr)
+                        cloudUserObj = json.optJSONObject("user")
+                        val jwt = json.optString("token", "")
+                        if (jwt.isNotEmpty()) {
+                            prefs.edit().putString("auth_jwt_token", jwt).apply()
+                        }
                     }
                 }
             } catch (_: Exception) {}

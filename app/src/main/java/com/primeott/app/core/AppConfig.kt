@@ -11,11 +11,12 @@ import java.util.Locale
  * القيم تُحقن وقت البناء عبر BuildConfig (من secrets.properties أو القيم الافتراضية في app/build.gradle.kts).
  */
 object AppConfig {
-    /** رابط Cloudflare Worker (لوحة التحكم / API) */
+    /** رابط خادم الكتالوج والقنوات المؤقت (/api/app/config, /api/v2/*) */
     const val API_BASE_URL: String = BuildConfig.API_BASE_URL
 
-    /** رابط Cloudflare Worker الخاص بنظام الأصدقاء والحالة المباشرة ودعوات الغرف */
+    /** رابط الخادم الموحد الجديد reyzo-api (المصادقة، الأصدقاء، الغرف، الصوت، الصور، واستعادة كلمة السر) */
     const val SOCIAL_API_URL: String = BuildConfig.SOCIAL_API_URL
+    const val REYZO_API_URL: String = BuildConfig.SOCIAL_API_URL
 
     /** مفتاح TMDB الأساسي (الكتالوج، البحث، التفاصيل) */
     const val TMDB_API_KEY: String = BuildConfig.TMDB_API_KEY

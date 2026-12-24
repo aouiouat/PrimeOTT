@@ -41,7 +41,7 @@ class RegisterActivity : AppCompatActivity() {
     private lateinit var tvRegMessageBanner: TextView
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val workerUrl = com.primeott.app.core.AppConfig.API_BASE_URL
+    private val workerUrl = com.primeott.app.core.AppConfig.REYZO_API_URL
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(7, TimeUnit.SECONDS)
         .readTimeout(7, TimeUnit.SECONDS)
@@ -234,7 +234,15 @@ class RegisterActivity : AppCompatActivity() {
                         .url("$workerUrl/auth/register")
                         .post(newUser.toString().toRequestBody("application/json".toMediaTypeOrNull()))
                         .build()
-                    httpClient.newCall(req).execute().close()
+                    httpClient.newCall(req).execute().use { resp ->
+                        val bodyStr = resp.body?.string() ?: ""
+                        if (resp.isSuccessful && bodyStr.contains("\"success\":true")) {
+                            val jwt = runCatching { JSONObject(bodyStr).optString("token", "") }.getOrDefault("")
+                            if (jwt.isNotEmpty()) {
+                                prefs.edit().putString("auth_jwt_token", jwt).apply()
+                            }
+                        }
+                    }
                 } catch (_: Exception) {}
 
                 mainHandler.post {
