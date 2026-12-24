@@ -70,16 +70,23 @@
 
 ---
 
-## REYZO v2.8.0 — Unified Backend Migration Progress (`reyzo-api`)
+## REYZO v2.8.0 — Unified Backend Migration (`reyzo-api`) — ALL COMPLETED ✅
+- **Current Version:** `v2.8.0` (`versionCode = 18`)
 - **Live Worker URL:** `https://reyzo-api.reyzo-app.workers.dev`
 - **D1 Database:** `reyzo-db` (`69ae347a-aeb4-494e-bbcb-761a74681832`, region `WEUR`)
 - **Panel Catalog Worker (kept temporarily for `/api/app/config`, `/api/v2/*`):** `https://prime-ott-panel.prime-ott-stream.workers.dev`
+- **APK Size:** `9.7 MB` (`isMinifyEnabled = false`)
+- **APK SHA-256:** `8f117b01cae3f38ca5130577f98b213951bf39639fc9b464e93d217dd248e000`
+- **Direct APK Link:** https://github.com/makhloufadel2002-dotcom/PrimeOTT/raw/v2.8.0/REYZO-v2.8.0.apk
+- **GitHub Release:** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/tag/v2.8.0
 - [x] **Step 1:** تفعيل Subdomain (`reyzo-app.workers.dev`) وإنشاء قاعدة البيانات `reyzo-db` على Cloudflare D1.
 - [x] **Step 2:** إنشاء الخادم الموحد `reyzo-api/` (`wrangler.toml`, `schema.sql`, `src/index.js`) بدون KV (PBKDF2 + HS256 JWT + Google ID Token + Brevo OTP + Presence في ذاكرة DO + الغرف والصوت WebSocket).
 - [x] **Step 3:** تطبيق `schema.sql` على D1 (`5 tables` في `WEUR`)، نشر `reyzo-api` على `https://reyzo-api.reyzo-app.workers.dev`، وضبط الأسرار (`JWT_SECRET`, `GOOGLE_WEB_CLIENT_ID`, `BREVO_API_KEY`, `EMAIL_FROM`).
 - [x] **Step 4:** تحديث تطبيق الأندرويد ليربط المصادقة والبروفايل والأصدقاء والغرف والصور واستعادة كلمة السر بـ `https://reyzo-api.reyzo-app.workers.dev` (مع حفظ وإرسال JWT Bearer Token) والإبقاء على `prime-ott-panel` للكتالوج فقط + إضافة `GOOGLE_WEB_CLIENT_ID` في `secrets.properties` المحلي (المتجاهل في Git).
-- [ ] **Step 5:** فحص مسارات `reyzo-api` الحية، رفع الإصدار إلى `v2.8.0` (`versionCode = 18`)، بناء الـ APK ورفعه على GitHub Releases.
+- [x] **Step 5:** فحص حي ناجح لكل مسارات `reyzo-api`، رفع الإصدار إلى `v2.8.0` (`versionCode = 18`)، بناء الـ APK مع `GOOGLE_WEB_CLIENT_ID` الحقيقي، ورفعه على GitHub Releases (`v2.8.0`).
 
-### Next Step
-تنفيذ فحص حي لمسارات `reyzo-api` (التسجيل، تسجيل الدخول + JWT، Presence بدون KV، الغرف)، رفع الإصدار إلى `v2.8.0` (`versionCode = 18`)، بناء الـ APK ورفعه على GitHub Releases.
+### Next Step (Optional Follow-ups)
+- التأكد في Google Cloud Console أن بصمة SHA-1 لبناء هذا الـ APK (`F3:6B:C3:FB:30:7D:2F:BC:A5:B6:FB:E4:FF:D9:9A:0F:F2:2E:72:3F`) مسجّلة في Android OAuth Client (مع `com.primeott.app`) حتى تعمل نافذة Google Sign-In الحديثة فوراً على هذا الـ APK.
+- التأكد في حساب Brevo أن بريد المرسل `reyzonsupport@gmail.com` موثّق (Verified Sender) لإرسال رموز استعادة كلمة السر.
+- تدوير مفاتيح API (`CLOUDFLARE_API_TOKEN` و`BREVO_API_KEY`) كإجراء أمني إضافي بعد إكمال الإعداد.
 
