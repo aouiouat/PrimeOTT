@@ -26,3 +26,46 @@
    - تسجيل `package name` (`com.primeott.app`) وبصمات **SHA-1** (Debug + Release + Play App Signing) في Google Cloud / Firebase.
 2. **Cloudflare Worker (لتفعيل إرسال بريد رمز التحقق لاستعادة كلمة السر):**
    - نشر التحديث الجديد لـ `prime_social_worker.js` (و/أو `cloudflare_worker.js`) عبر Wrangler وإضافة سر `RESEND_API_KEY` (أو `BREVO_API_KEY`) و`EMAIL_FROM`.
+
+---
+
+## Architecture Audit & Unified Cloud Plan (بانتظار موافقة المالك قبل التنفيذ)
+
+### 1. الوضع الحالي للتخزين والخدمات (فحص v2.7.0)
+- **لا يوجد Supabase ولا Firebase في المشروع حالياً.**
+- **خادم 1 (`prime-ott-panel.prime-ott-stream.workers.dev` — `cloudflare_worker.js` + `wrangler.toml`):**
+  - يستخدم `ROYAL_KV` لتخزين `user:<email>` و`user:<username>` (كلمات السر كنص صريح بدون Hashing) و`reset_otp:<email>`، إضافة لمسارات قديمة مكررة للأصدقاء والغرف (`social:*`, `presence:*`, `/rooms/*`, `/voice/*`).
+  - **تحذير:** النسخة المنشورة فعلياً على `prime-ott-panel` تحوي أيضاً `/api/app/config`, `/api/app/activate`, `/api/v2/catalog`, `/api/v2/subtitles`, `/api/v2/vod-stream` وغير موجودة داخل `cloudflare_worker.js` في المستودع.
+- **خادم 2 (`prime-ott-friends.adilougm.workers.dev` — `prime_social_worker.js` بدون `wrangler.toml`):**
+  - `PRIME_SOCIAL_KV`: يخزن `social:<user>`, `presence:<user>` (TTL 180s), `email_map:<email>`, `avatar:<user>` (Base64 حتى 45KB), `reset_otp:<email>`.
+  - Durable Object `ROOM_HUB` (`RoomHubDO`): سجل الغرف العالمي `__ROOMS_REGISTRY__` (`room:<CODE>` + المشاركون + آخر 60 رسالة) + WebSocket لحظي لكل غرفة (صوت 8kHz u-law + مزامنة + دردشة + كتابة).
+- **التخزين المحلي على الأندرويد:**
+  - 6 ملفات `SharedPreferences` متفرقة (`royal_auth_prefs`, `prime_ott_secure_prefs`, `prime_ott_prefs`, `watch_together_prefs`, `reyzo_friends_cache`, `prime_sub_style_prefs`) + ملفات `reyzo_avatar_<key>.jpg` في `filesDir`.
+- **APIs خارجية:** TMDB (قراءة الكتالوج)، Xtream/Panel (القنوات)، مزوّدو VOD والترجمة (`sub.wyzie.ru`, `opensubtitles-v3.strem.io`)، وResend/Brevo (مجهّز في الكود للبريد ولم يُربط بعد).
+
+### 2. المخاطر والتشتت الحقيقي في الوضع الحالي
+- **استنزاف حد Cloudflare KV المجاني (`1,000 كتابة/يوم`):** `/friends/heartbeat` يكتب مرتين في KV (`presence:*` + `email_map:*`) كل 20 ثانية في `MainActivity` وكل 8 ثوانٍ داخل `WatchRoomActivity` (~900 كتابة/ساعة لمستخدم واحد داخل غرفة -> 2-3 مستخدمين ينهون الحصة اليومية كاملة في أقل من 30 دقيقة!).
+- **انقسام وتكرار على حسابين Cloudflare مختلفين:** `prime-ott-panel` مقابل `prime-ott-friends` مع تداخل مسارات واضطرار `prime_social_worker.js` لمخاطبة `prime-ott-panel` عبر HTTP.
+- **مخاطر أمنية:** كلمات سر نص صريح في KV و`royal_auth_prefs`، وغياب JWT لحماية `/user/profile` و`/friends/*` و`/user/avatar`.
+
+### 3. الخطة الموصى بها (بنية موحدة ونظيفة على حساب Cloudflare واحد)
+- **نُبقي ونوحّد على:**
+  1. **Cloudflare Worker واحد موحد** بملف `wrangler.toml` نظيف (يضم Auth + Friends + Watch Rooms + App Config/Catalog).
+  2. **Cloudflare D1 (SQLite — مجاني: 100,000 كتابة/يوم، 5 مليون قراءة/يوم، 5GB):** للمستخدمين (بكلمات سر مشفّرة PBKDF2/SHA-256 + جلسات JWT)، الأصدقاء والطلبات والدعوات، رموز OTP، وإعدادات التطبيق/الكتالوج.
+  3. **Cloudflare Durable Object (`RoomHubDO`):** للغرف النشطة، **حالة الأونلاين (Presence) في الذاكرة بدلاً من KV (0 كتابات KV)**، وبث WebSocket للصوت والدردشة والمزامنة.
+  4. **Cloudflare R2 (مجاني 10GB بدون رسوم نقل) — أو D1 مؤقتاً:** لصور البروفايل (`avatars/<userId>.jpg`) برابط مباشر بدلاً من Base64 داخل KV.
+  5. **Google Cloud OAuth (Web + Android Client)** لـ Credential Manager + **Resend أو Brevo** لإيميل رمز التحقق فقط.
+- **نستغني عن:** KV للـ Presence والمستخدمين، ازدواجية الـ 2 Workers، إضافة Supabase أو Firebase، وتخزين كلمات السر محلياً في `registered_users`.
+
+### 4. قائمة المفاتيح والمتغيرات عند الانتقال لحسابات نظيفة
+- **داخل Android (`secrets.properties` — غير مرفوع على Git):**
+  - `API_BASE_URL`, `SOCIAL_API_URL` (رابط الـ Worker الموحد الجديد)
+  - `GOOGLE_WEB_CLIENT_ID` (من Google Cloud OAuth Web Client)
+  - `TMDB_API_KEY`, `TMDB_API_KEY_ALT`
+  - (اختياري للنشر) `RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`
+- **على Cloudflare Worker (`wrangler secret put` / Dashboard Secrets):**
+  - `JWT_SECRET`, `GOOGLE_WEB_CLIENT_ID`, `RESEND_API_KEY` (أو `BREVO_API_KEY`), `EMAIL_FROM`
+- **للنشر فقط (خارج الكود):** `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`
+- **في Google Cloud Console:** Package `com.primeott.app` + Android SHA-1 (Debug / Release / Play App Signing) + Web Client ID.
+- **الحالة:** بانتظار موافقة المالك قبل تعديل أي كود أو ترحيل البيانات.
+
