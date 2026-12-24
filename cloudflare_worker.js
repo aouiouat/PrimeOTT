@@ -128,6 +128,9 @@ export default {
         if (!email) return jsonResp({ success: false, message: "Email required" }, 400);
 
         let user = await getUserFromCloud(env, email);
+        const incomingIdToken = body.idToken || body.oauthToken || "GOOGLE_AUTHORIZED";
+        const incomingDisplayName = (body.fullName || body.displayName || "").toString().trim();
+        const incomingPhoto = (body.photoUri || "").toString().trim();
         if (!user) {
           let baseUsername = email.split("@")[0];
           let existingByU = await getUserFromCloud(env, baseUsername);
@@ -137,12 +140,12 @@ export default {
           user = {
             email,
             username: baseUsername,
-            fullName: baseUsername,
+            fullName: incomingDisplayName || baseUsername,
             password: "GOOGLE_OAUTH_ONLY",
             hasPassword: false,
-            oauthToken: body.oauthToken || "GOOGLE_AUTHORIZED",
+            oauthToken: incomingIdToken,
             avatar: "👑",
-            photoUri: "",
+            photoUri: incomingPhoto,
             prefQualityIdx: 0,
             notifEnabled: true,
             voiceClear: true,
@@ -150,6 +153,11 @@ export default {
             appLang: "ar",
             updatedAt: Date.now()
           };
+          await saveUserToCloud(env, user);
+        } else if (incomingIdToken) {
+          user.oauthToken = incomingIdToken;
+          if (!user.photoUri && incomingPhoto) user.photoUri = incomingPhoto;
+          user.updatedAt = Date.now();
           await saveUserToCloud(env, user);
         }
         return jsonResp({ success: true, user });

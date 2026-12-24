@@ -232,4 +232,8 @@
     <string name="auth_forgot_success">Mot de passe mis à jour ! Vous pouvez vous connecter.</string>
     <string name="auth_forgot_google_only">Ce compte utilise Google. Connectez-vous avec Google puis définissez un mot de passe dans le profil.</string>
     <string name="auth_forgot_service_unavailable">L\'envoi d\'e-mails n\'est pas encore configuré sur le serveur. Contactez le support.</string>
+    <string name="auth_google_cancelled">Connexion avec Google annulée</string>
+    <string name="auth_google_no_account">Aucun compte Google trouvé sur cet appareil. Ajoutez un compte Google dans les paramètres.</string>
+    <string name="auth_google_missing_client_id">GOOGLE_WEB_CLIENT_ID n\'est pas encore configuré dans secrets.properties.</string>
+    <string name="auth_google_error">Échec de la connexion Google : %1$s</string>
 </resources>

@@ -232,4 +232,8 @@
     <string name="auth_forgot_success">Password updated successfully! You can sign in now.</string>
     <string name="auth_forgot_google_only">This account uses Google Sign-In. Sign in with Google, then you can set a password in Profile.</string>
     <string name="auth_forgot_service_unavailable">Email delivery is not configured on the server yet. Please contact support.</string>
+    <string name="auth_google_cancelled">Google Sign-In was cancelled</string>
+    <string name="auth_google_no_account">No Google account found on this device. Please add a Google account in Settings first.</string>
+    <string name="auth_google_missing_client_id">GOOGLE_WEB_CLIENT_ID is not configured in secrets.properties yet.</string>
+    <string name="auth_google_error">Google Sign-In failed: %1$s</string>
 </resources>

@@ -13,8 +13,8 @@
 - [x] **Task 5:** قفل واجهة المشاهدة الجماعية للزوار (Guest) مع شاشة قفل زجاجية أنيقة وزر «تسجيل الدخول / إنشاء حساب» وحماية كل نقاط الدخول (التبويب، الروابط المباشرة، الأفلام، والقنوات).
 - [x] **Task 6:** توسيع وتحسين واجهة تسجيل الخروج (`Logout Sheet`) وجميع نوافذ الإعدادات السفلية بعرض الشاشة الكامل وتصميم متوازن ومترجم (AR/FR/EN).
 - [x] **Task 7:** إعادة تصميم شاشة استعادة كلمة السر (`showForgotPasswordBottomSheet`) وإصلاح ثغرة كشف كلمة السر الفادحة نهائياً، مع تدفق آمن من خطوتين (إرسال رمز تحقق من 6 أرقام + رابط إلى البريد عبر `/auth/forgot-password` و`/auth/reset-password` في Worker مع صلاحية 10 دقائق وحد محاولات).
-- [ ] **Task 8:** استبدال منتقي حساب Google القديم (`AccountPicker`) بـ **Android Credential Manager** الحديث (Sign in with Google bottom sheet) لتسجيل الدخول وإنشاء الحساب مع `GOOGLE_WEB_CLIENT_ID` ومعالجة كل الحالات.
+- [x] **Task 8:** استبدال منتقي حساب Google القديم (`AccountPicker` / `AccountManager`) بـ **Android Credential Manager** الحديث (`androidx.credentials` + `googleid` عبر `GoogleCredentialAuthHelper`) لكل من تسجيل الدخول وإنشاء الحساب، مع `GOOGLE_WEB_CLIENT_ID` من `secrets.properties` (بدون اختراع أي ID) ومعالجة حالات الإلغاء/عدم وجود حساب/الأخطاء.
 - [ ] **Task 9:** رفع الإصدار إلى `v2.7.0` (`versionCode = 17`)، بناء الـ APK، رفعه على GitHub (`apk-releases` + Release)، وتوثيق إعدادات Google Cloud / Firebase المطلوبة.
 
 ## Next Step
-البدء بـ **Task 8**: استبدال `AccountPicker` / `AccountManager` بـ **Android Credential Manager** + `googleid` (`GetSignInWithGoogleOption` / `GetGoogleIdOption`) في تسجيل الدخول وإنشاء الحساب مع `GOOGLE_WEB_CLIENT_ID`.
+البدء بـ **Task 9**: رفع الإصدار إلى `2.7.0` (`versionCode = 17`)، تنفيذ `./gradlew assembleRelease` وإصلاح أي أخطاء بناء، رفع الـ APK على GitHub Releases (`v2.7.0`)، وتحديث `HANDOFF.md` النهائي.

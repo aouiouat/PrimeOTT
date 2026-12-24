@@ -18,7 +18,9 @@ import android.view.View
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import com.primeott.app.R
+import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -253,11 +255,36 @@ class RegisterActivity : AppCompatActivity() {
         }
 
         btnRegGoogleSignIn.setOnClickListener {
-            startActivity(Intent(this, LoginActivity::class.java).apply {
-                putExtra("trigger_google_signin", true)
-                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            })
-            finish()
+            if (!isInternetAvailable()) {
+                showSystemMessage(getString(R.string.common_no_internet), isError = true)
+                return@setOnClickListener
+            }
+            lifecycleScope.launch {
+                when (val res = GoogleCredentialAuthHelper.signInWithGoogle(this@RegisterActivity)) {
+                    is GoogleAuthResult.Success -> {
+                        startActivity(Intent(this@RegisterActivity, LoginActivity::class.java).apply {
+                            putExtra("google_email", res.email)
+                            putExtra("google_id_token", res.idToken)
+                            putExtra("google_display_name", res.displayName)
+                            putExtra("google_photo_url", res.profilePictureUrl)
+                            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        })
+                        finish()
+                    }
+                    GoogleAuthResult.Cancelled -> {
+                        showSystemMessage(getString(R.string.auth_google_cancelled), isError = false)
+                    }
+                    GoogleAuthResult.NoAccount -> {
+                        showSystemMessage(getString(R.string.auth_google_no_account), isError = true)
+                    }
+                    GoogleAuthResult.MissingClientId -> {
+                        showSystemMessage(getString(R.string.auth_google_missing_client_id), isError = true)
+                    }
+                    is GoogleAuthResult.Error -> {
+                        showSystemMessage(getString(R.string.auth_google_error, res.message), isError = true)
+                    }
+                }
+            }
         }
         tvAlreadyHaveAccountLogin.setOnClickListener { finish() }
         btnTopBackToLogin.setOnClickListener { finish() }

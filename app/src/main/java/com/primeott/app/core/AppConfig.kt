@@ -23,6 +23,9 @@ object AppConfig {
     /** مفتاح TMDB الثانوي (استخراج السيرفرات وصفحة التفاصيل) */
     const val TMDB_API_KEY_ALT: String = BuildConfig.TMDB_API_KEY_ALT
 
+    /** معرّف Web Client ID من Google Cloud / Firebase لتسجيل الدخول عبر Credential Manager */
+    const val GOOGLE_WEB_CLIENT_ID: String = BuildConfig.GOOGLE_WEB_CLIENT_ID
+
     const val TMDB_API_BASE = "https://api.themoviedb.org/3"
     const val TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p"
 

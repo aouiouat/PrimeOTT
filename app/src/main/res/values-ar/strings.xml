@@ -232,4 +232,8 @@
     <string name="auth_forgot_success">تم تغيير كلمة المرور بنجاح! يمكنك تسجيل الدخول الآن.</string>
     <string name="auth_forgot_google_only">هذا الحساب مرتبط بـ Google، سجّل الدخول عبر Google ثم يمكنك إنشاء كلمة مرور من الملف الشخصي.</string>
     <string name="auth_forgot_service_unavailable">خدمة إرسال البريد غير مفعّلة على الخادم بعد، يرجى التواصل مع الدعم.</string>
+    <string name="auth_google_cancelled">تم إلغاء تسجيل الدخول عبر Google</string>
+    <string name="auth_google_no_account">لا يوجد حساب Google مسجّل على هذا الجهاز، يرجى إضافة حساب Google من إعدادات الهاتف أولاً.</string>
+    <string name="auth_google_missing_client_id">لم يتم إعداد GOOGLE_WEB_CLIENT_ID في ملف secrets.properties بعد.</string>
+    <string name="auth_google_error">تعذّر تسجيل الدخول عبر Google: %1$s</string>
 </resources>

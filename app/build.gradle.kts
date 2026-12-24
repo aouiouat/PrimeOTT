@@ -29,6 +29,7 @@ android {
         buildConfigField("String", "SOCIAL_API_URL", "\"${secret("SOCIAL_API_URL", "https://prime-ott-friends.adilougm.workers.dev")}\"")
         buildConfigField("String", "TMDB_API_KEY", "\"${secret("TMDB_API_KEY", "8265bd1679663a7ea12ac168da84d2e8")}\"")
         buildConfigField("String", "TMDB_API_KEY_ALT", "\"${secret("TMDB_API_KEY_ALT", "8476a7ab80ad76f0936744df0430e67c")}\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${secret("GOOGLE_WEB_CLIENT_ID", "")}\"")
     }
 
     signingConfigs {
@@ -100,8 +101,10 @@ dependencies {
     // Glide
     implementation("com.github.bumptech.glide:glide:4.16.0")
 
-    // Google Play Services Auth (Official Google Account Picker with profile photos)
-    implementation("com.google.android.gms:play-services-auth:21.2.0")
+    // Android Credential Manager + Sign in with Google (official modern Google Sign-In bottom sheet)
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
 }
 
 // فرض إصدارات مستقرة ومتوافقة لمنع أي مكتبة حديثة من رفع المتطلبات
