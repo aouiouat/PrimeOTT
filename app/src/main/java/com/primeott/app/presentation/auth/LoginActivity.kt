@@ -120,6 +120,19 @@ class LoginActivity : AppCompatActivity() {
             etPassword.setSelection(etPassword.text.length)
         }
 
+        // مزامنة إعدادات التطبيق عن بُعد لتطبيق Feature Flags (الزائر / Google / التسجيل)
+        lifecycleScope.launch {
+            com.primeott.app.data.repository.OttRepository.syncWithCloudflare()
+            if (!isFinishing && !isDestroyed) {
+                btnContinueAsGuest.visibility =
+                    if (com.primeott.app.data.remote.SessionManager.GUEST_MODE_ENABLED) View.VISIBLE else View.GONE
+                btnGoogleSignIn.visibility =
+                    if (com.primeott.app.data.remote.SessionManager.GOOGLE_SIGNIN_ENABLED) View.VISIBLE else View.GONE
+                btnOpenCreateAccount.visibility =
+                    if (com.primeott.app.data.remote.SessionManager.REGISTRATION_ENABLED) View.VISIBLE else View.GONE
+            }
+        }
+
         // تسجيل الدخول بواسطة (اسم المستخدم + كلمة المرور) أو (الإيميل + كلمة المرور)
         btnLoginSubmit.setOnClickListener {
             if (!isInternetAvailable()) {
@@ -169,8 +182,9 @@ class LoginActivity : AppCompatActivity() {
 
                 var cloudVerified = false
                 var cloudUserObj: JSONObject? = null
+                var bannedErrorMsg: String? = null
 
-                if (matchedAccount == null && !googleOnlyNoPass) {
+                if (!googleOnlyNoPass) {
                     try {
                         val payload = JSONObject().apply {
                             put("username", loginInput)
@@ -183,13 +197,22 @@ class LoginActivity : AppCompatActivity() {
 
                         httpClient.newCall(req).execute().use { resp ->
                             val bodyStr = resp.body?.string() ?: ""
-                            if (resp.isSuccessful && bodyStr.contains("\"success\":true")) {
-                                val json = JSONObject(bodyStr)
+                            val json = runCatching { JSONObject(bodyStr) }.getOrNull()
+                            if (resp.code == 403 && json != null && (json.optBoolean("banned", false) || json.optString("errorType") == "BANNED")) {
+                                val reason = json.optString("banReason", "")
+                                bannedErrorMsg = if (reason.isNotBlank()) "🚫 تم حظر حسابك: $reason" else "🚫 تم حظر حسابك من قِبل الإدارة"
+                            } else if (resp.isSuccessful && json != null && json.optBoolean("success", false)) {
                                 cloudVerified = true
                                 cloudUserObj = json.optJSONObject("user")
                                 val jwt = json.optString("token", "")
-                                if (jwt.isNotEmpty()) {
-                                    prefs.edit().putString("auth_jwt_token", jwt).apply()
+                                val role = cloudUserObj?.optString("role", "USER") ?: "USER"
+                                com.primeott.app.data.remote.SessionManager.CURRENT_USER_ROLE = role
+                                com.primeott.app.data.remote.SessionManager.ACCOUNT_BANNED = false
+                                com.primeott.app.data.remote.SessionManager.ACCOUNT_BAN_REASON = ""
+                                prefs.edit().apply {
+                                    if (jwt.isNotEmpty()) putString("auth_jwt_token", jwt)
+                                    putString("current_role", role)
+                                    apply()
                                 }
                             }
                         }
@@ -199,6 +222,11 @@ class LoginActivity : AppCompatActivity() {
                 mainHandler.post {
                     btnLoginSubmit.isEnabled = true
                     btnLoginSubmit.text = getString(R.string.auth_login_cta)
+
+                    if (bannedErrorMsg != null) {
+                        showSystemMessage(bannedErrorMsg!!, isError = true)
+                        return@post
+                    }
 
                     if (googleOnlyNoPass) {
                         showSystemMessage("ℹ️ هذا الحساب مسجل عبر Google ولم تُعيّن له كلمة مرور بعد. ادخل عبر زر Google ثم أنشئ كلمة مرور من البروفايل.", isError = true)
@@ -214,11 +242,11 @@ class LoginActivity : AppCompatActivity() {
                         return@post
                     }
 
-                    val finalUsername = matchedAccount?.optString("username")
-                        ?: cloudUserObj?.optString("username")
+                    val finalUsername = cloudUserObj?.optString("username")?.takeIf { it.isNotBlank() }
+                        ?: matchedAccount?.optString("username")
                         ?: loginInput.substringBefore("@")
-                    val finalEmail = (matchedAccount?.optString("email")
-                        ?: cloudUserObj?.optString("email")
+                    val finalEmail = (cloudUserObj?.optString("email")?.takeIf { it.isNotBlank() }
+                        ?: matchedAccount?.optString("email")
                         ?: if (loginInput.contains("@")) loginInput else "$finalUsername@royaltv.local").lowercase(Locale.US)
 
                     // إذا جاء من السحابة ولم يكن مخزناً محلياً، نحفظه في قائمة الحسابات المعزولة
@@ -226,11 +254,11 @@ class LoginActivity : AppCompatActivity() {
                         val newAcc = JSONObject().apply {
                             put("email", finalEmail)
                             put("username", finalUsername)
-                            put("fullName", finalUsername)
+                            put("fullName", cloudUserObj?.optString("fullName", finalUsername) ?: finalUsername)
                             put("password", passwordInput)
                             put("hasPassword", true)
-                            put("avatar", "👑")
-                            put("photoUri", "")
+                            put("avatar", cloudUserObj?.optString("avatar", "👑") ?: "👑")
+                            put("photoUri", cloudUserObj?.optString("photoUri", "") ?: "")
                         }
                         usersArr.put(newAcc)
                         prefs.edit().putString("registered_users", usersArr.toString()).apply()
@@ -258,15 +286,26 @@ class LoginActivity : AppCompatActivity() {
 
         // زر المتابعة باستخدام Google عبر Android Credential Manager الحديث
         btnGoogleSignIn.setOnClickListener {
+            if (!com.primeott.app.data.remote.SessionManager.GOOGLE_SIGNIN_ENABLED) {
+                showSystemMessage("تسجيل الدخول عبر Google متوقف مؤقتاً من قِبل الإدارة", isError = true)
+                return@setOnClickListener
+            }
             launchGoogleCredentialManagerSignIn()
         }
 
         btnContinueAsGuest.setOnClickListener {
+            if (!com.primeott.app.data.remote.SessionManager.GUEST_MODE_ENABLED) {
+                showSystemMessage("وضع الزائر متوقف مؤقتاً من قِبل الإدارة", isError = true)
+                return@setOnClickListener
+            }
+            com.primeott.app.data.remote.SessionManager.CURRENT_USER_ROLE = "USER"
+            com.primeott.app.data.remote.SessionManager.ACCOUNT_BANNED = false
             prefs.edit()
                 .putBoolean("is_guest", true)
                 .putString("current_account_email", "guest@royaltv.local")
                 .putString("current_user", "زائر")
                 .putString("current_email", "")
+                .putString("current_role", "USER")
                 .putBoolean("session_active", true)
                 .apply()
             navigateToMainHome("زائر", isGuest = true)
@@ -275,6 +314,10 @@ class LoginActivity : AppCompatActivity() {
         handleGoogleIntentExtras(intent)
 
         btnOpenCreateAccount.setOnClickListener {
+            if (!com.primeott.app.data.remote.SessionManager.REGISTRATION_ENABLED) {
+                showSystemMessage("التسجيل الجديد متوقف مؤقتاً من قِبل الإدارة", isError = true)
+                return@setOnClickListener
+            }
             startActivity(Intent(this, RegisterActivity::class.java))
         }
 
@@ -788,6 +831,7 @@ class LoginActivity : AppCompatActivity() {
 
         Thread {
             var cloudUserObj: JSONObject? = null
+            var bannedErrorMsg: String? = null
             try {
                 val payload = JSONObject().apply {
                     put("email", cleanEmail)
@@ -802,12 +846,21 @@ class LoginActivity : AppCompatActivity() {
                     .build()
                 httpClient.newCall(req).execute().use { resp ->
                     val bodyStr = resp.body?.string() ?: ""
-                    if (resp.isSuccessful && bodyStr.contains("\"success\":true")) {
-                        val json = JSONObject(bodyStr)
+                    val json = runCatching { JSONObject(bodyStr) }.getOrNull()
+                    if (resp.code == 403 && json != null && (json.optBoolean("banned", false) || json.optString("errorType") == "BANNED")) {
+                        val reason = json.optString("banReason", "")
+                        bannedErrorMsg = if (reason.isNotBlank()) "🚫 تم حظر حسابك: $reason" else "🚫 تم حظر حسابك من قِبل الإدارة"
+                    } else if (resp.isSuccessful && json != null && json.optBoolean("success", false)) {
                         cloudUserObj = json.optJSONObject("user")
                         val jwt = json.optString("token", "")
-                        if (jwt.isNotEmpty()) {
-                            prefs.edit().putString("auth_jwt_token", jwt).apply()
+                        val role = cloudUserObj?.optString("role", "USER") ?: "USER"
+                        com.primeott.app.data.remote.SessionManager.CURRENT_USER_ROLE = role
+                        com.primeott.app.data.remote.SessionManager.ACCOUNT_BANNED = false
+                        com.primeott.app.data.remote.SessionManager.ACCOUNT_BAN_REASON = ""
+                        prefs.edit().apply {
+                            if (jwt.isNotEmpty()) putString("auth_jwt_token", jwt)
+                            putString("current_role", role)
+                            apply()
                         }
                     }
                 }
@@ -817,6 +870,11 @@ class LoginActivity : AppCompatActivity() {
             val remainDelay = (650L - elapsed).coerceAtLeast(0L)
 
             mainHandler.postDelayed({
+                if (bannedErrorMsg != null) {
+                    findViewById<View>(R.id.layoutGoogleLoadingOverlay)?.visibility = View.GONE
+                    showSystemMessage(bannedErrorMsg!!, isError = true)
+                    return@postDelayed
+                }
                 val usersArr = JSONArray(prefs.getString("registered_users", "[]"))
                 var existingAccount: JSONObject? = null
                 for (i in 0 until usersArr.length()) {

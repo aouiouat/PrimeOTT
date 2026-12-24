@@ -762,21 +762,58 @@ object OttRepository {
 
     suspend fun syncWithCloudflare() = withContext(Dispatchers.IO) {
         try {
-            val jsonStr = fastGet("${SessionManager.CLOUDFLARE_API_URL}/api/app/config")
+            val primaryUrl = "${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}/api/app/config"
+            val fallbackUrl = "${SessionManager.CLOUDFLARE_API_URL.trimEnd('/')}/api/app/config"
+            val jsonStr = runCatching { fastGet(primaryUrl) }.getOrDefault("").let { res ->
+                if (res.trim().startsWith("{") && res.contains("\"status\":\"success\"")) res
+                else runCatching { fastGet(fallbackUrl) }.getOrDefault("")
+            }
+            if (!jsonStr.trim().startsWith("{")) return@withContext
             val root = JSONObject(jsonStr)
             if (root.optString("status") == "success") {
                 root.optJSONObject("server")?.let { srv ->
-                    SessionManager.XTREAM_BASE_URL = srv.optString("host", SessionManager.XTREAM_BASE_URL)
-                    SessionManager.XTREAM_USER = srv.optString("username", SessionManager.XTREAM_USER)
-                    SessionManager.XTREAM_PASS = srv.optString("password", SessionManager.XTREAM_PASS)
+                    val host = srv.optString("host", "")
+                    val user = srv.optString("username", "")
+                    val pass = srv.optString("password", "")
+                    if (host.isNotBlank()) SessionManager.XTREAM_BASE_URL = host
+                    if (user.isNotBlank()) SessionManager.XTREAM_USER = user
+                    if (pass.isNotBlank()) SessionManager.XTREAM_PASS = pass
                 }
-                SessionManager.AD_URL = root.optString("ad_url", SessionManager.AD_URL)
+                val adUrl = root.optString("ad_url", "")
+                if (adUrl.isNotBlank()) SessionManager.AD_URL = adUrl
                 root.optJSONObject("remote_config")?.let { rc ->
                     SessionManager.ADS_ENABLED = rc.optBoolean("ads_enabled", true)
                     SessionManager.AD_SECONDS = rc.optInt("ad_seconds", 10)
                     SessionManager.BANNER_BADGE = rc.optString("banner_badge", SessionManager.BANNER_BADGE)
                     SessionManager.BANNER_TITLE = rc.optString("banner_title", SessionManager.BANNER_TITLE)
                     SessionManager.BANNER_STREAM_ID = rc.optString("banner_stream_id", "6171")
+                }
+
+                // Remote Maintenance Mode
+                root.optJSONObject("maintenance")?.let { m ->
+                    SessionManager.MAINTENANCE_MODE = m.optBoolean("enabled", false)
+                    SessionManager.MAINTENANCE_MESSAGE = m.optString("message", "")
+                }
+
+                // Remote Force Update
+                root.optJSONObject("update")?.let { u ->
+                    SessionManager.FORCE_UPDATE = u.optBoolean("force", false)
+                    SessionManager.MIN_VERSION_CODE = u.optInt("min_version_code", 1)
+                    SessionManager.REMOTE_UPDATE_VERSION = SessionManager.MIN_VERSION_CODE
+                    SessionManager.LATEST_VERSION_NAME = u.optString("latest_version_name", "")
+                    SessionManager.REMOTE_UPDATE_URL = u.optString("url", "")
+                    SessionManager.REMOTE_UPDATE_MSG = u.optString("message", "")
+                }
+
+                // Global Announcement
+                SessionManager.ANNOUNCEMENT_TEXT = root.optString("announcement_text", "")
+
+                // Feature Flags
+                root.optJSONObject("feature_flags")?.let { ff ->
+                    SessionManager.WATCH_TOGETHER_ENABLED = ff.optBoolean("watch_together_enabled", true)
+                    SessionManager.REGISTRATION_ENABLED = ff.optBoolean("registration_enabled", true)
+                    SessionManager.GUEST_MODE_ENABLED = ff.optBoolean("guest_mode_enabled", true)
+                    SessionManager.GOOGLE_SIGNIN_ENABLED = ff.optBoolean("google_signin_enabled", true)
                 }
 
                 val matchesArr = root.optJSONArray("matches")

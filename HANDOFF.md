@@ -92,13 +92,15 @@
 
 ---
 
-## REYZO Admin Panel (v2.9.0) — Phase 1 Progress Tracker
+## REYZO Admin Panel (v2.9.0) — Phase 1 COMPLETED ✅
 - **Owner (`SUPER_ADMIN`):** `reyzonsupport@gmail.com` (auto-promoted on verified Google Sign-In or OTP-verified Owner Activation)
-- **Backend API:** `https://reyzo-api.reyzo-app.workers.dev/api/admin/*`
+- **Backend API:** `https://reyzo-api.reyzo-app.workers.dev/api/admin/*` (deployed `v2.9.0-phase1`)
 - **Frontend Pages (Cloudflare Pages):** `https://reyzo-admin.pages.dev`
 - [x] **Phase 1.1 (D1 Migration):** إنشاء وتنفيذ `reyzo-api/migrations/002_admin_panel.sql` على `reyzo-db` (`12 tables`: أعمدة `role`, `is_banned`, `ban_reason`, `banned_at`, `last_login_at` + جداول `app_config`, `live_categories`, `live_channels`, `vod_overrides`, `notifications`, `notification_reads`, `audit_logs`).
 - [x] **Phase 1.2 (Admin API + RBAC + Ban + Remote Config):** إنشاء `reyzo-api/src/admin.js` ودمجه في `reyzo-api/src/index.js` + نشره على `reyzo-api.reyzo-app.workers.dev` (حماية RBAC كاملة، تفعيل آمن للمالك بـ OTP عبر Brevo، إحصائيات DO الحية، إدارة المستخدمين والحظر، إعدادات `/api/app/config`، وسجل العمليات `audit_logs`).
 - [x] **Phase 1.3 (`reyzo-admin` Frontend on Cloudflare Pages):** بناء ونشر لوحة التحكم الداكنة المتجاوبة بـ 3 لغات (AR RTL / EN / FR) على `https://reyzo-admin.pages.dev` (تسجيل الدخول، تفعيل المالك برمز OTP، لوحة الإحصائيات الحية، إدارة المستخدمين، الإعدادات عن بُعد، وسجل العمليات).
-- [ ] **Phase 1.4 (Android Integration):** ربط التطبيق بـ `/api/app/config` على `reyzo-api` مع شاشة وضع الصيانة، إجبار التحديث، معالجة الحظر، و`feature_flags`.
+- [x] **Phase 1.4 (Android Integration):** ربط `OttRepository`, `SessionManager`, `FriendsManager`, `LoginActivity`, `MainActivity` بـ `/api/app/config` على `reyzo-api` مع شاشة وضع الصيانة (يتجاوزها المشرفون تلقائياً)، التحديث الإجباري (`min_version_code` + `update_url`)، معالجة الحظر الحي (`403 banned`)، و`feature_flags` + نجاح فحص `./gradlew compileReleaseKotlin`.
+- **Live Verification Passed:** `/health`, `/api/app/config`, حظر تسجيل بريد المالك بدون تفعيل (`OWNER_USE_ACTIVATION`)، حظر `/api/admin/*` بدون توكن (`401`) وللمستخدم العادي (`403`)، دورة كاملة (`Ban -> 403 Login -> Unban -> Delete -> Audit Logs`) ثم تنظيف السجلات التجريبية من D1.
+- **Next Step (Awaiting User Approval):** الانتقال إلى **المرحلة 2 (Phase 2)** — إدارة المحتوى الكامل (أقسام وقنوات البث المباشر + استيراد بنقرة واحدة من `prime-ott-panel` + `vod_overrides` للأفلام والمسلسلات).
 
 

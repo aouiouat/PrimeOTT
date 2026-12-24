@@ -38,6 +38,30 @@ object SessionManager {
     var REMOTE_UPDATE_MSG = ""
     var LIVEKIT_URL = ""
 
+    // Remote Admin Control (synced from reyzo-api /api/app/config)
+    var MAINTENANCE_MODE = false
+    var MAINTENANCE_MESSAGE = ""
+    var FORCE_UPDATE = false
+    var MIN_VERSION_CODE = 1
+    var LATEST_VERSION_NAME = ""
+    var WATCH_TOGETHER_ENABLED = true
+    var REGISTRATION_ENABLED = true
+    var GUEST_MODE_ENABLED = true
+    var GOOGLE_SIGNIN_ENABLED = true
+
+    // Live Account Status (from auth & heartbeat)
+    var ACCOUNT_BANNED = false
+    var ACCOUNT_BAN_REASON = ""
+    var CURRENT_USER_ROLE = "USER"
+
+    fun isCurrentUserAdmin(context: Context): Boolean {
+        val role = CURRENT_USER_ROLE.ifBlank {
+            context.getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
+                .getString("current_role", "USER") ?: "USER"
+        }.uppercase()
+        return role == "SUPER_ADMIN" || role == "ADMIN" || role == "MODERATOR"
+    }
+
     const val CUSTOM_USER_AGENT = "IPTVSmartersPlayer"
 
     private fun prefs(context: Context) =

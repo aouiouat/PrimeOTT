@@ -102,9 +102,20 @@ object FriendsManager {
                 .post(payload.toString().toRequestBody(jsonMedia))
                 .build()
             OttRepository.okHttpClient.newCall(req).execute().use { res ->
-                if (!res.isSuccessful) return@withContext emptyList()
                 val raw = res.body?.string() ?: return@withContext emptyList()
                 val json = runCatching { JSONObject(raw) }.getOrNull() ?: return@withContext emptyList()
+                if (res.code == 403 && json.optBoolean("banned", false)) {
+                    SessionManager.ACCOUNT_BANNED = true
+                    SessionManager.ACCOUNT_BAN_REASON = json.optString("banReason", "")
+                    return@withContext emptyList()
+                }
+                if (!res.isSuccessful) return@withContext emptyList()
+                val role = json.optString("role", "")
+                if (role.isNotBlank()) {
+                    SessionManager.CURRENT_USER_ROLE = role
+                    context.getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
+                        .edit().putString("current_role", role).apply()
+                }
                 parseInvites(json.optJSONArray("invites"))
             }
         } catch (_: Exception) {
