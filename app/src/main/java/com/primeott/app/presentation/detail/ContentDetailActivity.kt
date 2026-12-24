@@ -2304,6 +2304,10 @@ class ContentDetailActivity : AppCompatActivity() {
     }
 
     private fun createWatchTogetherRoom() {
+        if (com.primeott.app.presentation.watch.WatchRoomUtils.isGuestUser(this)) {
+            startActivity(Intent(this, WatchRoomActivity::class.java))
+            return
+        }
         val vod = currentVod ?: return
 
         val resolvedStream = resolvedDirectStreams.firstOrNull()

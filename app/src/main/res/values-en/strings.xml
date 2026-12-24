@@ -210,4 +210,7 @@
     <string name="wt_speaking_you">You are speaking...</string>
     <string name="wt_speaking_single">Speaking: %1$s</string>
     <string name="wt_speaking_multi">Speaking: %1$s</string>
+    <string name="wt_guest_lock_title">Watch Together is for Members Only</string>
+    <string name="wt_guest_lock_desc">Sign in or create a free account to host watch rooms, invite friends, and join live voice chat.</string>
+    <string name="wt_guest_lock_cta">Sign In / Create Account</string>
 </resources>

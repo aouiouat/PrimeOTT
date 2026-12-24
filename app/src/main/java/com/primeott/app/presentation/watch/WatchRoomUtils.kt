@@ -94,6 +94,25 @@ object WatchRoomUtils {
     fun sha256(input: String): String =
         MessageDigest.getInstance("SHA-256").digest(input.toByteArray()).joinToString("") { "%02x".format(it) }
 
+    fun isGuestUser(context: Context): Boolean {
+        val prefs = context.getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
+        val isGuestFlag = prefs.getBoolean("is_guest", false)
+        val email = prefs.getString("current_account_email", "") ?: ""
+        return isGuestFlag || email.equals("guest@royaltv.local", ignoreCase = true)
+    }
+
+    fun openLoginFromGuestGate(context: Context) {
+        val prefs = context.getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
+        prefs.edit()
+            .putBoolean("session_active", false)
+            .putBoolean("is_guest", false)
+            .apply()
+        val intent = android.content.Intent(context, com.primeott.app.presentation.auth.LoginActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK
+        }
+        context.startActivity(intent)
+    }
+
     fun cleanAssAndHtmlTags(raw: String): String {
         return raw
             .replace(Regex("""\{[^}]*\}"""), "")

@@ -767,4 +767,93 @@
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
+
+    <!-- ================================================================ -->
+    <!--  VIEW 3: GUEST LOCK GATE (REQUIRES REGISTERED ACCOUNT)           -->
+    <!-- ================================================================ -->
+    <FrameLayout
+        android:id="@+id/layoutGuestWatchLock"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/wt_bg_screen"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingHorizontal="24dp"
+        android:paddingBottom="88dp"
+        android:visibility="gone">
+
+        <ImageButton
+            android:id="@+id/btnGuestLockBack"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_gravity="top|start"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/wt_bg_circle_glass"
+            android:contentDescription="رجوع"
+            android:padding="10dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_back_chevron"
+            android:visibility="gone"
+            app:tint="#FFFFFF" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:background="@drawable/wt_bg_glass_card"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:padding="28dp">
+
+            <FrameLayout
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:background="@drawable/wt_bg_live_pill">
+
+                <ImageView
+                    android:layout_width="30dp"
+                    android:layout_height="30dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_wt_lock"
+                    app:tint="#FF2A36" />
+            </FrameLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:fontFamily="@font/product_sans_bold"
+                android:gravity="center"
+                android:text="@string/wt_guest_lock_title"
+                android:textColor="#FFFFFF"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:fontFamily="@font/product_sans_egular"
+                android:gravity="center"
+                android:lineSpacingExtra="3dp"
+                android:text="@string/wt_guest_lock_desc"
+                android:textColor="#9AA5B8"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/btnGuestLockSignIn"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="22dp"
+                android:background="@drawable/wt_bg_btn_crimson"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/product_sans_bold"
+                android:gravity="center"
+                android:text="@string/wt_guest_lock_cta"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </FrameLayout>
 </FrameLayout>

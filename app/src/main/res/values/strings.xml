@@ -210,4 +210,7 @@
     <string name="wt_speaking_you">أنت تتكلم الآن...</string>
     <string name="wt_speaking_single">يتكلم الآن: %1$s</string>
     <string name="wt_speaking_multi">يتكلمون الآن: %1$s</string>
+    <string name="wt_guest_lock_title">المشاهدة الجماعية للأعضاء فقط</string>
+    <string name="wt_guest_lock_desc">سجّل الدخول أو أنشئ حساباً مجانياً لفتح غرف المشاهدة، دعوة أصدقائك، والاستمتاع بالدردشة الصوتية.</string>
+    <string name="wt_guest_lock_cta">تسجيل الدخول / إنشاء حساب</string>
 </resources>

@@ -342,6 +342,10 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun createWatchTogetherForCurrentChannel() {
+        if (com.primeott.app.presentation.watch.WatchRoomUtils.isGuestUser(this)) {
+            startActivity(Intent(this, WatchRoomActivity::class.java))
+            return
+        }
         val ch = channel ?: return
         val currentUrl = sourcesList.getOrNull(currentSourceIndex)?.url ?: return
         Toast.makeText(this, "⏳ جاري إنشاء غرفة Watch Together...", Toast.LENGTH_SHORT).show()

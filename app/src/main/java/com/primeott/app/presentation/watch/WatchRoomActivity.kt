@@ -168,6 +168,8 @@ class WatchTogetherController(
         }
     }
 
+    private var isGuestLocked = false
+
     fun init() {
         initIdentityAndPreferences()
         bindViews()
@@ -176,6 +178,21 @@ class WatchTogetherController(
         setupLobby()
         setupChatRecycler()
         setupRoomListeners()
+        if (WatchRoomUtils.isGuestUser(hostContext)) {
+            isGuestLocked = true
+            lobbyManager.hideLobby()
+            layoutActiveRoomContainer.visibility = View.GONE
+            val lockView = rootView.findViewById<View>(R.id.layoutGuestWatchLock)
+            lockView?.visibility = View.VISIBLE
+            rootView.findViewById<View>(R.id.btnGuestLockBack)?.apply {
+                visibility = if (isStandaloneActivity) View.VISIBLE else View.GONE
+                setOnClickListener { hostActivity?.finish() }
+            }
+            rootView.findViewById<View>(R.id.btnGuestLockSignIn)?.setOnClickListener {
+                WatchRoomUtils.openLoginFromGuestGate(hostContext)
+            }
+            return
+        }
         loadRealAppCatalog()
         lobbyManager.fetchActiveRoomsDirectory(cleanOldSelfRooms = true)
         mainHandler.post(syncAndHeartbeatRunnable)
@@ -720,6 +737,7 @@ class WatchTogetherController(
     }
 
     fun enterWatchRoom(room: WatchRoomModel, isHost: Boolean) {
+        if (isGuestLocked || WatchRoomUtils.isGuestUser(hostContext)) return
         currentRoom = room
         lastSyncedMessageId = 0L
         lobbyManager.hideLobby()
@@ -1539,7 +1557,7 @@ class WatchTogetherController(
     }
 
     fun handleIntent(intent: Intent?) {
-        if (intent == null) return
+        if (intent == null || isGuestLocked || WatchRoomUtils.isGuestUser(hostContext)) return
         val data = intent.data
         if (data != null) {
             val pathCode = if (data.path?.startsWith("/join/") == true) {

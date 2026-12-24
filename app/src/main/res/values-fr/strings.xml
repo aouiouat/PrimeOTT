@@ -210,4 +210,7 @@
     <string name="wt_speaking_you">Vous parlez...</string>
     <string name="wt_speaking_single">Parle : %1$s</string>
     <string name="wt_speaking_multi">Parlent : %1$s</string>
+    <string name="wt_guest_lock_title">Watch Together réservé aux membres</string>
+    <string name="wt_guest_lock_desc">Connectez-vous ou créez un compte gratuit pour créer des salons, inviter vos amis et utiliser le chat vocal.</string>
+    <string name="wt_guest_lock_cta">Se connecter / Créer un compte</string>
 </resources>

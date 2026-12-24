@@ -284,6 +284,10 @@ class LiveTvFragment : Fragment() {
         }
 
         binding.btnInlineWatchParty.setOnClickListener {
+            if (com.primeott.app.presentation.watch.WatchRoomUtils.isGuestUser(requireContext())) {
+                startActivity(Intent(requireContext(), WatchRoomActivity::class.java))
+                return@setOnClickListener
+            }
             val ch = currentPlayingChannel ?: return@setOnClickListener
             val url = currentSources.getOrNull(currentSourceIndex)?.url ?: ch.streamUrls.firstOrNull() ?: ""
             val ctx = requireContext()
