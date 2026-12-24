@@ -147,9 +147,13 @@ class WatchRoomDialogs(
         onCreateConfirmed: (String, Boolean, String) -> Unit
     ) {
         val (sheet, root) = createStyledSheet()
-        root.addView(makeSheetTitle("إنشاء غرفة مشاهدة", "اختر اسماً لغرفتك وشارك الكود مع أصدقائك"))
+        root.addView(makeSheetTitle(
+            hostContext.getString(R.string.wt_create_title),
+            hostContext.getString(R.string.wt_create_sub)
+        ))
 
-        val etName = makeInput("اسم الغرفة", "غرفة $defaultUserName")
+        val defaultTitle = hostContext.getString(R.string.wt_default_room_name, defaultUserName)
+        val etName = makeInput(hostContext.getString(R.string.wt_create_name_hint), defaultTitle)
         root.addView(etName)
 
         // Segmented Public / Private toggle
@@ -161,7 +165,7 @@ class WatchRoomDialogs(
             }
         }
         val btnPublic = TextView(hostContext).apply {
-            text = "غرفة عامة"
+            text = hostContext.getString(R.string.wt_create_public)
             setTextColor(Color.WHITE)
             textSize = 13f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
@@ -170,7 +174,7 @@ class WatchRoomDialogs(
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(8) }
         }
         val btnPrivate = TextView(hostContext).apply {
-            text = "غرفة خاصة (بكلمة مرور)"
+            text = hostContext.getString(R.string.wt_create_private)
             setTextColor(Color.parseColor("#B0BACB"))
             textSize = 13f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
@@ -182,7 +186,7 @@ class WatchRoomDialogs(
         segRow.addView(btnPrivate)
         root.addView(segRow)
 
-        val etPass = makeInput("كلمة مرور الغرفة الخاصة", isPassword = true).apply {
+        val etPass = makeInput(hostContext.getString(R.string.wt_create_pass_hint), isPassword = true).apply {
             visibility = View.GONE
         }
         root.addView(etPass)
@@ -197,11 +201,11 @@ class WatchRoomDialogs(
         btnPublic.setOnClickListener { isPrivate = false; updateToggle() }
         btnPrivate.setOnClickListener { isPrivate = true; updateToggle() }
 
-        root.addView(makePrimaryButton("إنشاء الغرفة الآن") {
-            val title = etName.text.toString().trim().ifEmpty { "غرفة $defaultUserName" }
+        root.addView(makePrimaryButton(hostContext.getString(R.string.wt_create_submit)) {
+            val title = etName.text.toString().trim().ifEmpty { defaultTitle }
             val pass = etPass.text.toString().trim()
             if (isPrivate && pass.isEmpty()) {
-                Toast.makeText(hostContext, "يرجى إدخال كلمة مرور للغرفة الخاصة", Toast.LENGTH_SHORT).show()
+                Toast.makeText(hostContext, hostContext.getString(R.string.wt_create_pass_hint), Toast.LENGTH_SHORT).show()
                 return@makePrimaryButton
             }
             sheet.dismiss()
@@ -228,7 +232,7 @@ class WatchRoomDialogs(
             setPadding(0, 0, 0, dp(12))
         }
         headerRow.addView(TextView(hostContext).apply {
-            text = "اختر ما تشاهده"
+            text = hostContext.getString(R.string.wt_picker_title)
             setTextColor(Color.WHITE)
             textSize = 18f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
@@ -236,7 +240,7 @@ class WatchRoomDialogs(
         })
         if (isHost) {
             headerRow.addView(TextView(hostContext).apply {
-                text = "رابط مخصص"
+                text = hostContext.getString(R.string.wt_picker_custom_url)
                 setTextColor(Color.parseColor("#93C5FD"))
                 textSize = 12f
                 typeface = fontBold ?: Typeface.DEFAULT_BOLD
@@ -258,7 +262,7 @@ class WatchRoomDialogs(
             }
         }
         val tabMovies = TextView(hostContext).apply {
-            text = "الأفلام"
+            text = hostContext.getString(R.string.wt_picker_movies)
             setTextColor(Color.WHITE)
             textSize = 13f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
@@ -267,7 +271,7 @@ class WatchRoomDialogs(
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply { marginEnd = dp(8) }
         }
         val tabChannels = TextView(hostContext).apply {
-            text = "القنوات المباشرة"
+            text = hostContext.getString(R.string.wt_picker_channels)
             setTextColor(Color.parseColor("#B0BACB"))
             textSize = 13f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
@@ -279,7 +283,7 @@ class WatchRoomDialogs(
         tabsRow.addView(tabChannels)
         root.addView(tabsRow)
 
-        val etSearch = makeInput("ابحث عن فيلم أو قناة...")
+        val etSearch = makeInput(hostContext.getString(R.string.wt_picker_search_hint))
         root.addView(etSearch)
 
         val displayed = mutableListOf<MediaStreamOption>().apply { addAll(allMoviesList) }
@@ -501,18 +505,21 @@ class WatchRoomDialogs(
 
     fun promptCustomStreamUrlDialog(onPlayUrl: (String, String) -> Unit) {
         val (sheet, root) = createStyledSheet()
-        root.addView(makeSheetTitle("تشغيل رابط بث مخصص", "يدعم روابط m3u8 و mp4 المباشرة"))
-        val etTitle = makeInput("اسم الفيلم أو القناة", "بث مخصص")
+        root.addView(makeSheetTitle(
+            hostContext.getString(R.string.wt_custom_url_title),
+            hostContext.getString(R.string.wt_custom_url_sub)
+        ))
+        val etTitle = makeInput(hostContext.getString(R.string.wt_create_name_hint), hostContext.getString(R.string.wt_picker_custom_url))
         val etUrl = makeInput("https://.../stream.m3u8")
         root.addView(etTitle)
         root.addView(etUrl)
-        root.addView(makePrimaryButton("تشغيل في الغرفة") {
+        root.addView(makePrimaryButton(hostContext.getString(R.string.wt_custom_url_cta)) {
             val url = etUrl.text.toString().trim()
             if (url.startsWith("http")) {
                 sheet.dismiss()
-                onPlayUrl(etTitle.text.toString().trim().ifEmpty { "بث مخصص" }, url)
+                onPlayUrl(etTitle.text.toString().trim().ifEmpty { hostContext.getString(R.string.wt_picker_custom_url) }, url)
             } else {
-                Toast.makeText(hostContext, "يرجى إدخال رابط يبدأ بـ http", Toast.LENGTH_SHORT).show()
+                Toast.makeText(hostContext, "URL must start with http", Toast.LENGTH_SHORT).show()
             }
         })
         sheet.show()
@@ -522,15 +529,20 @@ class WatchRoomDialogs(
         val (sheet, root) = createStyledSheet()
         root.addView(
             makeSheetTitle(
-                if (isHost) "إغلاق ومغادرة الغرفة؟" else "مغادرة «$roomName»؟",
-                if (isHost) "سيتم إنهاء الغرفة وإخراج جميع المتصلين" else "يمكنك العودة للغرفة لاحقاً عبر الكود"
+                if (isHost) hostContext.getString(R.string.wt_leave_host_title)
+                else hostContext.getString(R.string.wt_leave_guest_title, roomName),
+                if (isHost) hostContext.getString(R.string.wt_leave_host_sub)
+                else hostContext.getString(R.string.wt_leave_guest_sub)
             )
         )
-        root.addView(makePrimaryButton(if (isHost) "إغلاق الغرفة نهائياً" else "نعم، مغادرة") {
+        root.addView(makePrimaryButton(
+            if (isHost) hostContext.getString(R.string.wt_leave_host_cta)
+            else hostContext.getString(R.string.wt_leave_guest_cta)
+        ) {
             sheet.dismiss()
             onConfirm(isHost)
         })
-        root.addView(makeSecondaryButton("إلغاء") { sheet.dismiss() })
+        root.addView(makeSecondaryButton(hostContext.getString(R.string.common_cancel)) { sheet.dismiss() })
         sheet.show()
     }
 
@@ -551,21 +563,29 @@ class WatchRoomDialogs(
         onLeaveRoom: () -> Unit
     ) {
         val (sheet, root) = createStyledSheet()
-        root.addView(makeSheetTitle("خيارات الغرفة"))
+        root.addView(makeSheetTitle(hostContext.getString(R.string.wt_menu_title)))
 
         data class MenuItem(val label: String, val iconRes: Int, val tintHex: String, val action: () -> Unit)
 
         val items = listOf(
-            MenuItem(if (isSpeakerOn) "الصوت" else "مكتوم", if (isSpeakerOn) R.drawable.ic_wt_speaker_on else R.drawable.ic_wt_speaker_off, if (isSpeakerOn) "#FFFFFF" else "#FF8A80", onToggleSound),
-            MenuItem("المزامنة", R.drawable.ic_wt_sync, "#80D8FF", onSync),
-            MenuItem("تغيير الفيلم", R.drawable.ic_wt_movie, "#FF4D57", onChangeMovie),
-            MenuItem("السيرفر", R.drawable.ic_wt_tv, "#93C5FD", onServer),
-            MenuItem("الجودة", R.drawable.ic_wt_settings, "#A78BFA", onQuality),
-            MenuItem("الترجمة", R.drawable.ic_auth_lang, "#FBBF24", onSubtitles),
-            MenuItem("صورة داخل صورة", R.drawable.ic_wt_play, "#34D399", onPip),
-            MenuItem("مشاركة", R.drawable.ic_wt_share, "#FFFFFF", onShare),
-            MenuItem("الإعدادات", R.drawable.ic_auth_shield, "#FFD54F", onSettings)
+            MenuItem(
+                hostContext.getString(if (isSpeakerOn) R.string.wt_menu_sound else R.string.wt_menu_muted),
+                if (isSpeakerOn) R.drawable.ic_wt_speaker_on else R.drawable.ic_wt_speaker_off,
+                if (isSpeakerOn) "#FFFFFF" else "#FF8A80",
+                onToggleSound
+            ),
+            MenuItem(hostContext.getString(R.string.wt_menu_sync), R.drawable.ic_wt_sync, "#80D8FF", onSync),
+            MenuItem(hostContext.getString(R.string.wt_menu_change_movie), R.drawable.ic_wt_movie, "#FF4D57", onChangeMovie),
+            MenuItem(hostContext.getString(R.string.wt_menu_server), R.drawable.ic_wt_tv, "#93C5FD", onServer),
+            MenuItem(hostContext.getString(R.string.wt_menu_quality), R.drawable.ic_wt_settings, "#A78BFA", onQuality),
+            MenuItem(hostContext.getString(R.string.wt_menu_subtitles), R.drawable.ic_auth_lang, "#FBBF24", onSubtitles),
+            MenuItem(hostContext.getString(R.string.wt_menu_pip), R.drawable.ic_wt_play, "#34D399", onPip),
+            MenuItem(hostContext.getString(R.string.wt_menu_share), R.drawable.ic_wt_share, "#FFFFFF", onShare),
+            MenuItem(hostContext.getString(R.string.wt_menu_settings), R.drawable.ic_auth_shield, "#FFD54F", onSettings)
         )
+
+        val glassEnabled = com.primeott.app.data.remote.SessionManager.isGlassIconsEnabled(hostContext)
+        val iconCircleBg = if (glassEnabled) R.drawable.wt_bg_circle_glass else R.drawable.wt_bg_circle_solid
 
         // 3-column grid (3 rows x 3 columns)
         for (rowIdx in 0 until 3) {
@@ -594,7 +614,7 @@ class WatchRoomDialogs(
                     }
                 }
                 val iconWrap = FrameLayout(hostContext).apply {
-                    setBackgroundResource(R.drawable.wt_bg_circle_glass)
+                    setBackgroundResource(iconCircleBg)
                     layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { bottomMargin = dp(7) }
                 }
                 iconWrap.addView(ImageView(hostContext).apply {
@@ -618,7 +638,7 @@ class WatchRoomDialogs(
 
         // Leave Room button at bottom
         root.addView(TextView(hostContext).apply {
-            text = "مغادرة الغرفة"
+            text = hostContext.getString(R.string.wt_menu_leave)
             setTextColor(Color.parseColor("#FF4D57"))
             textSize = 14f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD

@@ -351,7 +351,7 @@ object FriendsBottomSheet {
                 }
                 1 -> {
                     if (latestSnapshot.incomingRequests.isEmpty()) {
-                        addEmptyView("لا توجد طلبات صداقة جديدة حالياً.")
+                        addEmptyView(context.getString(R.string.friends_empty_requests))
                     } else {
                         for (req in latestSnapshot.incomingRequests) {
                             val card = LinearLayout(context).apply {
@@ -375,14 +375,14 @@ object FriendsBottomSheet {
                                 typeface = fontBold ?: Typeface.DEFAULT_BOLD
                             })
                             textCol.addView(TextView(context).apply {
-                                text = "@${req.fromUsername} يريد إضافتك كصديق"
+                                text = context.getString(R.string.friends_req_sub, req.fromUsername)
                                 setTextColor(Color.parseColor("#93C5FD"))
                                 textSize = 11.5f
                                 typeface = fontRegular ?: Typeface.DEFAULT
                             })
 
                             val btnAccept = TextView(context).apply {
-                                text = "قبول"
+                                text = context.getString(R.string.friends_accept)
                                 setTextColor(Color.WHITE)
                                 textSize = 12f
                                 typeface = fontBold ?: Typeface.DEFAULT_BOLD
@@ -401,7 +401,7 @@ object FriendsBottomSheet {
                                 }
                             }
                             val btnReject = TextView(context).apply {
-                                text = "رفض"
+                                text = context.getString(R.string.friends_reject)
                                 setTextColor(Color.parseColor("#FF8A80"))
                                 textSize = 12f
                                 typeface = fontBold ?: Typeface.DEFAULT_BOLD
@@ -424,7 +424,7 @@ object FriendsBottomSheet {
                 }
                 2 -> {
                     if (latestSnapshot.roomInvites.isEmpty()) {
-                        addEmptyView("لا توجد دعوات غرف جديدة حالياً.")
+                        addEmptyView(context.getString(R.string.friends_empty_invites))
                     } else {
                         for (inv in latestSnapshot.roomInvites) {
                             val card = LinearLayout(context).apply {
@@ -442,7 +442,7 @@ object FriendsBottomSheet {
                                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                             }
                             textCol.addView(TextView(context).apply {
-                                text = "${inv.fromDisplayName} دعاك للمشاهدة"
+                                text = context.getString(R.string.friends_invited_you, inv.fromDisplayName)
                                 setTextColor(Color.WHITE)
                                 textSize = 13.5f
                                 typeface = fontBold ?: Typeface.DEFAULT_BOLD
@@ -455,7 +455,7 @@ object FriendsBottomSheet {
                             })
 
                             val btnJoin = TextView(context).apply {
-                                text = "انضمام الآن"
+                                text = context.getString(R.string.common_join_now)
                                 setTextColor(Color.WHITE)
                                 textSize = 12f
                                 typeface = fontBold ?: Typeface.DEFAULT_BOLD

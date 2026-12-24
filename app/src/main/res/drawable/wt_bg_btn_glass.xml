@@ -1,10 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#30FFFFFF">
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#35FFFFFF">
     <item>
-        <shape android:shape="rectangle">
-            <solid android:color="#1FFFFFFF" />
-            <corners android:radius="12dp" />
-            <stroke android:width="1dp" android:color="#26FFFFFF" />
-        </shape>
+        <layer-list>
+            <item>
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="270"
+                        android:startColor="#28FFFFFF"
+                        android:centerColor="#CC141A28"
+                        android:endColor="#E60B0F18"
+                        android:type="linear" />
+                    <corners android:radius="14dp" />
+                    <stroke android:width="1.1dp" android:color="#30FFFFFF" />
+                </shape>
+            </item>
+            <item android:top="1dp" android:left="1dp" android:right="1dp" android:bottom="16dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="270"
+                        android:startColor="#1EFFFFFF"
+                        android:endColor="#00FFFFFF"
+                        android:type="linear" />
+                    <corners android:topLeftRadius="13dp" android:topRightRadius="13dp" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
 </ripple>

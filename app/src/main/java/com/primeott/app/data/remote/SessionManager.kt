@@ -57,6 +57,13 @@ object SessionManager {
         prefs(context).edit().putString(KEY_LANG, langCode).apply()
     }
 
+    fun isGlassIconsEnabled(context: Context): Boolean =
+        prefs(context).getBoolean("glass_icons_enabled", true)
+
+    fun setGlassIconsEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("glass_icons_enabled", enabled).apply()
+    }
+
     fun getUserName(context: Context): String {
         val saved = prefs(context).getString(KEY_USER_NAME, "") ?: ""
         return if (saved.isNotBlank()) saved else "Prime User"

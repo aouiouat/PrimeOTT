@@ -169,7 +169,7 @@ class WatchTogetherController(
     private fun initIdentityAndPreferences() {
         localUserId = SessionManager.getDeviceId(hostContext)
         localUserName = SessionManager.getUserName(hostContext).let {
-            if (it == "Prime User" || it.isBlank()) "مشاهد_${localUserId.takeLast(4)}" else it
+            if (it == "Prime User" || it.isBlank()) "${hostContext.getString(R.string.wt_default_viewer)}_${localUserId.takeLast(4)}" else it
         }
         workerBaseUrl = SessionManager.CLOUDFLARE_API_URL
         VoiceSyncHelper.baseUrl = workerBaseUrl
@@ -204,8 +204,8 @@ class WatchTogetherController(
     }
 
     private fun applyBottomSpacing() {
-        val bottomPad = if (isStandaloneActivity) WatchRoomUtils.dp(hostContext, 8) else WatchRoomUtils.dp(hostContext, 84)
-        layoutActiveRoomContainer.setPadding(0, 0, 0, bottomPad)
+        // Bottom nav is hidden inside an active room, so keep flush with bottom edge (no empty gap)
+        layoutActiveRoomContainer.setPadding(0, 0, 0, 0)
     }
 
     private fun setupLobby() {
@@ -648,7 +648,7 @@ class WatchTogetherController(
             participantsMap[localUserId] = ParticipantModel(localUserId, localUserName, "PARTICIPANT", isMuted = true)
         }
 
-        appendSystemChat("مرحباً بك في «${room.roomName}» • الرمز #${room.roomCode}")
+        appendSystemChat(hostContext.getString(R.string.wt_welcome_msg, room.roomName, room.roomCode))
         updateRoomHeaderAndPermissionsUI()
         playerUI.updatePlayerTitleText(room.streamTitle)
 
@@ -705,12 +705,12 @@ class WatchTogetherController(
         tvRoomCodeBadge.text = "#${room.roomCode}"
         tvOnlineCountBadge.text = "${participantsMap.size}"
         rootView.findViewById<TextView>(R.id.tvRoomStreamTitle)?.text =
-            room.streamTitle.ifBlank { "اختر فيلماً أو قناة للبدء" }
+            room.streamTitle.ifBlank { hostContext.getString(R.string.wt_choose_media_prompt) }
 
         tvRoomStatusBadge.text = when (room.status) {
-            "PAUSED" -> "متوقف"
-            "BUFFERING" -> "مزامنة..."
-            else -> "مباشر"
+            "PAUSED" -> hostContext.getString(R.string.wt_room_paused)
+            "BUFFERING" -> hostContext.getString(R.string.wt_room_syncing)
+            else -> hostContext.getString(R.string.wt_room_live)
         }
         tvRoomStatusBadge.setTextColor(
             Color.parseColor(if (room.status == "PAUSED") "#FFD54F" else "#FF4D57")
@@ -953,7 +953,7 @@ class WatchTogetherController(
         room.status = "LIVE"
         playStreamSourceInEngine(source, title, seekMs = room.playbackPositionMs)
         triggerPlaybackSyncBroadcast()
-        appendSystemChat("تم تشغيل: $title")
+        appendSystemChat(hostContext.getString(R.string.wt_now_playing, title))
         updateRoomHeaderAndPermissionsUI()
     }
 

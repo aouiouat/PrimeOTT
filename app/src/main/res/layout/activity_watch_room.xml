@@ -505,7 +505,7 @@
                     android:ellipsize="end"
                     android:fontFamily="@font/product_sans_bold"
                     android:singleLine="true"
-                    android:text="اختر فيلماً أو قناة للبدء"
+                    android:text="@string/wt_choose_media_prompt"
                     android:textColor="#FFFFFF"
                     android:textSize="14sp"
                     android:textStyle="bold" />

@@ -640,6 +640,68 @@
                 android:layout_marginHorizontal="14dp"
                 android:background="#12FFFFFF" />
 
+            <!-- 3B. Glass Icons Style Toggle -->
+            <LinearLayout
+                android:id="@+id/cardSectionGlassIcons"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="14dp">
+
+                <FrameLayout
+                    android:id="@+id/flGlassIconsPreview"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_marginEnd="12dp"
+                    android:background="@drawable/wt_bg_circle_glass">
+
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_wt_play"
+                        app:tint="#38BDF8" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:text="@string/profile_glass_icons"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13.5sp" />
+
+                    <TextView
+                        android:id="@+id/tvSubGlassIcons"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/product_sans_egular"
+                        android:text="@string/profile_glass_icons_on"
+                        android:textColor="#7C889B"
+                        android:textSize="10.5sp" />
+                </LinearLayout>
+
+                <Switch
+                    android:id="@+id/switchGlassIcons"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginHorizontal="14dp"
+                android:background="#12FFFFFF" />
+
             <!-- 4. Support & About -->
             <LinearLayout
                 android:id="@+id/cardSectionSupport"
@@ -683,7 +745,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/product_sans_egular"
-                        android:text="REYZO • v2.3.0"
+                        android:text="REYZO • v2.4.0"
                         android:textColor="#7C889B"
                         android:textSize="10.5sp" />
                 </LinearLayout>
