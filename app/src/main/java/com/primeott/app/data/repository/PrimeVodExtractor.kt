@@ -598,19 +598,33 @@ object PrimeVodExtractor {
             .replace("tmdb_", "")
             .trim()
 
+        if (OttRepository.isVodHidden(cleanTmdbId, isSeries)) {
+            return@coroutineScope SmartServerSelection(emptyList(), 0, 0, emptyList())
+        }
+
         val metaDeferred = async(Dispatchers.IO) {
             resolveTmdbContentMeta(cleanTmdbId, imdbId, isSeries)
         }
+
+        val vodHiddenByServer = AtomicBoolean(false)
 
         val rawPanelDeferred = async(Dispatchers.IO) {
             val list = ArrayList<StreamSource>()
             try {
                 val typeStr = if (isSeries) "tv" else "movie"
                 val encTitle = URLEncoder.encode(title, "UTF-8")
-                val apiUrl = "${SessionManager.CLOUDFLARE_API_URL}/api/v2/vod-stream?tmdb_id=$cleanTmdbId&imdb_id=$imdbId&type=$typeStr&s=$season&e=$episode&title=$encTitle"
-                val rawJson = httpGetFast(apiUrl)
+                val query = "/api/v2/vod-stream?tmdb_id=$cleanTmdbId&imdb_id=$imdbId&type=$typeStr&s=$season&e=$episode&title=$encTitle"
+                val primaryUrl = "${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}$query"
+                val fallbackUrl = "${SessionManager.CLOUDFLARE_API_URL.trimEnd('/')}$query"
+                val rawJson = runCatching { httpGetFast(primaryUrl) }.getOrDefault("").let { res ->
+                    if (res.trim().startsWith("{")) res else runCatching { httpGetFast(fallbackUrl) }.getOrDefault("")
+                }
                 if (rawJson.isNotEmpty()) {
                     val root = JSONObject(rawJson)
+                    if (root.optBoolean("hidden", false) || root.optString("status") == "hidden") {
+                        vodHiddenByServer.set(true)
+                        return@async list
+                    }
                     val arr = root.optJSONArray("streams") ?: JSONArray()
                     for (i in 0 until arr.length()) {
                         val o = arr.optJSONObject(i) ?: continue
@@ -634,7 +648,11 @@ object PrimeVodExtractor {
         }
 
         val meta = metaDeferred.await()
-        val normalizedPanelList = rawPanelDeferred.await().map { srv ->
+        val rawStreams = rawPanelDeferred.await()
+        if (vodHiddenByServer.get()) {
+            return@coroutineScope SmartServerSelection(emptyList(), 0, 0, emptyList())
+        }
+        val normalizedPanelList = rawStreams.map { srv ->
             srv.copy(
                 url = normalizePanelServerUrl(
                     rawUrl = srv.url,

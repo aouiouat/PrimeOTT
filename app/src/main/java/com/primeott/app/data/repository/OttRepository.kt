@@ -61,11 +61,19 @@ object OttRepository {
 
     private val favoriteChannelIds = mutableSetOf<String>()
     private val favoriteMatchIds = mutableSetOf<String>()
+    private val hiddenVodKeys = java.util.Collections.synchronizedSet(HashSet<String>())
     private var cachedCategories = listOf<Category>()
     private var cachedCustomChannels = listOf<Channel>()
     private val channelCategoryNameMap = HashMap<String, String>()
     private var cachedMatches = listOf<MatchFixture>()
     private var cachedHomeSections: HomeCatalogSections? = null
+
+    fun isVodHidden(tmdbId: String, isSeries: Boolean): Boolean {
+        val clean = tmdbId.replace("tmdb_movie_", "").replace("tmdb_tv_", "").replace("tmdb_", "").trim()
+        if (clean.isEmpty()) return false
+        val type = if (isSeries) "tv" else "movie"
+        return hiddenVodKeys.contains("$type:$clean")
+    }
 
     val okHttpClient: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -157,6 +165,7 @@ object OttRepository {
             val backdropPath = obj.optString("backdrop_path", "")
             val mediaType = obj.optString("media_type", "")
             val isTv = forceSeries ?: (mediaType == "tv" || obj.has("first_air_date") || obj.has("name"))
+            if (isVodHidden(tmdbId, isTv)) continue
             val rawDate = if (isTv) obj.optString("first_air_date", "") else obj.optString("release_date", "")
             if (rawDate.isEmpty() || rawDate > releaseCutoff) continue
             val voteCount = obj.optInt("vote_count", 0)
@@ -854,6 +863,30 @@ object OttRepository {
                 }
             }
         } catch (_: Exception) {}
+
+        // Sync hidden VOD titles from reyzo-api Admin Panel
+        try {
+            val ovUrl = "${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}/api/v2/vod-overrides"
+            val ovJson = runCatching { fastGet(ovUrl) }.getOrDefault("")
+            if (ovJson.trim().startsWith("{")) {
+                val ovRoot = JSONObject(ovJson)
+                val hiddenArr = ovRoot.optJSONArray("hidden")
+                if (hiddenArr != null) {
+                    val freshHidden = HashSet<String>()
+                    for (i in 0 until hiddenArr.length()) {
+                        val h = hiddenArr.optJSONObject(i) ?: continue
+                        val tid = h.optString("tmdb_id", "").trim()
+                        val mType = h.optString("media_type", "movie").trim().lowercase(Locale.US)
+                        if (tid.isNotEmpty()) freshHidden.add("$mType:$tid")
+                    }
+                    if (freshHidden != hiddenVodKeys) {
+                        hiddenVodKeys.clear()
+                        hiddenVodKeys.addAll(freshHidden)
+                        cachedHomeSections = null
+                    }
+                }
+            }
+        } catch (_: Exception) {}
     }
 
     suspend fun activateSubscription(code: String, deviceId: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
@@ -874,7 +907,13 @@ object OttRepository {
 
     suspend fun fetchLiveCategories(): List<Category> = withContext(Dispatchers.IO) {
         try {
-            val jsonStr = fastGet("${SessionManager.CLOUDFLARE_API_URL}/api/v2/catalog")
+            val primaryUrl = "${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}/api/v2/catalog"
+            val fallbackUrl = "${SessionManager.CLOUDFLARE_API_URL.trimEnd('/')}/api/v2/catalog"
+            val jsonStr = runCatching { fastGet(primaryUrl) }.getOrDefault("").let { res ->
+                if (res.trim().startsWith("{") && res.contains("\"status\":\"success\"")) res
+                else runCatching { fastGet(fallbackUrl) }.getOrDefault("")
+            }
+            if (!jsonStr.trim().startsWith("{")) return@withContext cachedCategories
             val root = JSONObject(jsonStr)
             if (root.optString("status") == "success") {
                 val catsArr = root.optJSONArray("categories") ?: JSONArray()

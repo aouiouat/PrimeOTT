@@ -17,6 +17,10 @@ import {
   handlePublicAppConfig,
   handleAdminRoutes
 } from "./admin.js";
+import {
+  handlePublicContentRoutes,
+  handleAdminContentRoutes
+} from "./content.js";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -968,7 +972,7 @@ export default {
       return jsonResp({
         status: "OK",
         service: "reyzo-api",
-        version: "2.9.0-phase1",
+        version: "2.9.0-phase2",
         architecture: "d1+do-zero-kv",
         adminPanel: true,
         timestamp: Date.now()
@@ -994,10 +998,18 @@ export default {
       return handlePublicAppConfig(request, env, adminHelpers);
     }
 
-    // 0c. Admin Panel API (/api/admin/*) — strict RBAC enforced inside module
+    // 0c. Public Live Catalog & VOD Overrides/Streams (/api/v2/*)
+    if (path.startsWith("/api/v2/")) {
+      const contentRes = await handlePublicContentRoutes(request, env, url, path, adminHelpers);
+      if (contentRes) return contentRes;
+    }
+
+    // 0d. Admin Panel API (/api/admin/*) — strict RBAC enforced inside modules
     if (path.startsWith("/api/admin/")) {
       const adminRes = await handleAdminRoutes(request, env, url, path, adminHelpers);
       if (adminRes) return adminRes;
+      const adminContentRes = await handleAdminContentRoutes(request, env, url, path, adminHelpers);
+      if (adminContentRes) return adminContentRes;
       return jsonResp({ success: false, message: "Admin route not found" }, 404);
     }
 

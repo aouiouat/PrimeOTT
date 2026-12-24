@@ -1,5 +1,6 @@
 import { AdminApi, getToken, setToken } from "./api.js";
 import { applyLanguage, getLang, t } from "./i18n.js";
+import { createContentManager } from "./content-ui.js";
 
 const ROLE_RANK = { USER: 0, MODERATOR: 1, ADMIN: 2, SUPER_ADMIN: 3 };
 
@@ -137,15 +138,22 @@ async function restoreSession() {
   }
 }
 
+const contentManager = createContentManager({
+  getMe: () => state.me,
+  showToast,
+  openModal,
+  closeModal
+});
+
 // ==================== VIEW NAVIGATION ====================
 const VIEW_META = {
   dashboard: { titleKey: "nav_dashboard", subKey: "dash_subtitle" },
   users: { titleKey: "nav_users", subKey: "users_subtitle" },
   config: { titleKey: "nav_config", subKey: "config_subtitle" },
   audit: { titleKey: "nav_audit", subKey: "audit_subtitle" },
-  content: { titleKey: "nav_content", subKey: "p2_title" },
-  rooms: { titleKey: "nav_rooms", subKey: "kpi_active_rooms" },
-  notifications: { titleKey: "nav_notifications", subKey: "p3_notif_title" }
+  content: { titleKey: "nav_content", subKey: "content_subtitle" },
+  rooms: { titleKey: "nav_rooms", subKey: "rooms_subtitle" },
+  notifications: { titleKey: "nav_notifications", subKey: "notifications_subtitle" }
 };
 
 function updateHeaderForView(view) {
@@ -169,6 +177,7 @@ function switchView(view) {
 
   if (view === "dashboard" || view === "rooms") loadDashboard();
   else if (view === "users") loadUsers();
+  else if (view === "content") contentManager.load();
   else if (view === "config") loadConfig();
   else if (view === "audit") loadAuditLogs();
 }
@@ -534,6 +543,7 @@ function bindEvents() {
       updateHeaderForView(state.activeView);
       if (state.lastStats) renderDashboard(state.lastStats);
       if (state.activeView === "users" && state.usersCache.length) loadUsers();
+      if (state.activeView === "content") contentManager.load();
     });
   });
 
@@ -753,4 +763,5 @@ function bindEvents() {
 // ==================== INIT ====================
 applyLanguage(getLang());
 bindEvents();
+contentManager.bindEvents();
 restoreSession();

@@ -131,11 +131,10 @@
           <span data-i18n="nav_audit">سجل العمليات</span>
         </button>
 
-        <div class="nav-group-label" data-i18n="nav_upcoming">المراحل القادمة</div>
+        <div class="nav-group-label" data-i18n="nav_operations">المحتوى والتشغيل</div>
         <button type="button" class="nav-item" data-view="content">
           <span class="nav-icon">▶</span>
           <span data-i18n="nav_content">إدارة المحتوى</span>
-          <span class="phase-tag">P2</span>
         </button>
         <button type="button" class="nav-item" data-view="rooms">
           <span class="nav-icon">◉</span>
@@ -457,6 +456,15 @@
                 <option value="USER_UNBANNED">USER_UNBANNED</option>
                 <option value="USER_DELETED">USER_DELETED</option>
                 <option value="CONFIG_UPDATED">CONFIG_UPDATED</option>
+                <option value="CATALOG_IMPORTED">CATALOG_IMPORTED</option>
+                <option value="CATEGORY_CREATED">CATEGORY_CREATED</option>
+                <option value="CATEGORY_UPDATED">CATEGORY_UPDATED</option>
+                <option value="CATEGORY_DELETED">CATEGORY_DELETED</option>
+                <option value="CHANNEL_CREATED">CHANNEL_CREATED</option>
+                <option value="CHANNEL_UPDATED">CHANNEL_UPDATED</option>
+                <option value="CHANNEL_DELETED">CHANNEL_DELETED</option>
+                <option value="VOD_OVERRIDE_SAVED">VOD_OVERRIDE_SAVED</option>
+                <option value="VOD_OVERRIDE_DELETED">VOD_OVERRIDE_DELETED</option>
               </select>
               <button type="button" id="btnReloadAudit" class="btn btn-secondary" data-i18n="btn_refresh">تحديث</button>
             </div>
@@ -486,12 +494,110 @@
           </div>
         </section>
 
-        <!-- PHASE 2/3 PREVIEW VIEWS -->
+        <!-- VIEW 5: CONTENT MANAGER (PHASE 2 LIVE) -->
         <section id="view-content" class="view-section hidden">
-          <div class="panel roadmap-card">
-            <span class="phase-pill">Phase 2</span>
-            <h2 data-i18n="p2_title">إدارة المحتوى والقنوات والـ VOD</h2>
-            <p data-i18n="p2_desc">جداول قاعدة البيانات (live_categories, live_channels, vod_overrides) جاهزة بالفعل على D1. سيتم تفعيل هذه الصفحة بالكامل في المرحلة 2 فور موافقتك.</p>
+          <div class="subtabs-bar">
+            <div class="subtabs-group" role="tablist">
+              <button type="button" class="subtab-btn active" data-content-tab="categories" data-i18n="tab_categories">أقسام البث المباشر</button>
+              <button type="button" class="subtab-btn" data-content-tab="channels" data-i18n="tab_channels">القنوات المباشرة</button>
+              <button type="button" class="subtab-btn" data-content-tab="vod" data-i18n="tab_vod">الأفلام والمسلسلات (VOD)</button>
+            </div>
+            <button type="button" id="btnImportPanel" class="btn btn-secondary" data-i18n="btn_import_panel">استيراد من prime-ott-panel</button>
+          </div>
+
+          <!-- Sub-panel 1: Categories -->
+          <div id="contentPanel-categories" class="panel">
+            <div class="filters-bar" style="justify-content:space-between">
+              <button type="button" id="btnAddCategory" class="btn btn-primary" data-i18n="btn_add_category">+ إضافة قسم</button>
+              <button type="button" id="btnReloadCategories" class="btn btn-secondary" data-i18n="btn_refresh">تحديث</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="col_cat_name">اسم القسم</th>
+                    <th data-i18n="col_cat_order">الترتيب</th>
+                    <th data-i18n="col_cat_channels">عدد القنوات</th>
+                    <th data-i18n="col_status">الحالة</th>
+                    <th data-i18n="col_actions">إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="categoriesTableBody">
+                  <tr><td colspan="5" class="empty-cell">...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Sub-panel 2: Channels -->
+          <div id="contentPanel-channels" class="panel hidden">
+            <div class="filters-bar">
+              <input id="channelsSearchInput" type="search" class="search-input" data-i18n-placeholder="ch_search_ph" placeholder="بحث باسم القناة..." />
+              <select id="channelsCatFilter" class="select-input">
+                <option value="ALL" data-i18n="filter_all_cats">كل الأقسام</option>
+              </select>
+              <select id="channelsStatusFilter" class="select-input">
+                <option value="ALL" data-i18n="filter_all_status">كل الحالات</option>
+                <option value="VISIBLE" data-i18n="filter_visible">ظاهرة وتعمل</option>
+                <option value="HIDDEN" data-i18n="filter_hidden">مخفية</option>
+                <option value="BROKEN" data-i18n="filter_broken">معطّلة</option>
+              </select>
+              <button type="button" id="btnReloadChannels" class="btn btn-secondary" data-i18n="btn_refresh">تحديث</button>
+              <button type="button" id="btnAddChannel" class="btn btn-primary" data-i18n="btn_add_channel">+ إضافة قناة</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="col_ch_name">القناة</th>
+                    <th data-i18n="col_ch_cat">القسم</th>
+                    <th data-i18n="col_ch_sources">المصادر</th>
+                    <th data-i18n="col_status">الحالة</th>
+                    <th data-i18n="col_actions">إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="channelsTableBody">
+                  <tr><td colspan="5" class="empty-cell">...</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="pagination-bar">
+              <span id="channelsPaginationInfo" class="muted-text">—</span>
+              <div class="pagination-btns">
+                <button type="button" id="btnChannelsPrev" class="btn btn-secondary btn-sm" data-i18n="btn_prev">السابق</button>
+                <button type="button" id="btnChannelsNext" class="btn btn-secondary btn-sm" data-i18n="btn_next">التالي</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-panel 3: VOD Overrides -->
+          <div id="contentPanel-vod" class="panel hidden">
+            <div class="filters-bar">
+              <input id="vodSearchInput" type="search" class="search-input" data-i18n-placeholder="vod_search_ph" placeholder="بحث بالعنوان أو رقم TMDB..." />
+              <select id="vodTypeFilter" class="select-input">
+                <option value="ALL" data-i18n="filter_all_types">كل الأنواع</option>
+                <option value="movie" data-i18n="type_movie">فيلم</option>
+                <option value="tv" data-i18n="type_tv">مسلسل</option>
+              </select>
+              <button type="button" id="btnReloadVod" class="btn btn-secondary" data-i18n="btn_refresh">تحديث</button>
+              <button type="button" id="btnAddVod" class="btn btn-primary" data-i18n="btn_add_vod">+ إضافة تحكم VOD</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="col_vod_title">العمل (TMDB)</th>
+                    <th data-i18n="col_vod_type">النوع</th>
+                    <th data-i18n="col_vod_streams">سيرفرات مخصصة</th>
+                    <th data-i18n="col_status">الحالة</th>
+                    <th data-i18n="col_actions">إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="vodTableBody">
+                  <tr><td colspan="5" class="empty-cell">...</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
 
@@ -599,6 +705,139 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost" data-close-modal="deleteUserModal" data-i18n="btn_cancel">إلغاء</button>
           <button type="submit" class="btn btn-danger" data-i18n="btn_delete_confirm">حذف نهائي</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Category Modal (Phase 2) -->
+  <div id="categoryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="catModalTitle" data-i18n="modal_cat_add">إضافة قسم بث مباشر</h3>
+        <button type="button" class="icon-btn" data-close-modal="categoryModal">✕</button>
+      </div>
+      <form id="categoryForm" class="modal-body">
+        <input type="hidden" id="catEditId" />
+        <div class="field">
+          <label for="catNameInput" data-i18n="field_cat_name">اسم القسم</label>
+          <input id="catNameInput" type="text" required placeholder="beIN SPORTS" />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="catIconInput" data-i18n="field_icon_url">رابط الأيقونة (اختياري)</label>
+            <input id="catIconInput" type="url" dir="ltr" placeholder="https://..." />
+          </div>
+          <div class="field">
+            <label for="catOrderInput" data-i18n="field_sort_order">رقم الترتيب</label>
+            <input id="catOrderInput" type="number" value="0" dir="ltr" class="mono-input" />
+          </div>
+        </div>
+        <label class="toggle-inline" style="margin-bottom:8px">
+          <input type="checkbox" id="catHiddenInput" />
+          <span data-i18n="field_hide_item">إخفاء من التطبيق</span>
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="categoryModal" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" class="btn btn-primary" data-i18n="btn_save">حفظ التعديلات</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Channel Modal (Phase 2) -->
+  <div id="channelModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="chModalTitle" data-i18n="modal_ch_add">إضافة قناة مباشرة</h3>
+        <button type="button" class="icon-btn" data-close-modal="channelModal">✕</button>
+      </div>
+      <form id="channelForm" class="modal-body">
+        <input type="hidden" id="chEditId" />
+        <div class="field-row">
+          <div class="field">
+            <label for="chNameInput" data-i18n="field_ch_name">اسم القناة</label>
+            <input id="chNameInput" type="text" required placeholder="beIN SPORTS 1 FHD" />
+          </div>
+          <div class="field">
+            <label for="chCategoryId" data-i18n="col_ch_cat">القسم</label>
+            <select id="chCategoryId" class="select-input" required></select>
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="chLogoInput" data-i18n="field_ch_logo">رابط شعار القناة (اختياري)</label>
+            <input id="chLogoInput" type="url" dir="ltr" placeholder="https://.../logo.png" />
+          </div>
+          <div class="field">
+            <label for="chOrderInput" data-i18n="field_sort_order">رقم الترتيب</label>
+            <input id="chOrderInput" type="number" value="0" dir="ltr" class="mono-input" />
+          </div>
+        </div>
+        <div class="field">
+          <label data-i18n="field_ch_sources">روابط ومصادر البث</label>
+          <div id="chSourcesList" class="dynamic-rows"></div>
+          <button type="button" id="btnAddChSource" class="btn btn-secondary btn-sm" data-i18n="btn_add_source">+ إضافة مصدر بث</button>
+        </div>
+        <div class="field-row">
+          <label class="toggle-inline">
+            <input type="checkbox" id="chHiddenInput" />
+            <span data-i18n="field_hide_item">إخفاء من التطبيق</span>
+          </label>
+          <label class="toggle-inline">
+            <input type="checkbox" id="chBrokenInput" />
+            <span data-i18n="field_mark_broken">وسم القناة كمعطّلة</span>
+          </label>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="channelModal" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" class="btn btn-primary" data-i18n="btn_save">حفظ التعديلات</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- VOD Override Modal (Phase 2) -->
+  <div id="vodModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="vodModalTitle" data-i18n="modal_vod_add">إضافة تحكم فيلم/مسلسل (VOD)</h3>
+        <button type="button" class="icon-btn" data-close-modal="vodModal">✕</button>
+      </div>
+      <form id="vodForm" class="modal-body">
+        <div class="field-row">
+          <div class="field">
+            <label for="vodTmdbIdInput" data-i18n="field_tmdb_id">رقم TMDB ID</label>
+            <input id="vodTmdbIdInput" type="text" required dir="ltr" class="mono-input" placeholder="550" />
+          </div>
+          <div class="field">
+            <label for="vodTypeInput" data-i18n="col_vod_type">النوع</label>
+            <select id="vodTypeInput" class="select-input">
+              <option value="movie" data-i18n="type_movie">فيلم</option>
+              <option value="tv" data-i18n="type_tv">مسلسل</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="vodTitleInput" data-i18n="field_vod_title">اسم الفيلم أو المسلسل</label>
+          <input id="vodTitleInput" type="text" required placeholder="Fight Club" />
+        </div>
+        <label class="toggle-inline" style="margin-bottom:14px">
+          <input type="checkbox" id="vodHiddenInput" />
+          <span data-i18n="field_vod_hide">إخفاء هذا الفيلم/المسلسل بالكامل من التطبيق</span>
+        </label>
+        <div class="field">
+          <label data-i18n="field_vod_streams">سيرفرات بث مخصصة (تظهر بأولوية قصوى)</label>
+          <div id="vodStreamsList" class="dynamic-rows"></div>
+          <button type="button" id="btnAddVodStream" class="btn btn-secondary btn-sm" data-i18n="btn_add_source">+ إضافة مصدر بث</button>
+        </div>
+        <div class="field">
+          <label for="vodNoteInput" data-i18n="field_vod_note">ملاحظة إدارية (اختياري)</label>
+          <input id="vodNoteInput" type="text" placeholder="" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="vodModal" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" class="btn btn-primary" data-i18n="btn_save">حفظ التعديلات</button>
         </div>
       </form>
     </div>

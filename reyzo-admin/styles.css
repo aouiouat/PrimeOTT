@@ -981,6 +981,96 @@ html[dir="ltr"] body {
 .toast.success { border-inline-start: 4px solid var(--green); }
 .toast.error { border-inline-start: 4px solid var(--brand-red); }
 
+/* ==================== SUB-TABS & DYNAMIC SOURCE ROWS ==================== */
+.subtabs-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.subtabs-group {
+  display: inline-flex;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 4px;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.subtab-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  padding: 8px 14px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+.subtab-btn:hover { color: var(--text-primary); }
+.subtab-btn.active {
+  background: var(--brand-red);
+  color: #fff;
+}
+
+.dynamic-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.source-row {
+  display: grid;
+  grid-template-columns: 120px 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.source-row-vod {
+  display: grid;
+  grid-template-columns: 120px 1fr 140px auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.modal-card.modal-lg {
+  max-width: 640px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+}
+.modal-card.modal-lg .modal-body {
+  overflow-y: auto;
+}
+
+.badge-warn { background: var(--amber-soft); color: #fbbf24; }
+.badge-info { background: var(--blue-soft); color: #7dd3fc; }
+.badge-promo { background: var(--green-soft); color: #6ee7b7; }
+.badge-urgent { background: var(--brand-red-soft); color: #ff6b74; }
+
+.channel-thumb {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.channel-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .mobile-only { display: none; }
 .sidebar-backdrop {
   position: fixed;
@@ -1014,6 +1104,7 @@ html[dir="ltr"] body {
   .main-content { padding: 16px 14px 40px; }
   .status-pill { display: none; }
   .field-row { grid-template-columns: 1fr; }
+  .source-row, .source-row-vod { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 520px) {

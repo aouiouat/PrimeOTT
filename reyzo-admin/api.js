@@ -90,5 +90,30 @@ export const AdminApi = {
   listAuditLogs: ({ action = "", page = 1, limit = 30 } = {}) => {
     const qs = new URLSearchParams({ action, page: String(page), limit: String(limit) });
     return apiRequest(`/api/admin/audit-logs?${qs.toString()}`);
-  }
+  },
+
+  // Phase 2: Content Management (Categories, Channels, Import, VOD Overrides)
+  listCategories: () => apiRequest("/api/admin/categories"),
+  createCategory: (payload) => apiRequest("/api/admin/categories", { method: "POST", body: payload }),
+  updateCategory: (id, payload) => apiRequest(`/api/admin/categories/${encodeURIComponent(id)}`, { method: "PATCH", body: payload }),
+  deleteCategory: (id, deleteChannels = false) =>
+    apiRequest(`/api/admin/categories/${encodeURIComponent(id)}?deleteChannels=${deleteChannels ? "true" : "false"}`, { method: "DELETE" }),
+
+  listChannels: ({ q = "", category_id = "ALL", status = "ALL", page = 1, limit = 30 } = {}) => {
+    const qs = new URLSearchParams({ q, category_id, status, page: String(page), limit: String(limit) });
+    return apiRequest(`/api/admin/channels?${qs.toString()}`);
+  },
+  createChannel: (payload) => apiRequest("/api/admin/channels", { method: "POST", body: payload }),
+  updateChannel: (id, payload) => apiRequest(`/api/admin/channels/${encodeURIComponent(id)}`, { method: "PATCH", body: payload }),
+  deleteChannel: (id) => apiRequest(`/api/admin/channels/${encodeURIComponent(id)}`, { method: "DELETE" }),
+
+  importCatalogFromPanel: () => apiRequest("/api/admin/catalog/import-panel", { method: "POST" }),
+
+  listVodOverrides: ({ q = "", media_type = "ALL" } = {}) => {
+    const qs = new URLSearchParams({ q, media_type });
+    return apiRequest(`/api/admin/vod-overrides?${qs.toString()}`);
+  },
+  saveVodOverride: (payload) => apiRequest("/api/admin/vod-overrides", { method: "POST", body: payload }),
+  updateVodOverride: (id, payload) => apiRequest(`/api/admin/vod-overrides/${id}`, { method: "PATCH", body: payload }),
+  deleteVodOverride: (id) => apiRequest(`/api/admin/vod-overrides/${id}`, { method: "DELETE" })
 };

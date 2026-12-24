@@ -101,6 +101,13 @@
 - [x] **Phase 1.3 (`reyzo-admin` Frontend on Cloudflare Pages):** بناء ونشر لوحة التحكم الداكنة المتجاوبة بـ 3 لغات (AR RTL / EN / FR) على `https://reyzo-admin.pages.dev` (تسجيل الدخول، تفعيل المالك برمز OTP، لوحة الإحصائيات الحية، إدارة المستخدمين، الإعدادات عن بُعد، وسجل العمليات).
 - [x] **Phase 1.4 (Android Integration):** ربط `OttRepository`, `SessionManager`, `FriendsManager`, `LoginActivity`, `MainActivity` بـ `/api/app/config` على `reyzo-api` مع شاشة وضع الصيانة (يتجاوزها المشرفون تلقائياً)، التحديث الإجباري (`min_version_code` + `update_url`)، معالجة الحظر الحي (`403 banned`)، و`feature_flags` + نجاح فحص `./gradlew compileReleaseKotlin`.
 - **Live Verification Passed:** `/health`, `/api/app/config`, حظر تسجيل بريد المالك بدون تفعيل (`OWNER_USE_ACTIVATION`)، حظر `/api/admin/*` بدون توكن (`401`) وللمستخدم العادي (`403`)، دورة كاملة (`Ban -> 403 Login -> Unban -> Delete -> Audit Logs`) ثم تنظيف السجلات التجريبية من D1.
-- **Next Step (Awaiting User Approval):** الانتقال إلى **المرحلة 2 (Phase 2)** — إدارة المحتوى الكامل (أقسام وقنوات البث المباشر + استيراد بنقرة واحدة من `prime-ott-panel` + `vod_overrides` للأفلام والمسلسلات).
+
+## REYZO Admin Panel (v2.9.0) — Phase 2 COMPLETED ✅
+- [x] **Phase 2.1 (Content Backend — `reyzo-api/src/content.js`):**
+  - مسارات التطبيق العامة: `/api/v2/catalog` (يقرأ من D1 مع fallback تلقائي لـ `prime-ott-panel` إن كان D1 فارغاً)، `/api/v2/vod-overrides`، و`/api/v2/vod-stream` (حجب الأفلام المخفية وحقن السيرفرات المخصصة بأولوية قصوى).
+  - مسارات الإدارة (RBAC + Audit Log): CRUD كامل للأقسام (`/api/admin/categories`)، القنوات مع تعدد المصادر ووسم `is_hidden`/`is_broken` (`/api/admin/channels`)، زر استيراد بنقرة واحدة من `prime-ott-panel` (`/api/admin/catalog/import-panel`)، وتحكم VOD (`/api/admin/vod-overrides`).
+- [x] **Phase 2.2 (Content Manager UI — `reyzo-admin/content-ui.js`):** 3 تبويبات كاملة باللغات الثلاث (أقسام البث، القنوات المباشرة مع محرر مصادر ديناميكي، وتحكم الأفلام والمسلسلات) + زر الاستيراد الفوري.
+- [x] **Phase 2.3 (Android Integration):** ربط `OttRepository.kt` بـ `/api/v2/catalog` و`/api/v2/vod-overrides` (إخفاء الأفلام/المسلسلات تلقائياً في كل الواجهات والبحث)، وربط `PrimeVodExtractor.kt` بـ `/api/v2/vod-stream` لتطبيق السيرفرات المخصصة والحجب.
+- **Next Step:** تنفيذ **المرحلة 3 (Phase 3)** — مراقبة وإغلاق الغرف النشطة + نظام الإشعارات داخل التطبيق.
 
 
