@@ -139,12 +139,10 @@
         <button type="button" class="nav-item" data-view="rooms">
           <span class="nav-icon">◉</span>
           <span data-i18n="nav_rooms">الغرف النشطة</span>
-          <span class="phase-tag">P3</span>
         </button>
         <button type="button" class="nav-item" data-view="notifications">
           <span class="nav-icon">◬</span>
           <span data-i18n="nav_notifications">الإشعارات</span>
-          <span class="phase-tag">P3</span>
         </button>
       </nav>
 
@@ -465,6 +463,10 @@
                 <option value="CHANNEL_DELETED">CHANNEL_DELETED</option>
                 <option value="VOD_OVERRIDE_SAVED">VOD_OVERRIDE_SAVED</option>
                 <option value="VOD_OVERRIDE_DELETED">VOD_OVERRIDE_DELETED</option>
+                <option value="ROOM_FORCE_CLOSED">ROOM_FORCE_CLOSED</option>
+                <option value="NOTIFICATION_CREATED">NOTIFICATION_CREATED</option>
+                <option value="NOTIFICATION_UPDATED">NOTIFICATION_UPDATED</option>
+                <option value="NOTIFICATION_DELETED">NOTIFICATION_DELETED</option>
               </select>
               <button type="button" id="btnReloadAudit" class="btn btn-secondary" data-i18n="btn_refresh">تحديث</button>
             </div>
@@ -601,23 +603,60 @@
           </div>
         </section>
 
+        <!-- VIEW 6: ACTIVE WATCH ROOMS (PHASE 3 LIVE) -->
         <section id="view-rooms" class="view-section hidden">
           <div class="panel">
             <div class="panel-header">
-              <h2 data-i18n="nav_rooms">الغرف النشطة</h2>
-              <span class="phase-pill">Live Preview • Phase 3 Force-Close</span>
+              <div style="display:flex;align-items:center;gap:10px">
+                <h2 data-i18n="nav_rooms">الغرف النشطة</h2>
+                <span id="roomsCountBadge" class="count-chip">0</span>
+              </div>
+              <button type="button" id="btnReloadRooms" class="btn btn-secondary" data-i18n="btn_refresh">تحديث</button>
             </div>
-            <div id="liveRoomsPreview" class="list-stack">
-              <div class="empty-state" data-i18n="empty_rooms">لا توجد غرف مفتوحة حالياً</div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="rooms_col_room">الغرفة</th>
+                    <th data-i18n="rooms_col_host">المضيف</th>
+                    <th data-i18n="rooms_col_content">المحتوى المعروض</th>
+                    <th data-i18n="rooms_col_viewers">المشاهدون</th>
+                    <th data-i18n="rooms_col_privacy">الخصوصية</th>
+                    <th data-i18n="col_actions">إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="roomsTableBody">
+                  <tr><td colspan="6" class="empty-cell">...</td></tr>
+                </tbody>
+              </table>
             </div>
           </div>
         </section>
 
+        <!-- VIEW 7: IN-APP NOTIFICATIONS (PHASE 3 LIVE) -->
         <section id="view-notifications" class="view-section hidden">
-          <div class="panel roadmap-card">
-            <span class="phase-pill">Phase 3</span>
-            <h2 data-i18n="p3_notif_title">نظام الإشعارات داخل التطبيق</h2>
-            <p data-i18n="p3_notif_desc">جداول الإشعارات (notifications, notification_reads) جاهزة على D1. سيتم تفعيل الإرسال العام والموجّه في المرحلة 3.</p>
+          <div class="panel">
+            <div class="filters-bar" style="justify-content:space-between">
+              <button type="button" id="btnNewNotification" class="btn btn-primary" data-i18n="btn_new_notif">+ إرسال إشعار جديد</button>
+              <button type="button" id="btnReloadNotifications" class="btn btn-secondary" data-i18n="btn_refresh">تحديث</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="notif_col_title">الإشعار</th>
+                    <th data-i18n="notif_col_type">النوع</th>
+                    <th data-i18n="notif_col_target">المستهدف</th>
+                    <th data-i18n="notif_col_reads">القراءات</th>
+                    <th data-i18n="col_status">الحالة</th>
+                    <th data-i18n="col_actions">إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="notificationsTableBody">
+                  <tr><td colspan="6" class="empty-cell">...</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
       </main>
@@ -838,6 +877,77 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost" data-close-modal="vodModal" data-i18n="btn_cancel">إلغاء</button>
           <button type="submit" class="btn btn-primary" data-i18n="btn_save">حفظ التعديلات</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Force Close Room Modal (Phase 3) -->
+  <div id="closeRoomModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 data-i18n="modal_close_room">إغلاق الغرفة إجبارياً</h3>
+        <button type="button" class="icon-btn" data-close-modal="closeRoomModal">✕</button>
+      </div>
+      <form id="closeRoomForm" class="modal-body">
+        <input type="hidden" id="closeRoomCode" />
+        <p id="closeRoomTargetInfo" class="helper-note"></p>
+        <div class="field">
+          <label for="closeRoomReasonInput" data-i18n="field_close_reason">سبب الإغلاق (يظهر لجميع المشاركين فوراً)</label>
+          <textarea id="closeRoomReasonInput" rows="3" placeholder="تم إغلاق الغرفة من قِبل الإدارة..."></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="closeRoomModal" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" class="btn btn-danger" data-i18n="btn_force_close">إغلاق إجباري</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Send Notification Modal (Phase 3) -->
+  <div id="notificationModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 data-i18n="modal_notif_title">إرسال إشعار داخل التطبيق</h3>
+        <button type="button" class="icon-btn" data-close-modal="notificationModal">✕</button>
+      </div>
+      <form id="notificationForm" class="modal-body">
+        <div class="field-row">
+          <div class="field">
+            <label for="notifTitleInput" data-i18n="field_notif_title">عنوان الإشعار</label>
+            <input id="notifTitleInput" type="text" required maxlength="140" />
+          </div>
+          <div class="field">
+            <label for="notifTypeInput" data-i18n="field_notif_type">نوع التنبيه</label>
+            <select id="notifTypeInput" class="select-input">
+              <option value="INFO">INFO</option>
+              <option value="PROMO">PROMO</option>
+              <option value="WARNING">WARNING</option>
+              <option value="URGENT">URGENT</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="notifBodyInput" data-i18n="field_notif_body">نص الرسالة</label>
+          <textarea id="notifBodyInput" rows="3" required maxlength="800"></textarea>
+        </div>
+        <div class="field">
+          <label for="notifTargetInput" data-i18n="field_notif_target">المستهدف (اتركه فارغاً للجميع، أو اكتب @username أو الإيميل)</label>
+          <input id="notifTargetInput" type="text" dir="ltr" placeholder="@username or email (optional)" />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="notifUrlInput" data-i18n="field_notif_url">رابط إجراء عند النقر (اختياري)</label>
+            <input id="notifUrlInput" type="url" dir="ltr" placeholder="https://..." />
+          </div>
+          <div class="field">
+            <label for="notifExpiresInput" data-i18n="field_notif_expires">مدة الصلاحية بالساعات (0 = دائم)</label>
+            <input id="notifExpiresInput" type="number" min="0" value="0" dir="ltr" class="mono-input" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="notificationModal" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" class="btn btn-primary" data-i18n="btn_send_notif">إرسال الإشعار الآن</button>
         </div>
       </form>
     </div>

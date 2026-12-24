@@ -328,9 +328,10 @@ class WatchTogetherController(
                 updateMicButtonUI(isMuted = true)
                 Toast.makeText(hostContext, "قام المضيف بكتم الميكروفون للجميع", Toast.LENGTH_SHORT).show()
             },
-            onRoomClosedByHost = {
+            onRoomClosedByHost = { reason ->
                 if (currentRoom != null) {
-                    Toast.makeText(hostContext, "تم إغلاق الغرفة من طرف المضيف", Toast.LENGTH_LONG).show()
+                    val closeMsg = if (reason.isNotBlank()) reason else "تم إغلاق الغرفة من طرف المضيف"
+                    Toast.makeText(hostContext, closeMsg, Toast.LENGTH_LONG).show()
                     leaveCurrentRoom(closePermanently = false)
                 }
             }
@@ -1698,6 +1699,12 @@ class WatchRoomActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val sm = com.primeott.app.data.remote.SessionManager
+        if (!sm.WATCH_TOGETHER_ENABLED && !sm.isCurrentUserAdmin(this)) {
+            Toast.makeText(this, "المشاهدة الجماعية متوقفة مؤقتاً من قِبل الإدارة", Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
         setContentView(R.layout.activity_watch_room)
         val root = findViewById<View>(R.id.rootWatchTogether)
         controller = WatchTogetherController(this, root, this, isStandaloneActivity = true).also {

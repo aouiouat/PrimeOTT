@@ -1,6 +1,7 @@
 import { AdminApi, getToken, setToken } from "./api.js";
 import { applyLanguage, getLang, t } from "./i18n.js";
 import { createContentManager } from "./content-ui.js";
+import { createOpsManager } from "./ops-ui.js";
 
 const ROLE_RANK = { USER: 0, MODERATOR: 1, ADMIN: 2, SUPER_ADMIN: 3 };
 
@@ -145,6 +146,14 @@ const contentManager = createContentManager({
   closeModal
 });
 
+const opsManager = createOpsManager({
+  getMe: () => state.me,
+  fmtDate,
+  showToast,
+  openModal,
+  closeModal
+});
+
 // ==================== VIEW NAVIGATION ====================
 const VIEW_META = {
   dashboard: { titleKey: "nav_dashboard", subKey: "dash_subtitle" },
@@ -175,9 +184,11 @@ function switchView(view) {
 
   updateHeaderForView(view);
 
-  if (view === "dashboard" || view === "rooms") loadDashboard();
+  if (view === "dashboard") loadDashboard();
   else if (view === "users") loadUsers();
   else if (view === "content") contentManager.load();
+  else if (view === "rooms") opsManager.loadRooms();
+  else if (view === "notifications") opsManager.loadNotifications();
   else if (view === "config") loadConfig();
   else if (view === "audit") loadAuditLogs();
 }
@@ -185,9 +196,9 @@ function switchView(view) {
 function startAutoRefresh() {
   clearInterval(state.dashTimer);
   state.dashTimer = setInterval(() => {
-    if ($("autoRefreshToggle")?.checked && (state.activeView === "dashboard" || state.activeView === "rooms")) {
-      loadDashboard(true);
-    }
+    if (!$("autoRefreshToggle")?.checked) return;
+    if (state.activeView === "dashboard") loadDashboard(true);
+    else if (state.activeView === "rooms") opsManager.loadRooms(true);
   }, 15000);
 }
 
@@ -544,6 +555,8 @@ function bindEvents() {
       if (state.lastStats) renderDashboard(state.lastStats);
       if (state.activeView === "users" && state.usersCache.length) loadUsers();
       if (state.activeView === "content") contentManager.load();
+      if (state.activeView === "rooms") opsManager.loadRooms();
+      if (state.activeView === "notifications") opsManager.loadNotifications();
     });
   });
 
@@ -764,4 +777,5 @@ function bindEvents() {
 applyLanguage(getLang());
 bindEvents();
 contentManager.bindEvents();
+opsManager.bindEvents();
 restoreSession();

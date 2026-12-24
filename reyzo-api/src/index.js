@@ -21,6 +21,10 @@ import {
   handlePublicContentRoutes,
   handleAdminContentRoutes
 } from "./content.js";
+import {
+  handlePublicNotificationRoutes,
+  handleAdminOperationsRoutes
+} from "./operations.js";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -972,7 +976,7 @@ export default {
       return jsonResp({
         status: "OK",
         service: "reyzo-api",
-        version: "2.9.0-phase2",
+        version: "2.9.0",
         architecture: "d1+do-zero-kv",
         adminPanel: true,
         timestamp: Date.now()
@@ -1004,12 +1008,20 @@ export default {
       if (contentRes) return contentRes;
     }
 
-    // 0d. Admin Panel API (/api/admin/*) — strict RBAC enforced inside modules
+    // 0d. Public In-App Notifications Inbox & Read Receipt (/api/notifications/*)
+    if (path.startsWith("/api/notifications/")) {
+      const notifRes = await handlePublicNotificationRoutes(request, env, url, path, adminHelpers);
+      if (notifRes) return notifRes;
+    }
+
+    // 0e. Admin Panel API (/api/admin/*) — strict RBAC enforced inside modules
     if (path.startsWith("/api/admin/")) {
       const adminRes = await handleAdminRoutes(request, env, url, path, adminHelpers);
       if (adminRes) return adminRes;
       const adminContentRes = await handleAdminContentRoutes(request, env, url, path, adminHelpers);
       if (adminContentRes) return adminContentRes;
+      const adminOpsRes = await handleAdminOperationsRoutes(request, env, url, path, adminHelpers);
+      if (adminOpsRes) return adminOpsRes;
       return jsonResp({ success: false, message: "Admin route not found" }, 404);
     }
 

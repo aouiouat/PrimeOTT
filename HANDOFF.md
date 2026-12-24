@@ -108,6 +108,13 @@
   - مسارات الإدارة (RBAC + Audit Log): CRUD كامل للأقسام (`/api/admin/categories`)، القنوات مع تعدد المصادر ووسم `is_hidden`/`is_broken` (`/api/admin/channels`)، زر استيراد بنقرة واحدة من `prime-ott-panel` (`/api/admin/catalog/import-panel`)، وتحكم VOD (`/api/admin/vod-overrides`).
 - [x] **Phase 2.2 (Content Manager UI — `reyzo-admin/content-ui.js`):** 3 تبويبات كاملة باللغات الثلاث (أقسام البث، القنوات المباشرة مع محرر مصادر ديناميكي، وتحكم الأفلام والمسلسلات) + زر الاستيراد الفوري.
 - [x] **Phase 2.3 (Android Integration):** ربط `OttRepository.kt` بـ `/api/v2/catalog` و`/api/v2/vod-overrides` (إخفاء الأفلام/المسلسلات تلقائياً في كل الواجهات والبحث)، وربط `PrimeVodExtractor.kt` بـ `/api/v2/vod-stream` لتطبيق السيرفرات المخصصة والحجب.
-- **Next Step:** تنفيذ **المرحلة 3 (Phase 3)** — مراقبة وإغلاق الغرف النشطة + نظام الإشعارات داخل التطبيق.
+
+## REYZO Admin Panel (v2.9.0) — Phase 3 COMPLETED ✅
+- [x] **Phase 3.1 (Operations Backend — `reyzo-api/src/operations.js`):**
+  - مسارات مراقبة الغرف وإغلاقها إجبارياً (`/api/admin/rooms`, `POST /api/admin/rooms/:code/close` مع بث `ROOM_CLOSED` فوري عبر WebSocket في Durable Object وحذف الغرفة + تسجيل `ROOM_FORCE_CLOSED`).
+  - نظام الإشعارات الكامل (`/api/admin/notifications` CRUD + عدّاد القراءات + `/api/notifications/inbox` و`/api/notifications/read` للأندرويد).
+- [x] **Phase 3.2 (Operations UI — `reyzo-admin/ops-ui.js`):** شاشة الغرف النشطة بتحديث تلقائي + نافذة الإغلاق الإجباري مع سبب، وشاشة الإشعارات (إرسال عام أو لمستخدم محدد، نوع التنبيه، رابط إجراء، مدة صلاحية، إيقاف/تفعيل، حذف، وعدّاد قراءات).
+- [x] **Phase 3.3 (Android Integration):** إنشاء `InAppNotificationManager.kt` وربطه في `MainActivity.kt` (عرض الإعلانات العامة `ANNOUNCEMENT_TEXT` والإشعارات غير المقروءة ببطاقة زجاجية أنيقة وإرسال إيصال القراءة) + تمرير سبب الإغلاق الإداري في `WatchRoomSyncClient.kt` و`WatchRoomActivity.kt` + حماية شاملة لكل مداخل `WatchRoomActivity` بـ `WATCH_TOGETHER_ENABLED`.
+- **Next Step:** تنفيذ **المرحلة 4 (Phase 4)** — فحص حي شامل زرّاً بزرّ لكل API وواجهة، رفع الإصدار إلى `v2.9.0` (`versionCode = 19`)، وبناء ورفع `REYZO-v2.9.0.apk` على GitHub Releases.
 
 

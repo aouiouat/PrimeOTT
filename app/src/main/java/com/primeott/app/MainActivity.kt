@@ -101,6 +101,9 @@ class MainActivity : AppCompatActivity() {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
             OttRepository.syncWithCloudflare()
             enforceRemoteGates()
+            if (!remoteGateDialogShown) {
+                com.primeott.app.presentation.common.InAppNotificationManager.checkAndShowNext(this@MainActivity)
+            }
         }
 
         if (savedInstanceState == null) {
@@ -321,6 +324,8 @@ class MainActivity : AppCompatActivity() {
                 if (fresh != null && !isFinishing && !isDestroyed) {
                     shownInviteIds.add(fresh.inviteId)
                     showIncomingRoomInvitePopup(fresh)
+                } else if (!remoteGateDialogShown && !isFinishing && !isDestroyed) {
+                    com.primeott.app.presentation.common.InAppNotificationManager.checkAndShowNext(this@MainActivity)
                 }
             }
             presenceHandler.postDelayed(this, 20_000L)

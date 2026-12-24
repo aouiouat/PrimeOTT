@@ -34,7 +34,7 @@ class WatchRoomSyncClient(
     private val onBinaryVoiceReceived: (String, ByteArray) -> Unit = { _, _ -> },
     private val onImmediateSyncRequested: () -> Unit = {},
     private val onForceMuteReceived: () -> Unit = {},
-    private val onRoomClosedByHost: () -> Unit = {},
+    private val onRoomClosedByHost: (String) -> Unit = {},
     private val onConnectionStateChanged: (Boolean) -> Unit = {}
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -247,7 +247,8 @@ class WatchRoomSyncClient(
                     onForceMuteReceived()
                 }
                 "ROOM_CLOSED" -> {
-                    onRoomClosedByHost()
+                    val reason = data.optString("reason", "").trim()
+                    onRoomClosedByHost(reason)
                 }
             }
         } catch (_: Exception) {}

@@ -115,5 +115,18 @@ export const AdminApi = {
   },
   saveVodOverride: (payload) => apiRequest("/api/admin/vod-overrides", { method: "POST", body: payload }),
   updateVodOverride: (id, payload) => apiRequest(`/api/admin/vod-overrides/${id}`, { method: "PATCH", body: payload }),
-  deleteVodOverride: (id) => apiRequest(`/api/admin/vod-overrides/${id}`, { method: "DELETE" })
+  deleteVodOverride: (id) => apiRequest(`/api/admin/vod-overrides/${id}`, { method: "DELETE" }),
+
+  // Phase 3: Active Watch Rooms & In-App Notifications
+  listRooms: () => apiRequest("/api/admin/rooms"),
+  forceCloseRoom: (code, reason = "") =>
+    apiRequest(`/api/admin/rooms/${encodeURIComponent(code)}/close`, {
+      method: "POST",
+      body: { reason }
+    }),
+
+  listNotifications: () => apiRequest("/api/admin/notifications"),
+  createNotification: (payload) => apiRequest("/api/admin/notifications", { method: "POST", body: payload }),
+  updateNotification: (id, payload) => apiRequest(`/api/admin/notifications/${id}`, { method: "PATCH", body: payload }),
+  deleteNotification: (id) => apiRequest(`/api/admin/notifications/${id}`, { method: "DELETE" })
 };
