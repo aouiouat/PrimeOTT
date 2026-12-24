@@ -8,9 +8,19 @@
  *  - Watch Together Rooms (__ROOMS_REGISTRY__ DO) + Zero-lag Binary Audio/Sync WS (room:<CODE> DO)
  */
 
+import {
+  ensureSuperAdminIfOwner,
+  getSuperAdminEmail,
+  bannedResponse,
+  loadAppConfigMap,
+  buildStructuredConfig,
+  handlePublicAppConfig,
+  handleAdminRoutes
+} from "./admin.js";
+
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-User-Email, X-User-Id"
 };
 
@@ -187,6 +197,9 @@ function toSafeUser(row) {
     email: row.email,
     username: row.username,
     fullName: row.full_name || row.username,
+    role: row.role || "USER",
+    isBanned: !!row.is_banned,
+    banReason: row.ban_reason || "",
     hasPassword: !!row.has_password,
     avatar: row.avatar || "👑",
     photoUri: row.photo_uri || "",
@@ -195,8 +208,48 @@ function toSafeUser(row) {
     voiceClear: !!row.voice_clear,
     autoAudio: !!row.auto_audio,
     appLang: row.app_lang || "ar",
+    createdAt: row.created_at || 0,
+    lastLoginAt: row.last_login_at || 0,
     updatedAt: row.updated_at || Date.now()
   };
+}
+
+async function sendEmail(env, toEmail, toName, subject, htmlContent) {
+  if (env.BREVO_API_KEY) {
+    const r = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": env.BREVO_API_KEY,
+        "Content-Type": "application/json",
+        "Accept": "application/json"
+      },
+      body: JSON.stringify({
+        sender: { name: "REYZO", email: env.EMAIL_FROM || "reyzonsupport@gmail.com" },
+        to: [{ email: toEmail, name: toName || toEmail }],
+        subject,
+        htmlContent
+      })
+    });
+    if (r.ok) return { ok: true };
+    const errText = await r.text().catch(() => "");
+    return { ok: false, error: errText.slice(0, 150) };
+  }
+  if (env.RESEND_API_KEY) {
+    const r = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: env.EMAIL_FROM || "REYZO <onboarding@resend.dev>",
+        to: [toEmail],
+        subject,
+        html: htmlContent
+      })
+    });
+    if (r.ok) return { ok: true };
+    const errText = await r.text().catch(() => "");
+    return { ok: false, error: errText.slice(0, 150) };
+  }
+  return { ok: false, error: "EMAIL_NOT_CONFIGURED" };
 }
 
 // ==================== D1 HELPERS ====================
@@ -360,11 +413,76 @@ export class RoomHubDO {
       }
     }
 
+    if (path === "/internal/presence/stats" && request.method === "GET") {
+      const now = Date.now();
+      const onlineUsers = [];
+      for (const [k, v] of this.presenceMap.entries()) {
+        const age = now - (v.lastSeenAt || 0);
+        if (age > 180000) {
+          this.presenceMap.delete(k);
+          continue;
+        }
+        if (age < 65000) {
+          onlineUsers.push({
+            username: v.username,
+            displayName: v.displayName || v.username,
+            email: v.email || "",
+            activeRoomCode: v.activeRoomCode || "",
+            activeRoomTitle: v.activeRoomTitle || "",
+            lastSeenAt: v.lastSeenAt || now
+          });
+        }
+      }
+      onlineUsers.sort((a, b) => (b.lastSeenAt || 0) - (a.lastSeenAt || 0));
+      return jsonResp({
+        success: true,
+        onlineCount: onlineUsers.length,
+        onlineUsers
+      });
+    }
+
     // ---- Mode 2: Strongly-Consistent Watch Rooms Registry (__ROOMS_REGISTRY__) ----
     if (path === "/internal/delete-room") {
       const code = (url.searchParams.get("code") || "").toUpperCase().trim();
       await this.removeRoom(code);
       return jsonResp({ status: "success", deleted: code });
+    }
+
+    if (path === "/internal/rooms/stats" && request.method === "GET") {
+      await this.ensureRoomsLoaded();
+      const now = Date.now();
+      const activeRooms = [];
+      const toDelete = [];
+      let totalViewers = 0;
+
+      for (const [code, r] of this.rooms.entries()) {
+        const parts = (r.participants || []).filter(p => (now - (p.last_seen || 0)) < 35000);
+        if (parts.length === 0 || (now - (r.last_active_at || r.created_at || 0)) > 45000) {
+          toDelete.push(code);
+          continue;
+        }
+        totalViewers += parts.length;
+        activeRooms.push({
+          room_code: r.room_code,
+          room_name: r.room_name,
+          host_name: r.host_name,
+          host_handle: r.host_handle || "",
+          content_type: r.content_type || "VOD",
+          content_title: r.content_title || "بث مشترك",
+          is_private: !!r.is_private,
+          participant_count: parts.length,
+          created_at: r.created_at || 0,
+          last_active_at: r.last_active_at || 0
+        });
+      }
+      for (const code of toDelete) await this.removeRoom(code);
+      activeRooms.sort((a, b) => (b.participant_count || 0) - (a.participant_count || 0));
+      return jsonResp({
+        success: true,
+        activeCount: activeRooms.length,
+        totalViewers,
+        rooms: activeRooms
+      });
     }
 
     if (path === "/internal/room-meta") {
@@ -398,6 +516,28 @@ export class RoomHubDO {
     }
 
     // ---- Mode 3: Per-Room WebSocket Hub (room:<CODE>) ----
+    if (path === "/internal/ws/force-close" && request.method === "POST") {
+      let reason = "تم إغلاق الغرفة من قِبل الإدارة";
+      try {
+        const b = await request.json();
+        if (b && b.reason) reason = b.reason.toString();
+      } catch (_) {}
+      const closedCount = this.sessions.size;
+      const notice = JSON.stringify({
+        type: "ROOM_CLOSED",
+        senderId: "SYSTEM",
+        senderName: "REYZO Admin",
+        sentAt: Date.now(),
+        data: { reason }
+      });
+      for (const [peer] of this.sessions.entries()) {
+        try { peer.send(notice); } catch (_) {}
+        try { peer.close(1000, "Closed by admin"); } catch (_) {}
+      }
+      this.sessions.clear();
+      return jsonResp({ success: true, disconnectedPeers: closedCount });
+    }
+
     if (!upgradeHeader || upgradeHeader.toLowerCase() !== "websocket") {
       return jsonResp({ online: this.sessions.size });
     }
@@ -828,9 +968,37 @@ export default {
       return jsonResp({
         status: "OK",
         service: "reyzo-api",
+        version: "2.9.0-phase1",
         architecture: "d1+do-zero-kv",
+        adminPanel: true,
         timestamp: Date.now()
       });
+    }
+
+    const adminHelpers = {
+      jsonResp,
+      cleanEmail,
+      cleanKey,
+      sha256Hex,
+      timingSafeEqual,
+      hashPassword,
+      signJwt,
+      extractAuthClaims,
+      toSafeUser,
+      escapeHtml,
+      sendEmail
+    };
+
+    // 0b. Public Remote App Config (D1 app_config + live matches fallback)
+    if (path === "/api/app/config" && request.method === "GET") {
+      return handlePublicAppConfig(request, env, adminHelpers);
+    }
+
+    // 0c. Admin Panel API (/api/admin/*) — strict RBAC enforced inside module
+    if (path.startsWith("/api/admin/")) {
+      const adminRes = await handleAdminRoutes(request, env, url, path, adminHelpers);
+      if (adminRes) return adminRes;
+      return jsonResp({ success: false, message: "Admin route not found" }, 404);
     }
 
     // ==================== 1. AUTHENTICATION (PBKDF2 + JWT + GOOGLE + BREVO OTP) ====================
@@ -849,7 +1017,34 @@ export default {
           return jsonResp({ success: false, message: "كلمة المرور يجب أن تكون 6 أحرف على الأقل" }, 400);
         }
 
-        const existingEmail = await env.DB.prepare("SELECT id, has_password FROM users WHERE email = ?").bind(email).first();
+        const ownerEmail = getSuperAdminEmail(env);
+        const existingEmail = await env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(email).first();
+
+        // Protect reserved SUPER_ADMIN owner email from unverified direct registration
+        if (email === ownerEmail && !existingEmail) {
+          return jsonResp({
+            success: false,
+            errorType: "OWNER_USE_ACTIVATION",
+            message: "حساب المالك محمي — استخدم تسجيل الدخول عبر Google أو فعّله برمز البريد من لوحة التحكم"
+          }, 403);
+        }
+
+        // Respect remote feature_flags.registration_enabled (except owner)
+        if (email !== ownerEmail) {
+          const { map } = await loadAppConfigMap(env.DB);
+          const cfg = buildStructuredConfig(map);
+          if (cfg.feature_flags && cfg.feature_flags.registration_enabled === false) {
+            return jsonResp({
+              success: false,
+              errorType: "REGISTRATION_DISABLED",
+              message: "التسجيل الجديد متوقف مؤقتاً من قِبل الإدارة"
+            }, 403);
+          }
+        }
+
+        if (existingEmail && existingEmail.is_banned) {
+          return bannedResponse(existingEmail, jsonResp);
+        }
         if (existingEmail && existingEmail.has_password) {
           return jsonResp({ success: false, message: "Email Already Registered" }, 409);
         }
@@ -864,27 +1059,28 @@ export default {
         if (existingEmail) {
           await env.DB.prepare(
             `UPDATE users SET username = ?, full_name = ?, password_hash = ?, has_password = 1,
-             avatar = ?, photo_uri = ?, app_lang = ?, updated_at = ? WHERE email = ?`
+             avatar = ?, photo_uri = ?, app_lang = ?, last_login_at = ?, updated_at = ? WHERE email = ?`
           ).bind(
             username, fullName || username, passHash,
-            body.avatar || "👑", body.photoUri || "", body.appLang || "ar", now, email
+            body.avatar || "👑", body.photoUri || "", body.appLang || "ar", now, now, email
           ).run();
         } else {
           await env.DB.prepare(
             `INSERT INTO users (email, username, full_name, password_hash, has_password, avatar, photo_uri,
-              pref_quality_idx, notif_enabled, voice_clear, auto_audio, app_lang, created_at, updated_at)
-             VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              pref_quality_idx, notif_enabled, voice_clear, auto_audio, app_lang, last_login_at, created_at, updated_at)
+             VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
           ).bind(
             email, username, fullName || username, passHash,
             body.avatar || "👑", body.photoUri || "",
             body.prefQualityIdx ?? 0, body.notifEnabled === false ? 0 : 1,
             body.voiceClear === false ? 0 : 1, body.autoAudio === false ? 0 : 1,
-            body.appLang || "ar", now, now
+            body.appLang || "ar", now, now, now
           ).run();
         }
 
-        const row = await env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(email).first();
-        const token = await signJwt({ sub: row.id, email: row.email, username: row.username }, env.JWT_SECRET);
+        let row = await env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(email).first();
+        row = await ensureSuperAdminIfOwner(env.DB, env, row);
+        const token = await signJwt({ sub: row.id, email: row.email, username: row.username, role: row.role || "USER" }, env.JWT_SECRET);
         return jsonResp({ success: true, token, user: toSafeUser(row) });
       } catch (e) {
         return jsonResp({ success: false, message: e.message }, 400);
@@ -896,10 +1092,14 @@ export default {
         const body = await request.json();
         const identifier = (body.username || body.email || "").toString().trim();
         const password = (body.password || "").toString();
-        const row = await findUserByIdentifier(env.DB, identifier);
+        let row = await findUserByIdentifier(env.DB, identifier);
 
         if (!row) {
           return jsonResp({ success: false, errorType: "NOT_FOUND", message: "Account not found" }, 404);
+        }
+        row = await ensureSuperAdminIfOwner(env.DB, env, row);
+        if (row.is_banned) {
+          return bannedResponse(row, jsonResp);
         }
         if (!row.has_password || !row.password_hash) {
           return jsonResp({ success: false, errorType: "GOOGLE_NO_PASS", message: "Google account has no password set yet" }, 403);
@@ -909,7 +1109,11 @@ export default {
           return jsonResp({ success: false, errorType: "WRONG_PASS", message: "Invalid password" }, 401);
         }
 
-        const token = await signJwt({ sub: row.id, email: row.email, username: row.username }, env.JWT_SECRET);
+        const now = Date.now();
+        await env.DB.prepare("UPDATE users SET last_login_at = ? WHERE id = ?").bind(now, row.id).run();
+        row.last_login_at = now;
+
+        const token = await signJwt({ sub: row.id, email: row.email, username: row.username, role: row.role || "USER" }, env.JWT_SECRET);
         return jsonResp({ success: true, token, user: toSafeUser(row) });
       } catch (e) {
         return jsonResp({ success: false, message: e.message }, 400);
@@ -924,6 +1128,7 @@ export default {
         let googleSub = "";
         let displayName = (body.fullName || body.displayName || "").toString().trim();
         let photoUri = (body.photoUri || "").toString().trim();
+        let googleVerified = false;
 
         // Verify real Google ID token when present
         if (rawIdToken && rawIdToken.split(".").length === 3) {
@@ -933,6 +1138,7 @@ export default {
           }
           email = verified.email;
           googleSub = verified.sub;
+          googleVerified = true;
           if (!displayName && verified.name) displayName = verified.name;
           if (!photoUri && verified.picture) photoUri = verified.picture;
         }
@@ -941,30 +1147,41 @@ export default {
           return jsonResp({ success: false, message: "Email required" }, 400);
         }
 
+        const ownerEmail = getSuperAdminEmail(env);
+        if (email === ownerEmail && !googleVerified) {
+          return jsonResp({ success: false, message: "Valid Google ID token required for owner account" }, 401);
+        }
+
         const now = Date.now();
         let row = await env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(email).first();
         if (!row) {
+          const initialRole = (email === ownerEmail && googleVerified) ? "SUPER_ADMIN" : "USER";
           let baseUsername = cleanKey(email.split("@")[0]).replace(/[^a-z0-9_]/g, "");
           if (baseUsername.length < 3) baseUsername = "reyzo_" + Math.floor(1000 + Math.random() * 9000);
           const taken = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(baseUsername).first();
           if (taken) baseUsername = `${baseUsername.slice(0, 18)}_${Math.floor(100 + Math.random() * 900)}`;
 
           await env.DB.prepare(
-            `INSERT INTO users (email, username, full_name, password_hash, has_password, google_sub, avatar, photo_uri,
-              pref_quality_idx, notif_enabled, voice_clear, auto_audio, app_lang, created_at, updated_at)
-             VALUES (?, ?, ?, '', 0, ?, '👑', ?, 0, 1, 1, 1, 'ar', ?, ?)`
-          ).bind(email, baseUsername, displayName || baseUsername, googleSub, photoUri, now, now).run();
+            `INSERT INTO users (email, username, full_name, password_hash, has_password, google_sub, role, avatar, photo_uri,
+              pref_quality_idx, notif_enabled, voice_clear, auto_audio, app_lang, last_login_at, created_at, updated_at)
+             VALUES (?, ?, ?, '', 0, ?, ?, '👑', ?, 0, 1, 1, 1, 'ar', ?, ?, ?)`
+          ).bind(email, baseUsername, displayName || baseUsername, googleSub, initialRole, photoUri, now, now, now).run();
           row = await env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(email).first();
         } else {
+          row = await ensureSuperAdminIfOwner(env.DB, env, row);
+          if (row.is_banned) {
+            return bannedResponse(row, jsonResp);
+          }
           const newSub = googleSub || row.google_sub || "";
           const newPhoto = row.photo_uri || photoUri || "";
           await env.DB.prepare(
-            "UPDATE users SET google_sub = ?, photo_uri = ?, updated_at = ? WHERE id = ?"
-          ).bind(newSub, newPhoto, now, row.id).run();
+            "UPDATE users SET google_sub = ?, photo_uri = ?, last_login_at = ?, updated_at = ? WHERE id = ?"
+          ).bind(newSub, newPhoto, now, now, row.id).run();
           row = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(row.id).first();
         }
 
-        const token = await signJwt({ sub: row.id, email: row.email, username: row.username }, env.JWT_SECRET);
+        row = await ensureSuperAdminIfOwner(env.DB, env, row);
+        const token = await signJwt({ sub: row.id, email: row.email, username: row.username, role: row.role || "USER" }, env.JWT_SECRET);
         return jsonResp({ success: true, token, user: toSafeUser(row) });
       } catch (e) {
         return jsonResp({ success: false, message: e.message }, 400);
@@ -989,6 +1206,9 @@ export default {
         const user = await findUserByIdentifier(env.DB, identifier);
         if (!user || !user.email || user.email.endsWith("@royaltv.local")) {
           return jsonResp({ success: false, errorType: "NOT_FOUND", message: "لم يتم العثور على حساب مرتبط بهذا البريد أو اسم المستخدم" }, 404);
+        }
+        if (user.is_banned) {
+          return bannedResponse(user, jsonResp);
         }
         if (!user.has_password) {
           return jsonResp({ success: false, errorType: "GOOGLE_NO_PASS", message: "هذا الحساب مرتبط بـ Google" }, 403);
@@ -1018,44 +1238,12 @@ export default {
             <p style="color:#64748B;font-size:12px">إذا لم تطلب تغيير كلمة المرور، يمكنك تجاهل هذه الرسالة بأمان.</p>
           </div>`;
 
-        let emailSent = false;
-        let providerErr = "";
-        if (env.BREVO_API_KEY) {
-          const r = await fetch("https://api.brevo.com/v3/smtp/email", {
-            method: "POST",
-            headers: {
-              "api-key": env.BREVO_API_KEY,
-              "Content-Type": "application/json",
-              "Accept": "application/json"
-            },
-            body: JSON.stringify({
-              sender: { name: "REYZO", email: env.EMAIL_FROM || "reyzonsupport@gmail.com" },
-              to: [{ email: user.email, name: user.full_name || user.username }],
-              subject: "REYZO — رمز التحقق لاستعادة كلمة المرور",
-              htmlContent: htmlBody
-            })
-          });
-          emailSent = r.ok;
-          if (!r.ok) providerErr = await r.text().catch(() => "");
-        } else if (env.RESEND_API_KEY) {
-          const r = await fetch("https://api.resend.com/emails", {
-            method: "POST",
-            headers: { "Authorization": "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
-            body: JSON.stringify({
-              from: env.EMAIL_FROM || "REYZO <onboarding@resend.dev>",
-              to: [user.email],
-              subject: "REYZO — رمز التحقق لاستعادة كلمة المرور",
-              html: htmlBody
-            })
-          });
-          emailSent = r.ok;
-          if (!r.ok) providerErr = await r.text().catch(() => "");
-        } else {
-          return jsonResp({ success: false, errorType: "EMAIL_NOT_CONFIGURED", message: "خدمة إرسال البريد غير مفعّلة بعد" }, 503);
-        }
-
-        if (!emailSent) {
-          return jsonResp({ success: false, message: "تعذّر إرسال البريد الإلكتروني، حاول مجدداً", detail: providerErr.slice(0, 120) }, 502);
+        const mailRes = await sendEmail(env, user.email, user.full_name || user.username, "REYZO — رمز التحقق لاستعادة كلمة المرور", htmlBody);
+        if (!mailRes.ok) {
+          if (mailRes.error === "EMAIL_NOT_CONFIGURED") {
+            return jsonResp({ success: false, errorType: "EMAIL_NOT_CONFIGURED", message: "خدمة إرسال البريد غير مفعّلة بعد" }, 503);
+          }
+          return jsonResp({ success: false, message: "تعذّر إرسال البريد الإلكتروني، حاول مجدداً", detail: mailRes.error }, 502);
         }
 
         const [lp, dp] = user.email.split("@");
@@ -1126,7 +1314,13 @@ export default {
 
         let user = await env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(email).first();
         const now = Date.now();
+        if (user && user.is_banned) {
+          return bannedResponse(user, jsonResp);
+        }
         if (!user) {
+          if (email === getSuperAdminEmail(env)) {
+            return jsonResp({ success: false, message: "Forbidden" }, 403);
+          }
           const defUser = cleanKey(body.username || email.split("@")[0]);
           await env.DB.prepare(
             `INSERT INTO users (email, username, full_name, password_hash, has_password, avatar, photo_uri,
@@ -1188,7 +1382,7 @@ export default {
         ).run();
 
         const updated = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(user.id).first();
-        const token = await signJwt({ sub: updated.id, email: updated.email, username: updated.username }, env.JWT_SECRET);
+        const token = await signJwt({ sub: updated.id, email: updated.email, username: updated.username, role: updated.role || "USER" }, env.JWT_SECRET);
         return jsonResp({ success: true, token, user: toSafeUser(updated) });
       } catch (e) {
         return jsonResp({ success: false, message: e.message }, 400);
@@ -1258,6 +1452,13 @@ export default {
         const uKey = cleanKey(body.username);
         if (!uKey) return jsonResp({ success: false }, 400);
 
+        const uStatus = await env.DB.prepare(
+          "SELECT is_banned, ban_reason, role FROM users WHERE username = ? OR email = ? LIMIT 1"
+        ).bind(uKey, cleanEmail(body.email || uKey)).first();
+        if (uStatus && uStatus.is_banned) {
+          return bannedResponse(uStatus, jsonResp);
+        }
+
         // Update pure in-memory Durable Object Presence Hub -> ZERO KV / ZERO D1 writes!
         if (env.ROOM_HUB) {
           const pId = env.ROOM_HUB.idFromName("__PRESENCE_HUB__");
@@ -1284,7 +1485,7 @@ export default {
           streamTitle: r.stream_title,
           createdAt: r.created_at
         }));
-        return jsonResp({ success: true, invites });
+        return jsonResp({ success: true, role: (uStatus && uStatus.role) || "USER", invites });
       } catch (e) {
         return jsonResp({ success: false, message: e.message }, 400);
       }
@@ -1536,6 +1737,17 @@ export default {
 
     if (path.startsWith("/api/watch/")) {
       if (!env.ROOM_HUB) return jsonResp({ status: "error", message: "ROOM_HUB missing" }, 500);
+      if ((path === "/api/watch/create" || path === "/api/watch/join") && request.method === "POST") {
+        const claims = await extractAuthClaims(request, env);
+        if (claims && (claims.sub || claims.email)) {
+          const uRow = claims.sub
+            ? await env.DB.prepare("SELECT is_banned, ban_reason FROM users WHERE id = ?").bind(claims.sub).first()
+            : await env.DB.prepare("SELECT is_banned, ban_reason FROM users WHERE email = ?").bind(cleanEmail(claims.email)).first();
+          if (uRow && uRow.is_banned) {
+            return bannedResponse(uRow, jsonResp);
+          }
+        }
+      }
       const id = env.ROOM_HUB.idFromName("__ROOMS_REGISTRY__");
       const stub = env.ROOM_HUB.get(id);
       return stub.fetch(request);
