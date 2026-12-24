@@ -23,7 +23,8 @@ const DEFAULT_FEATURE_FLAGS = {
   google_signin_enabled: true
 };
 
-const PANEL_FALLBACK_URL = "https://prime-ott-panel.prime-ott-stream.workers.dev";
+const DEFAULT_TELEGRAM_CHANNEL_URL = "https://t.me/reyzo_official";
+const DEFAULT_SUPPORT_URL = "https://t.me/REYZO_Support";
 
 export function getSuperAdminEmail(env) {
   return (env.SUPER_ADMIN_EMAIL || DEFAULT_SUPER_ADMIN_EMAIL).toString().toLowerCase().trim();
@@ -119,6 +120,8 @@ export function buildStructuredConfig(cfgMap, updatedAt = 0, updatedBy = "") {
     xtream_host: cfgMap.xtream_host || "",
     xtream_username: cfgMap.xtream_username || "",
     xtream_password: cfgMap.xtream_password || "",
+    telegram_channel_url: cfgMap.telegram_channel_url || DEFAULT_TELEGRAM_CHANNEL_URL,
+    support_url: cfgMap.support_url || DEFAULT_SUPPORT_URL,
     feature_flags: featureFlags,
     updated_at: updatedAt,
     updated_by: updatedBy
@@ -173,6 +176,8 @@ export function resolveLocalizedConfig(cfg, rawLang = "ar") {
       en: cfg.announcement_text_en || "",
       fr: cfg.announcement_text_fr || ""
     },
+    telegram_channel_url: cfg.telegram_channel_url || DEFAULT_TELEGRAM_CHANNEL_URL,
+    support_url: cfg.support_url || DEFAULT_SUPPORT_URL,
     feature_flags: cfg.feature_flags,
     updated_at: cfg.updated_at || 0
   };
@@ -238,8 +243,8 @@ export async function requireAdmin(request, env, minRole, helpers) {
 }
 
 /**
- * Public GET /api/app/config served directly from reyzo-api D1 app_config.
- * Supports ?lang=ar|en|fr and returns localized messages plus full i18n map.
+ * Public GET /api/app/config served 100% natively from reyzo-api D1 app_config.
+ * Zero dependency on legacy panel workers.
  */
 export async function handlePublicAppConfig(request, env, helpers) {
   const { jsonResp } = helpers;
@@ -249,37 +254,18 @@ export async function handlePublicAppConfig(request, env, helpers) {
   const cfg = buildStructuredConfig(map, latestUpdatedAt, latestUpdatedBy);
   const localized = resolveLocalizedConfig(cfg, lang);
 
-  let panelServer = null;
-  let panelMatches = [];
-  let panelAdUrl = "";
-
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2500);
-    const resp = await fetch(`${PANEL_FALLBACK_URL}/api/app/config`, { signal: controller.signal });
-    clearTimeout(timer);
-    if (resp.ok) {
-      const pj = await resp.json();
-      if (pj && pj.status === "success") {
-        if (pj.server) panelServer = pj.server;
-        if (Array.isArray(pj.matches)) panelMatches = pj.matches;
-        if (pj.ad_url) panelAdUrl = pj.ad_url;
-      }
-    }
-  } catch (_) {}
-
-  const serverObj = {
-    host: cfg.xtream_host || (panelServer && panelServer.host) || "",
-    username: cfg.xtream_username || (panelServer && panelServer.username) || "",
-    password: cfg.xtream_password || (panelServer && panelServer.password) || ""
-  };
-
   return jsonResp({
     status: "success",
-    source: "reyzo-api",
+    source: "reyzo-api-d1",
     lang,
-    server: serverObj,
-    ad_url: cfg.ad_url || panelAdUrl || "https://www.google.com",
+    server: {
+      host: cfg.xtream_host || "",
+      username: cfg.xtream_username || "",
+      password: cfg.xtream_password || ""
+    },
+    ad_url: cfg.ad_url || "https://www.google.com",
+    telegram_channel_url: localized.telegram_channel_url,
+    support_url: localized.support_url,
     remote_config: {
       ads_enabled: cfg.ads_enabled,
       ad_seconds: cfg.ad_seconds,
@@ -292,7 +278,7 @@ export async function handlePublicAppConfig(request, env, helpers) {
     announcement_text: localized.announcement_text,
     announcements: localized.announcements,
     feature_flags: localized.feature_flags,
-    matches: panelMatches,
+    matches: [],
     updated_at: cfg.updated_at
   });
 }
@@ -877,6 +863,8 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
       if (body.xtream_host !== undefined) setKey("xtream_host", body.xtream_host.toString().trim().slice(0, 300));
       if (body.xtream_username !== undefined) setKey("xtream_username", body.xtream_username.toString().trim().slice(0, 120));
       if (body.xtream_password !== undefined) setKey("xtream_password", body.xtream_password.toString().trim().slice(0, 120));
+      if (body.telegram_channel_url !== undefined) setKey("telegram_channel_url", body.telegram_channel_url.toString().trim().slice(0, 500));
+      if (body.support_url !== undefined) setKey("support_url", body.support_url.toString().trim().slice(0, 500));
 
       if (body.feature_flags && typeof body.feature_flags === "object") {
         const cleanFlags = {

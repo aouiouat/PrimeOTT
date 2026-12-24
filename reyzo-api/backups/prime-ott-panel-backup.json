@@ -1,0 +1,280 @@
+{
+  "backed_up_at": "2026-12-24",
+  "source": "https://prime-ott-panel.prime-ott-stream.workers.dev",
+  "catalog": {
+    "status": "success",
+    "categories": [
+      {
+        "id": "1",
+        "name": "beIN SPORTS",
+        "icon_url": "",
+        "sort_order": 1
+      },
+      {
+        "id": "2",
+        "name": "FR SPORTS",
+        "icon_url": "",
+        "sort_order": 1
+      }
+    ],
+    "channels": [
+      {
+        "id": "9",
+        "category_id": "1",
+        "category_name": "beIN SPORTS",
+        "name": "FR1",
+        "sub_name": "BEIN SPORTS (VIP)",
+        "logo_url": "",
+        "server_label": "1 Servers",
+        "status": "Online",
+        "sources": [
+          {
+            "label": "AP",
+            "url": "http://127.0.0.1:42519/live/video-h264-640x480-3-95019121.m4s?me-bt=live.0vcmc02vl8agx9z8jqsx&me-ch=fd5e366b3ddaea1d7100533e619a0a1c1bdd&me-st=8b4bcd4d&me-sg=95019121",
+            "qualities": []
+          }
+        ]
+      },
+      {
+        "id": "8",
+        "category_id": "1",
+        "category_name": "beIN SPORTS",
+        "name": "beIN SPORTS 4",
+        "sub_name": "BEIN SPORTS (VIP)",
+        "logo_url": "",
+        "server_label": "1 Servers",
+        "status": "Online",
+        "sources": [
+          {
+            "label": "AP",
+            "url": "https://wqdfwqq.s3.us-east-2.amazonaws.com/bein4/720p/manifest.m3u8",
+            "qualities": []
+          }
+        ]
+      },
+      {
+        "id": "7",
+        "category_id": "1",
+        "category_name": "beIN SPORTS",
+        "name": "beIN SPORTS 3",
+        "sub_name": "BEIN SPORTS (VIP)",
+        "logo_url": "",
+        "server_label": "1 Servers",
+        "status": "Online",
+        "sources": [
+          {
+            "label": "AP",
+            "url": "https://wqdfwqq.s3.us-east-2.amazonaws.com/bein3/720p/manifest.m3u8",
+            "qualities": []
+          }
+        ]
+      },
+      {
+        "id": "6",
+        "category_id": "1",
+        "category_name": "beIN SPORTS",
+        "name": "beIN SPORTS 2",
+        "sub_name": "BEIN SPORTS (VIP)",
+        "logo_url": "",
+        "server_label": "1 Servers",
+        "status": "Online",
+        "sources": [
+          {
+            "label": "AP",
+            "url": "https://wqdfwqq.s3.us-east-2.amazonaws.com/bein2/720p/manifest.m3u8",
+            "qualities": []
+          }
+        ]
+      },
+      {
+        "id": "5",
+        "category_id": "1",
+        "category_name": "beIN SPORTS",
+        "name": "beIN SPORTS 1",
+        "sub_name": "BEIN SPORTS (VIP)",
+        "logo_url": "",
+        "server_label": "1 Servers",
+        "status": "Online",
+        "sources": [
+          {
+            "label": "4K",
+            "url": "https://wqdfwqq.s3.us-east-2.amazonaws.com/bein1/720p/manifest.m3u8",
+            "qualities": []
+          }
+        ]
+      },
+      {
+        "id": "3",
+        "category_id": "1",
+        "category_name": "beIN SPORTS",
+        "name": "beIN SPORTS News",
+        "sub_name": "BEIN SPORTS (VIP)",
+        "logo_url": "",
+        "server_label": "1 Servers",
+        "status": "Online",
+        "sources": [
+          {
+            "label": "AP",
+            "url": "http://alfaiptv.live:8080/@x7mii50/WWgNvzjHAY/44396.ts",
+            "qualities": []
+          }
+        ]
+      },
+      {
+        "id": "1",
+        "category_id": "2",
+        "category_name": "FR SPORTS",
+        "name": "FR SPORTS 1",
+        "sub_name": "BEIN SPORTS (VIP)",
+        "logo_url": "",
+        "server_label": "3 Servers",
+        "status": "Online",
+        "sources": [
+          {
+            "label": "AP",
+            "url": "http://mjidiptv.com:1997/dikomag/12344321/9764",
+            "qualities": []
+          },
+          {
+            "label": "Reezn FHD",
+            "url": "http://mjidiptv.com:1997/dikomag/12344321/51771",
+            "qualities": []
+          },
+          {
+            "label": "Reezn HD",
+            "url": "http://mjidiptv.com:1997/dikomag/12344321/9762",
+            "qualities": []
+          }
+        ]
+      }
+    ],
+    "vod_providers": [
+      {
+        "id": "srv_1792704387608",
+        "name": "REYZO 1",
+        "domain": "https://vidfast.vc",
+        "type": "DIRECT_EXTRACTOR",
+        "priority": 1,
+        "enabled": 1
+      },
+      {
+        "id": "srv_1792704403040",
+        "name": "REYZO 2",
+        "domain": "https://vixsrc.to",
+        "type": "DIRECT_EXTRACTOR",
+        "priority": 2,
+        "enabled": 1
+      },
+      {
+        "id": "srv_1792704420944",
+        "name": "REYZO 3",
+        "domain": "https://netnaija.film",
+        "type": "DIRECT_EXTRACTOR",
+        "priority": 3,
+        "enabled": 1
+      },
+      {
+        "id": "srv_1792794140527",
+        "name": "REYZO 4",
+        "domain": "https://vidlink.pro",
+        "type": "DIRECT_EXTRACTOR",
+        "priority": 4,
+        "enabled": 1
+      },
+      {
+        "id": "srv_1792794164559",
+        "name": "REYZO 5",
+        "domain": "https://multiembed.mov",
+        "type": "DIRECT_EXTRACTOR",
+        "priority": 5,
+        "enabled": 1
+      },
+      {
+        "id": "srv_1792794223959",
+        "name": "REYZO 6",
+        "domain": "https://www.2embed.cc",
+        "type": "DIRECT_EXTRACTOR",
+        "priority": 6,
+        "enabled": 1
+      },
+      {
+        "id": "srv_1792883785970",
+        "name": "QR",
+        "domain": "https://a.qfilm.tv⁠",
+        "type": "DIRECT_EXTRACTOR",
+        "priority": 7,
+        "enabled": 1
+      },
+      {
+        "id": "srv_1793720844217",
+        "name": "Prime Server",
+        "domain": "https://vidspark.to",
+        "type": "DIRECT_EXTRACTOR",
+        "priority": 8,
+        "enabled": 1
+      }
+    ],
+    "custom_vods": [],
+    "subtitle_providers": [
+      {
+        "id": "sub_1",
+        "name": "Wyzie Subtitles (All Sources)",
+        "domain": "https://sub.wyzie.ru",
+        "type": "WYZIE",
+        "priority": 1,
+        "enabled": 1,
+        "has_api_key": 0
+      },
+      {
+        "id": "sub_2",
+        "name": "OpenSubtitles v3 (Stremio)",
+        "domain": "https://opensubtitles-v3.strem.io",
+        "type": "STREMIO_OS",
+        "priority": 2,
+        "enabled": 1,
+        "has_api_key": 0
+      },
+      {
+        "id": "sub_1792870032269",
+        "name": "SubSource API",
+        "domain": "https://api.subsource.net/api/v1",
+        "type": "SUBSOURCE",
+        "priority": 2,
+        "enabled": 1,
+        "has_api_key": 1
+      },
+      {
+        "id": "sub_3",
+        "name": "SubDL API",
+        "domain": "https://api.subdl.com",
+        "type": "SUBDL",
+        "priority": 3,
+        "enabled": 0,
+        "has_api_key": 0
+      }
+    ],
+    "custom_subtitles": []
+  },
+  "app_config": {
+    "status": "success",
+    "server": {
+      "id": 1,
+      "name": "Server 1 - Main VIP",
+      "host": "http://kwick.cc:8080",
+      "username": "Harry123",
+      "password": "Alicea",
+      "status": "Online"
+    },
+    "ad_url": "https://www.google.com",
+    "remote_config": {
+      "ads_enabled": true,
+      "ad_seconds": 10,
+      "banner_badge": "🔥 قمة الجولة مباشرة",
+      "banner_title": "ريال مدريد VS برشلونة - beIN 1 FHD",
+      "banner_stream_id": "6171",
+      "announcement": "مرحباً بكم في النسخة الجديدة من Prime OTT"
+    },
+    "matches": [],
+    "overrides": []
+  }
+}

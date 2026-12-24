@@ -168,3 +168,21 @@
 - [x] **Step 3 (Room Privacy Toggle + Bottom Nav Fix + Watch Together 100% i18n):** ربط تبديل الخصوصية وقفل الدردشة بالسيرفر مع حقل كلمة مرور اختياري في `WatchRoomDialogs.kt` و`WatchRoomActivity.kt`، ضمان عودة شريط التنقل السفلي دائماً عبر `ensureBottomNavState()` في `MainActivity.kt` و`WatchRoomsFragment.kt` و`WatchLobbyManager.kt`، وتوحيد عرض وارتفاع جميع النوافذ المنبثقة.
 - [x] **Step 4 (Professional Settings UI Redesign + Notification Preferences + Full App i18n Audit):** إعادة تنسيق `fragment_profile_settings.xml` و`ProfileSettingsActivity.kt` إلى 5 تصنيفات احترافية + قسم مخصّص لتخصيص الإشعارات الخارجية (مع زر اختبار فوري ورابط إعدادات النظام) + إصدار ديناميكي (`BuildConfig.VERSION_NAME`) + أسهم متكيفة LTR/RTL + إزالة جميع النصوص العربية الثابتة من كافة الشاشات (`FriendsManager`, `Login`, `Register`, `Watch`, `Ads`, `LiveTV`, `Player`, `Library`).
 - [x] **Step 5 (Build & Release `REYZO v2.9.2`, `versionCode = 21`):** بناء ناجح (`BUILD SUCCESSFUL`) ورفع `REYZO-v2.9.2.apk` على `apk-releases` وGitHub Releases (`HTTP 200`).
+
+---
+
+## REYZO v3.0.0 — 100% Standalone `reyzo-api`, In-App APK Updater, Telegram Channel, Private Rooms & Real External Notifications (IN PROGRESS)
+- **Branch:** `cleanup/restructure`
+- **Target Version:** `v3.0.0` (`versionCode = 22`)
+- **Unified Standalone API URL:** `https://reyzo-api.reyzo-app.workers.dev` (`version: 3.0.0`, **0% dependency on `prime-ott-panel`**)
+- **Official Telegram Channel:** `https://t.me/reyzo_official`
+- [x] **Step 1 (Standalone `reyzo-api` v3.0.0 + D1 Migration `004` + Backup):**
+  - حفظ نسخة احتياطية كاملة من كتالوج وإعدادات `prime-ott-panel` في `reyzo-api/backups/prime-ott-panel-backup.json` والتحقق أن جميع الأقسام والقنوات موجودة بالكامل في `reyzo-db`.
+  - تنفيذ ترحيل `reyzo-api/migrations/004_telegram_and_standalone_config.sql` على `reyzo-db` (`telegram_channel_url = https://t.me/reyzo_official`, `support_url`, وإعدادات Xtream في D1).
+  - إزالة جميع الروابط والـ Fallbacks الخاصة بـ `prime-ott-panel` نهائياً من `reyzo-api/src/` وإضافة مسارات `/api/v2/subtitles` و`/api/app/activate` و`/api/admin/catalog/import-json` محلياً.
+  - إخفاء الغرف الخاصة بالكامل من القائمة العامة `GET /api/watch/rooms`، وتثبيت تبديل الخصوصية (`SET_PRIVACY` + `playback_update.is_private`) بحيث تختفي الغرفة الخاصة وتعود فوراً عند إرجاعها عامة، ونشر `reyzo-api` v3.0.0 مع نجاح كل اختبارات E2E الحية.
+- [ ] **Step 2 (`reyzo-admin`):** إضافة حقول `telegram_channel_url` و`support_url` وإزالة زر `prime-ott-panel` القديم ونشر اللوحة.
+- [ ] **Step 3 (Android — In-App APK Updater):** إضافة `REQUEST_INSTALL_PACKAGES`، `FileProvider` + `file_paths.xml`، و`InAppUpdater.kt` بشريط تقدم وتثبيت مباشر.
+- [ ] **Step 4 (Android — Real External Notifications, Private Rooms, Telegram & 100% `reyzo-api` URLs):** إصلاح وصول الإشعارات الحقيقية خارج التطبيق، إخفاء خيار الغرف الخاصة ومزامنة `is_private`، إضافة زر قناة تيليغرام الرسمية، وحذف كل روابط `prime-ott-panel` من تطبيق الأندرويد.
+- [ ] **Step 5 (Build & Release `REYZO v3.0.0`, `versionCode = 22`):** رفع `versionCode = 22`، البناء، النشر على GitHub Releases، وإرفاق رابط التحميل المباشر لوضعه في `update_url`.
+

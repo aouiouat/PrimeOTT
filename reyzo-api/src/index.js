@@ -651,6 +651,10 @@ export class RoomHubDO {
           toDelete.push(code);
           continue;
         }
+        // Private rooms must never appear in the public Watch Together lobby
+        if (r.is_private) {
+          continue;
+        }
         const hostAvatar = await this.resolveAvatar(r.host_handle, r.host_name);
         activeRooms.push({
           room_id: r.room_code,
@@ -660,7 +664,7 @@ export class RoomHubDO {
           host_name: r.host_name,
           host_handle: r.host_handle || "",
           host_avatar: hostAvatar,
-          is_private: !!r.is_private,
+          is_private: false,
           is_locked: !!r.is_locked,
           content_type: r.content_type || "VOD",
           stream_id: r.stream_id || "0",
@@ -680,7 +684,7 @@ export class RoomHubDO {
       try {
         const body = await request.json();
         const code = genRoomCode();
-        const deviceId = (body.device_id || "").toString().trim();
+        const deviceId = (body.device_id || body.host_id || "").toString().trim();
         const userName = (body.user_name || body.host_name || "مضيف").toString().trim();
         const userHandle = cleanKey(body.user_handle || body.host_handle || "");
 
@@ -802,6 +806,10 @@ export class RoomHubDO {
           if (pu.content_type !== undefined && pu.content_type.toString().trim()) {
             room.content_type = pu.content_type.toString().toUpperCase().trim();
           }
+          if (pu.is_private !== undefined) {
+            room.is_private = !!pu.is_private;
+            if (!room.is_private) room.password = "";
+          }
           if (pu.is_playing !== undefined) room.is_playing = !!pu.is_playing;
           const pos = pu.playback_position_ms ?? pu.position_ms;
           if (pos !== undefined) room.playback_position_ms = Number(pos) || 0;
@@ -864,6 +872,9 @@ export class RoomHubDO {
         const room = this.rooms.get(code);
         if (!room) return jsonResp({ status: "success", closed: true });
 
+        const callerPart = (room.participants || []).find(p => p.device_id === deviceId);
+        const isCallerHost = room.host_id === deviceId || (callerPart && callerPart.role === "HOST");
+
         if (action === "CLOSE_ROOM") {
           await this.removeRoom(code);
           return jsonResp({ status: "success", closed: true });
@@ -886,14 +897,14 @@ export class RoomHubDO {
           return jsonResp({ status: "success", remaining: room.participants.length });
         }
 
-        if (action === "KICK" && room.host_id === deviceId && targetId) {
+        if (action === "KICK" && isCallerHost && targetId) {
           room.participants = (room.participants || []).filter(p => p.device_id !== targetId);
           if (room.participants.length === 0) await this.removeRoom(code);
           else await this.putRoom(room);
           return jsonResp({ status: "success" });
         }
 
-        if (action === "MUTE_ALL" && room.host_id === deviceId) {
+        if (action === "MUTE_ALL" && isCallerHost) {
           for (const p of (room.participants || [])) {
             if (p.device_id !== deviceId) p.is_muted = 1;
           }
@@ -901,7 +912,7 @@ export class RoomHubDO {
           return jsonResp({ status: "success" });
         }
 
-        if (action === "SET_PRIVACY" && room.host_id === deviceId) {
+        if (action === "SET_PRIVACY" && isCallerHost) {
           const nextPriv =
             body.is_private === true ||
             body.is_private === 1 ||
@@ -914,20 +925,39 @@ export class RoomHubDO {
           } else if (typeof body.password === "string") {
             room.password = body.password.trim();
           }
+          if (callerPart) {
+            callerPart.last_seen = now;
+          } else if (deviceId) {
+            room.participants = room.participants || [];
+            room.participants.push({
+              device_id: deviceId,
+              user_name: room.host_name || "Host",
+              user_handle: room.host_handle || "",
+              role: "HOST",
+              is_muted: 1,
+              in_voice: 1,
+              last_seen: now
+            });
+          }
           room.last_active_at = now;
           await this.putRoom(room);
           return jsonResp({ status: "success", is_private: !!room.is_private, has_password: !!room.password });
         }
 
-        if (action === "SET_CHAT_LOCK" && room.host_id === deviceId) {
+        if (action === "SET_CHAT_LOCK" && isCallerHost) {
           room.is_locked =
             body.is_locked === true ||
             body.is_locked === 1 ||
             targetId === "1" ||
             targetId === "true";
+          if (callerPart) callerPart.last_seen = now;
           room.last_active_at = now;
           await this.putRoom(room);
           return jsonResp({ status: "success", is_locked: !!room.is_locked });
+        }
+
+        if (["KICK", "MUTE_ALL", "SET_PRIVACY", "SET_CHAT_LOCK"].includes(action) && !isCallerHost) {
+          return jsonResp({ status: "forbidden", message: "Host permission required" }, 403);
         }
 
         return jsonResp({ status: "success" });
@@ -1022,8 +1052,8 @@ export default {
       return jsonResp({
         status: "OK",
         service: "reyzo-api",
-        version: "2.9.1",
-        architecture: "d1+do-zero-kv",
+        version: "3.0.0",
+        architecture: "d1+do-zero-kv-standalone",
         adminPanel: true,
         timestamp: Date.now()
       });
@@ -1043,13 +1073,13 @@ export default {
       sendEmail
     };
 
-    // 0b. Public Remote App Config (D1 app_config + live matches fallback)
+    // 0b. Public Remote App Config (100% standalone D1 app_config)
     if (path === "/api/app/config" && request.method === "GET") {
       return handlePublicAppConfig(request, env, adminHelpers);
     }
 
-    // 0c. Public Live Catalog & VOD Overrides/Streams (/api/v2/*)
-    if (path.startsWith("/api/v2/")) {
+    // 0c. Public Live Catalog, VOD Overrides/Streams, Subtitles & Activation (/api/v2/*, /api/app/activate)
+    if (path.startsWith("/api/v2/") || path === "/api/app/activate") {
       const contentRes = await handlePublicContentRoutes(request, env, url, path, adminHelpers);
       if (contentRes) return contentRes;
     }

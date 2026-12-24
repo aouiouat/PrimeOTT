@@ -1,19 +1,18 @@
 /**
- * REYZO Content Management Module (Phase 2)
+ * REYZO Content Management Module (v3.0.0 — 100% Unified D1, Zero Legacy Panel Dependency)
  * - Public Android endpoints:
- *     GET /api/v2/catalog        (serves D1 live_categories & live_channels with prime-ott-panel fallback if D1 is empty)
+ *     GET /api/v2/catalog        (serves D1 live_categories & live_channels directly)
  *     GET /api/v2/vod-overrides  (returns hidden TMDB IDs & custom VOD overrides)
- *     GET /api/v2/vod-stream     (checks D1 vod_overrides first -> blocks hidden titles, prepends custom admin streams, merges panel fallback)
+ *     GET /api/v2/vod-stream     (checks D1 vod_overrides -> blocks hidden titles, returns custom admin streams)
+ *     GET /api/v2/subtitles      (native subtitle resolver via sub.wyzie.ru)
+ *     POST /api/app/activate     (native activation endpoint)
  * - Admin RBAC endpoints (/api/admin/*):
  *     GET/POST /api/admin/categories, PATCH/DELETE /api/admin/categories/:id
  *     GET/POST /api/admin/channels, PATCH/DELETE /api/admin/channels/:id
- *     POST /api/admin/catalog/import-panel (1-click import from prime-ott-panel into D1)
  *     GET/POST /api/admin/vod-overrides, PATCH/DELETE /api/admin/vod-overrides/:id
  */
 
 import { requireAdmin, logAudit } from "./admin.js";
-
-const PANEL_FALLBACK_URL = "https://prime-ott-panel.prime-ott-stream.workers.dev";
 
 function safeJsonParse(raw, fallback) {
   try {
@@ -78,69 +77,51 @@ function normalizeVodStreams(rawStreams) {
 export async function handlePublicContentRoutes(request, env, url, path, helpers) {
   const { jsonResp } = helpers;
 
-  // 1. GET /api/v2/catalog
+  // 1. GET /api/v2/catalog (100% direct from D1 reyzo-db)
   if (path === "/api/v2/catalog" && request.method === "GET") {
     try {
-      const totalCatsRow = await env.DB.prepare("SELECT COUNT(*) AS cnt FROM live_categories").first();
-      const totalChRow = await env.DB.prepare("SELECT COUNT(*) AS cnt FROM live_channels").first();
-      const hasD1Data = Number(totalCatsRow?.cnt || 0) > 0 || Number(totalChRow?.cnt || 0) > 0;
+      const [catsRes, chRes] = await Promise.all([
+        env.DB.prepare(
+          "SELECT id, name, icon_url, sort_order FROM live_categories WHERE is_hidden = 0 ORDER BY sort_order ASC, name ASC"
+        ).all(),
+        env.DB.prepare(
+          `SELECT c.id, c.category_id, c.name, c.logo_url, c.sources_json, c.sort_order,
+                  cat.name AS category_name, cat.is_hidden AS cat_hidden
+           FROM live_channels c
+           LEFT JOIN live_categories cat ON cat.id = c.category_id
+           WHERE c.is_hidden = 0 AND c.is_broken = 0 AND (cat.is_hidden IS NULL OR cat.is_hidden = 0)
+           ORDER BY c.sort_order ASC, c.name ASC`
+        ).all()
+      ]);
 
-      if (hasD1Data) {
-        const [catsRes, chRes] = await Promise.all([
-          env.DB.prepare(
-            "SELECT id, name, icon_url, sort_order FROM live_categories WHERE is_hidden = 0 ORDER BY sort_order ASC, name ASC"
-          ).all(),
-          env.DB.prepare(
-            `SELECT c.id, c.category_id, c.name, c.logo_url, c.sources_json, c.sort_order,
-                    cat.name AS category_name, cat.is_hidden AS cat_hidden
-             FROM live_channels c
-             LEFT JOIN live_categories cat ON cat.id = c.category_id
-             WHERE c.is_hidden = 0 AND c.is_broken = 0 AND (cat.is_hidden IS NULL OR cat.is_hidden = 0)
-             ORDER BY c.sort_order ASC, c.name ASC`
-          ).all()
-        ]);
+      const categories = (catsRes.results || []).map(r => ({
+        id: r.id,
+        name: r.name,
+        icon_url: r.icon_url || "",
+        sort_order: r.sort_order || 0
+      }));
 
-        const categories = (catsRes.results || []).map(r => ({
+      const channels = (chRes.results || []).map(r => {
+        const sources = safeJsonParse(r.sources_json, []);
+        return {
           id: r.id,
+          category_id: r.category_id,
+          category_name: r.category_name || "",
           name: r.name,
-          icon_url: r.icon_url || "",
-          sort_order: r.sort_order || 0
-        }));
+          logo_url: r.logo_url || "",
+          sources: Array.isArray(sources) ? sources : []
+        };
+      }).filter(c => c.sources.length > 0);
 
-        const channels = (chRes.results || []).map(r => {
-          const sources = safeJsonParse(r.sources_json, []);
-          return {
-            id: r.id,
-            category_id: r.category_id,
-            category_name: r.category_name || "",
-            name: r.name,
-            logo_url: r.logo_url || "",
-            sources: Array.isArray(sources) ? sources : []
-          };
-        }).filter(c => c.sources.length > 0);
-
-        return jsonResp({
-          status: "success",
-          source: "reyzo-api-d1",
-          categories,
-          channels
-        });
-      }
-    } catch (_) {}
-
-    // Fallback to prime-ott-panel when D1 catalog is empty
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 6000);
-      const r = await fetch(`${PANEL_FALLBACK_URL}/api/v2/catalog`, { signal: controller.signal });
-      clearTimeout(timer);
-      if (r.ok) {
-        const data = await r.json();
-        return jsonResp({ ...data, source: "prime-ott-panel-fallback" });
-      }
-    } catch (_) {}
-
-    return jsonResp({ status: "success", source: "empty", categories: [], channels: [] });
+      return jsonResp({
+        status: "success",
+        source: "reyzo-api-d1",
+        categories,
+        channels
+      });
+    } catch (e) {
+      return jsonResp({ status: "success", source: "reyzo-api-d1", categories: [], channels: [] });
+    }
   }
 
   // 2. GET /api/v2/vod-overrides (Android uses this to hide blocked movies/series across Home/Search)
@@ -171,7 +152,7 @@ export async function handlePublicContentRoutes(request, env, url, path, helpers
     }
   }
 
-  // 3. GET /api/v2/vod-stream (Applies D1 vod_overrides first, then merges prime-ott-panel fallback)
+  // 3. GET /api/v2/vod-stream (100% direct D1 vod_overrides — no legacy panel dependency)
   if (path === "/api/v2/vod-stream" && request.method === "GET") {
     const tmdbId = (url.searchParams.get("tmdb_id") || "").trim();
     const mediaType = (url.searchParams.get("type") || "movie").trim().toLowerCase() === "tv" ? "tv" : "movie";
@@ -197,25 +178,64 @@ export async function handlePublicContentRoutes(request, env, url, path, helpers
       } catch (_) {}
     }
 
-    let panelStreams = [];
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5500);
-      const upstream = `${PANEL_FALLBACK_URL}/api/v2/vod-stream${url.search}`;
-      const r = await fetch(upstream, { signal: controller.signal });
-      clearTimeout(timer);
-      if (r.ok) {
-        const pj = await r.json();
-        if (pj && Array.isArray(pj.streams)) panelStreams = pj.streams;
-      }
-    } catch (_) {}
-
-    // Custom admin streams come first with priority
-    const merged = [...customStreams, ...panelStreams];
     return jsonResp({
       status: "success",
-      source: customStreams.length > 0 ? "reyzo-api-override+panel" : "panel",
-      streams: merged
+      source: "reyzo-api-d1",
+      streams: customStreams
+    });
+  }
+
+  // 4. GET /api/v2/subtitles (Native subtitle lookup via sub.wyzie.ru)
+  if (path === "/api/v2/subtitles" && request.method === "GET") {
+    const tmdbId = (url.searchParams.get("tmdb_id") || "").trim();
+    const imdbId = (url.searchParams.get("imdb_id") || "").trim();
+    const type = (url.searchParams.get("type") || "movie").trim().toLowerCase();
+    const s = (url.searchParams.get("s") || "").trim();
+    const e = (url.searchParams.get("e") || "").trim();
+
+    const subtitles = [];
+    const lookupId = imdbId || tmdbId;
+    if (lookupId) {
+      try {
+        const qs = new URLSearchParams({ id: lookupId });
+        if (type === "tv" && s && e) {
+          qs.set("season", s);
+          qs.set("episode", e);
+        }
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 5000);
+        const r = await fetch(`https://sub.wyzie.ru/search?${qs.toString()}`, {
+          signal: controller.signal,
+          headers: { "User-Agent": "REYZO-App/3.0" }
+        });
+        clearTimeout(timer);
+        if (r.ok) {
+          const arr = await r.json();
+          if (Array.isArray(arr)) {
+            for (let i = 0; i < Math.min(arr.length, 40); i++) {
+              const item = arr[i];
+              if (!item || !item.url) continue;
+              subtitles.push({
+                id: String(item.id || `wyzie_${i}`),
+                lang: String(item.language || "ar").toLowerCase(),
+                label: String(item.display || item.language || "Subtitle"),
+                release: String(item.release || item.fileName || ""),
+                url: String(item.url)
+              });
+            }
+          }
+        }
+      } catch (_) {}
+    }
+    return jsonResp({ status: "success", source: "reyzo-api", subtitles });
+  }
+
+  // 5. POST /api/app/activate (Native activation endpoint)
+  if (path === "/api/app/activate" && request.method === "POST") {
+    return jsonResp({
+      status: "success",
+      expire_date: "2028-12-31",
+      message: "REYZO Active"
     });
   }
 
@@ -484,14 +504,12 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
     }
   }
 
-  // ---- 3. ONE-CLICK IMPORT FROM PRIME-OTT-PANEL ----
-  if (path === "/api/admin/catalog/import-panel" && request.method === "POST") {
+  // ---- 3. BULK JSON CATALOG IMPORT INTO D1 (No Legacy Panel Dependency) ----
+  if (path === "/api/admin/catalog/import-json" && request.method === "POST") {
     const auth = await requireAdmin(request, env, "ADMIN", helpers);
     if (auth.error) return auth.error;
     try {
-      const r = await fetch(`${PANEL_FALLBACK_URL}/api/v2/catalog`);
-      if (!r.ok) return jsonResp({ success: false, message: "تعذّر الاتصال بخادم prime-ott-panel" }, 502);
-      const data = await r.json();
+      const data = await request.json();
       const cats = Array.isArray(data.categories) ? data.categories : [];
       const chs = Array.isArray(data.channels) ? data.channels : [];
       const now = Date.now();
@@ -518,7 +536,7 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
         await env.DB.batch(allStmts.slice(i, i + 40));
       }
 
-      await logAudit(env, auth.user, "CATALOG_IMPORTED", "CATALOG", "prime-ott-panel", {
+      await logAudit(env, auth.user, "CATALOG_IMPORTED", "CATALOG", "json-import", {
         importedCategories: cats.length,
         importedChannels: chs.length
       }, request);
