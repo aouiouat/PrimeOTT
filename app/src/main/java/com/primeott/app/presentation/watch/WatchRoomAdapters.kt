@@ -234,6 +234,7 @@ class ChatAdapter(
     private val context: Context,
     private val localUserId: String,
     private val items: List<ChatMessageModel>,
+    private val participantLookup: (String) -> ParticipantModel? = { null },
     private val onMessageClick: (ChatMessageModel) -> Unit
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
@@ -251,9 +252,11 @@ class ChatAdapter(
     inner class BubbleVH(
         val root: LinearLayout,
         val bubble: LinearLayout,
-        val tvSender: TextView?,
+        val tvSender: TextView,
         val tvBody: TextView,
-        val tvTime: TextView
+        val tvTime: TextView,
+        val tvAvatar: TextView?,
+        val ivAvatar: ImageView?
     ) : RecyclerView.ViewHolder(root)
 
     override fun getItemViewType(position: Int): Int {
@@ -292,14 +295,14 @@ class ChatAdapter(
         val isMe = viewType == TYPE_ME
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = if (isMe) Gravity.START else Gravity.END
+            gravity = (if (isMe) Gravity.START else Gravity.END) or Gravity.BOTTOM
             layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(6) }
+            ).apply { bottomMargin = dp(7) }
         }
 
-        val maxBubbleWidth = (context.resources.displayMetrics.widthPixels * 0.78).toInt()
+        val maxBubbleWidth = (context.resources.displayMetrics.widthPixels * 0.72).toInt()
         val bubble = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(if (isMe) R.drawable.wt_bg_chat_bubble_me else R.drawable.wt_bg_chat_bubble_other)
@@ -310,16 +313,13 @@ class ChatAdapter(
             )
         }
 
-        var tvSender: TextView? = null
-        if (!isMe) {
-            tvSender = TextView(context).apply {
-                textSize = 11f
-                typeface = fontBold ?: Typeface.DEFAULT_BOLD
-                maxWidth = maxBubbleWidth
-                setPadding(0, 0, 0, dp(2))
-            }
-            bubble.addView(tvSender)
+        val tvSender = TextView(context).apply {
+            textSize = 11f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            maxWidth = maxBubbleWidth
+            setPadding(0, 0, 0, dp(2))
         }
+        bubble.addView(tvSender)
 
         val tvBody = TextView(context).apply {
             setTextColor(Color.WHITE)
@@ -337,9 +337,44 @@ class ChatAdapter(
 
         bubble.addView(tvBody)
         bubble.addView(tvTime)
-        row.addView(bubble)
 
-        return BubbleVH(row, bubble, tvSender, tvBody, tvTime)
+        var tvAvatar: TextView? = null
+        var ivAvatar: ImageView? = null
+        if (!isMe) {
+            val avatarWrap = FrameLayout(context).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply {
+                    marginStart = dp(6)
+                    bottomMargin = dp(2)
+                }
+            }
+            tvAvatar = TextView(context).apply {
+                setBackgroundResource(R.drawable.wt_bg_avatar_circle)
+                setTextColor(Color.WHITE)
+                textSize = 10.5f
+                typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                layoutParams = FrameLayout.LayoutParams(dp(26), dp(26))
+            }
+            ivAvatar = ImageView(context).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                visibility = View.GONE
+                outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: android.graphics.Outline) {
+                        outline.setOval(0, 0, view.width, view.height)
+                    }
+                }
+                clipToOutline = true
+                layoutParams = FrameLayout.LayoutParams(dp(26), dp(26))
+            }
+            avatarWrap.addView(tvAvatar)
+            avatarWrap.addView(ivAvatar)
+            row.addView(bubble)
+            row.addView(avatarWrap)
+        } else {
+            row.addView(bubble)
+        }
+
+        return BubbleVH(row, bubble, tvSender, tvBody, tvTime, tvAvatar, ivAvatar)
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
@@ -348,14 +383,35 @@ class ChatAdapter(
         if (holder is SystemVH) {
             holder.tv.text = m.text
         } else if (holder is BubbleVH) {
-            holder.tvSender?.let { senderTv ->
-                val isHost = m.senderRole == "HOST"
-                senderTv.text = if (isHost) "${m.senderName} • المضيف" else m.senderName
-                senderTv.setTextColor(Color.parseColor(if (isHost) "#FFD54F" else "#7DD3FC"))
+            val participant = participantLookup(m.senderId)
+            val resolvedName = participant?.userName?.takeIf { it.isNotBlank() } ?: m.senderName
+            val isHost = m.senderRole == "HOST" || participant?.role == "HOST"
+            val hostLabel = context.getString(R.string.wt_participant_host)
+            val isMe = m.senderId == localUserId
+
+            if (isMe) {
+                val youLabel = context.getString(R.string.wt_chat_you)
+                holder.tvSender.text = if (isHost) "$youLabel ($resolvedName) • $hostLabel" else "$youLabel ($resolvedName)"
+                holder.tvSender.setTextColor(Color.parseColor("#FFE4E6"))
+            } else {
+                holder.tvSender.text = if (isHost) "$resolvedName • $hostLabel" else resolvedName
+                holder.tvSender.setTextColor(Color.parseColor(if (isHost) "#FFD54F" else "#7DD3FC"))
+                if (holder.ivAvatar != null && holder.tvAvatar != null) {
+                    val initChar = resolvedName.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "R" }
+                    com.primeott.app.presentation.auth.AvatarStorageHelper.loadBase64OrRemoteAvatar(
+                        context = context,
+                        userKey = participant?.userHandle?.ifBlank { resolvedName.lowercase(Locale.US) }
+                            ?: resolvedName.lowercase(Locale.US),
+                        avatarBase64 = participant?.avatarBase64 ?: "",
+                        ivPhoto = holder.ivAvatar,
+                        tvFallback = holder.tvAvatar,
+                        fallbackText = initChar
+                    )
+                }
             }
             holder.tvBody.text = m.text
             holder.tvTime.text = timeStr
-            if (m.senderId != localUserId) {
+            if (!isMe) {
                 holder.bubble.setOnClickListener { onMessageClick(m) }
             } else {
                 holder.bubble.setOnClickListener(null)

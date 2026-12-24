@@ -204,4 +204,10 @@
     <string name="wt_participant_host">Host</string>
     <string name="wt_participant_viewer">Viewer</string>
     <string name="wt_participant_speaking">Speaking</string>
+    <string name="wt_chat_you">You</string>
+    <string name="wt_typing_single">%1$s is typing...</string>
+    <string name="wt_typing_multi">%1$s are typing...</string>
+    <string name="wt_speaking_you">You are speaking...</string>
+    <string name="wt_speaking_single">Speaking: %1$s</string>
+    <string name="wt_speaking_multi">Speaking: %1$s</string>
 </resources>

@@ -30,6 +30,7 @@ class WatchRoomSyncClient(
     private val onSyncResultReceived: (RoomSyncResult) -> Unit,
     private val onRealtimePlaybackSync: (String, String, String, Boolean, Long, Long) -> Unit = { _, _, _, _, _, _ -> },
     private val onRemoteSpeakerChanged: (String, String, Boolean) -> Unit = { _, _, _ -> },
+    private val onRemoteTypingChanged: (String, String, Boolean) -> Unit = { _, _, _ -> },
     private val onBinaryVoiceReceived: (String, ByteArray) -> Unit = { _, _ -> },
     private val onImmediateSyncRequested: () -> Unit = {},
     private val onForceMuteReceived: () -> Unit = {},
@@ -192,6 +193,13 @@ class WatchRoomSyncClient(
         broadcastRoomEvent(roomCode, "VOICE_SPEAKING", payload)
     }
 
+    fun broadcastTypingState(roomCode: String, isTyping: Boolean) {
+        val payload = JSONObject().apply {
+            put("isTyping", isTyping)
+        }
+        broadcastRoomEvent(roomCode, "USER_TYPING", payload)
+    }
+
     private fun handleIncomingRealtimeEvent(rawJson: String) {
         try {
             val env = JSONObject(rawJson)
@@ -227,6 +235,10 @@ class WatchRoomSyncClient(
                 "VOICE_SPEAKING" -> {
                     val speaking = data.optBoolean("isSpeaking", true)
                     onRemoteSpeakerChanged(senderId, senderName, speaking)
+                }
+                "USER_TYPING" -> {
+                    val typing = data.optBoolean("isTyping", true)
+                    onRemoteTypingChanged(senderId, senderName, typing)
                 }
                 "USER_JOINED", "USER_LEFT" -> {
                     onImmediateSyncRequested()

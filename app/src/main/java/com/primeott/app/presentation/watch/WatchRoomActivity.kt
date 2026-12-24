@@ -111,8 +111,23 @@ class WatchTogetherController(
     private lateinit var emojiReactionStrip: View
     private lateinit var etChatMessageInput: EditText
     private lateinit var chatComposerBar: LinearLayout
+    private var chatVoiceLiveBanner: View? = null
+    private var tvChatVoiceLiveText: TextView? = null
+    private var tvChatTypingIndicator: TextView? = null
 
     private lateinit var chatAdapter: ChatAdapter
+
+    private val activeTypers = ConcurrentHashMap<String, String>()
+    private val typerClearRunnables = ConcurrentHashMap<String, Runnable>()
+    private var lastTypingBroadcastAt = 0L
+    private var isLocalTypingSent = false
+    private val localTypingStopRunnable = Runnable {
+        val room = currentRoom
+        if (room != null && isLocalTypingSent) {
+            isLocalTypingSent = false
+            syncClient.broadcastTypingState(room.roomCode, false)
+        }
+    }
 
     private val resetPlaybackSpeedRunnable = Runnable {
         playerEngine.player?.let { p ->
@@ -203,6 +218,9 @@ class WatchTogetherController(
         emojiReactionStrip = rootView.findViewById(R.id.emojiReactionStrip)
         etChatMessageInput = rootView.findViewById(R.id.etChatMessageInput)
         chatComposerBar = rootView.findViewById(R.id.chatComposerBar)
+        chatVoiceLiveBanner = rootView.findViewById(R.id.chatVoiceLiveBanner)
+        tvChatVoiceLiveText = rootView.findViewById(R.id.tvChatVoiceLiveText)
+        tvChatTypingIndicator = rootView.findViewById(R.id.tvChatTypingIndicator)
     }
 
     private fun applyBottomSpacing() {
@@ -232,9 +250,13 @@ class WatchTogetherController(
     }
 
     private fun setupChatRecycler() {
-        chatAdapter = ChatAdapter(hostContext, localUserId, chatHistory) { msg ->
-            showUserInteractionDialog(msg.senderId, msg.senderName)
-        }
+        chatAdapter = ChatAdapter(
+            context = hostContext,
+            localUserId = localUserId,
+            items = chatHistory,
+            participantLookup = { userId -> participantsMap[userId] },
+            onMessageClick = { msg -> showUserInteractionDialog(msg.senderId, msg.senderName) }
+        )
         val lm = LinearLayoutManager(hostContext).apply { stackFromEnd = true }
         rvChatMessages.layoutManager = lm
         rvChatMessages.adapter = chatAdapter
@@ -252,7 +274,10 @@ class WatchTogetherController(
             localUserName = localUserName,
             authToken = authToken,
             blockedUserIds = blockedUserIds,
-            onChatMessageReceived = { msg -> appendChatMessage(msg) },
+            onChatMessageReceived = { msg ->
+                handleRemoteTypingIndicator(msg.senderId, msg.senderName, isTyping = false)
+                appendChatMessage(msg)
+            },
             onEmojiReceived = { emoji -> spawnFloatingEmoji(emoji) },
             onSyncResultReceived = { res -> applyServerSyncResult(res) },
             onRealtimePlaybackSync = { packedUrl, streamId, title, isPlaying, posMs, sentAt ->
@@ -260,6 +285,9 @@ class WatchTogetherController(
             },
             onRemoteSpeakerChanged = { speakerId, speakerName, isSpeaking ->
                 handleRemoteSpeakerIndicator(speakerId, speakerName, isSpeaking)
+            },
+            onRemoteTypingChanged = { typerId, typerName, isTyping ->
+                handleRemoteTypingIndicator(typerId, typerName, isTyping)
             },
             onBinaryVoiceReceived = { senderId, ulawBytes ->
                 voiceChatManager?.playIncomingUlawVoice(senderId, ulawBytes)
@@ -421,11 +449,18 @@ class WatchTogetherController(
     private val speakerClearRunnables = ConcurrentHashMap<String, Runnable>()
 
     private fun handleRemoteSpeakerIndicator(speakerId: String, speakerName: String, isSpeaking: Boolean) {
-        participantsMap[speakerId]?.isSpeaking = isSpeaking
-        if (isSpeaking) {
-            participantsMap[speakerId]?.isMuted = false
-            tvVoiceSpeakingIndicator.text = "يتحدث: $speakerName"
-            tvVoiceSpeakingIndicator.setTextColor(Color.parseColor("#10B981"))
+        val existing = participantsMap[speakerId]
+        if (existing != null) {
+            existing.isSpeaking = isSpeaking
+            if (isSpeaking) existing.isMuted = false
+        } else if (isSpeaking && speakerId.isNotBlank()) {
+            participantsMap[speakerId] = ParticipantModel(
+                userId = speakerId,
+                userName = speakerName.ifBlank { hostContext.getString(R.string.wt_default_viewer) },
+                role = "PARTICIPANT",
+                isMuted = false,
+                isSpeaking = true
+            )
         }
 
         speakerClearRunnables[speakerId]?.let { mainHandler.removeCallbacks(it) }
@@ -436,20 +471,73 @@ class WatchTogetherController(
             }
             speakerClearRunnables[speakerId] = clearTask
             mainHandler.postDelayed(clearTask, 1400L)
+        }
+        updateSpeakingBannerText()
+    }
+
+    private fun handleRemoteTypingIndicator(typerId: String, typerName: String, isTyping: Boolean) {
+        if (typerId.isBlank() || typerId == localUserId || blockedUserIds.contains(typerId)) return
+        typerClearRunnables.remove(typerId)?.let { mainHandler.removeCallbacks(it) }
+        if (isTyping) {
+            val resolvedName = participantsMap[typerId]?.userName?.takeIf { it.isNotBlank() }
+                ?: typerName.ifBlank { hostContext.getString(R.string.wt_default_viewer) }
+            activeTypers[typerId] = resolvedName
+            val clearTask = Runnable {
+                activeTypers.remove(typerId)
+                typerClearRunnables.remove(typerId)
+                updateTypingIndicatorUI()
+            }
+            typerClearRunnables[typerId] = clearTask
+            mainHandler.postDelayed(clearTask, 3800L)
         } else {
-            updateSpeakingBannerText()
+            activeTypers.remove(typerId)
+        }
+        updateTypingIndicatorUI()
+    }
+
+    private fun updateTypingIndicatorUI() {
+        val tv = tvChatTypingIndicator ?: return
+        val names = activeTypers.values.distinct()
+        if (names.isEmpty()) {
+            tv.visibility = View.GONE
+            tv.text = ""
+            return
+        }
+        tv.visibility = View.VISIBLE
+        tv.text = if (names.size == 1) {
+            "✍️ " + hostContext.getString(R.string.wt_typing_single, names.first())
+        } else {
+            "✍️ " + hostContext.getString(R.string.wt_typing_multi, names.take(3).joinToString("، "))
         }
     }
 
     private fun updateSpeakingBannerText() {
-        val activeSpeaker = participantsMap.values.firstOrNull { it.isSpeaking }
-        if (activeSpeaker != null) {
-            val label = if (activeSpeaker.userId == localUserId) "أنت تتحدث الآن..." else "يتحدث: ${activeSpeaker.userName}"
+        val activeSpeakers = participantsMap.values.filter { it.isSpeaking }
+        if (activeSpeakers.isNotEmpty()) {
+            val label = when {
+                activeSpeakers.size == 1 && activeSpeakers[0].userId == localUserId ->
+                    hostContext.getString(R.string.wt_speaking_you)
+                activeSpeakers.size == 1 ->
+                    hostContext.getString(R.string.wt_speaking_single, activeSpeakers[0].userName)
+                else -> {
+                    val names = activeSpeakers.map {
+                        if (it.userId == localUserId) hostContext.getString(R.string.wt_chat_you) else it.userName
+                    }.distinct().take(3).joinToString("، ")
+                    hostContext.getString(R.string.wt_speaking_multi, names)
+                }
+            }
             tvVoiceSpeakingIndicator.text = label
             tvVoiceSpeakingIndicator.setTextColor(Color.parseColor("#10B981"))
+            chatVoiceLiveBanner?.visibility = View.VISIBLE
+            tvChatVoiceLiveText?.text = label
         } else {
-            tvVoiceSpeakingIndicator.text = "الصوت جاهز"
+            tvVoiceSpeakingIndicator.text = hostContext.getString(R.string.wt_voice_ready)
             tvVoiceSpeakingIndicator.setTextColor(Color.parseColor("#9AA5B8"))
+            chatVoiceLiveBanner?.visibility = View.GONE
+            tvChatVoiceLiveText?.text = ""
+        }
+        if (currentRoom != null) {
+            renderParticipantsCircles()
         }
     }
 
@@ -1110,6 +1198,28 @@ class WatchTogetherController(
                 true
             } else false
         }
+        etChatMessageInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val room = currentRoom ?: return
+                val hasText = !s.isNullOrBlank()
+                if (hasText) {
+                    val now = System.currentTimeMillis()
+                    if (!isLocalTypingSent || now - lastTypingBroadcastAt >= 2000L) {
+                        isLocalTypingSent = true
+                        lastTypingBroadcastAt = now
+                        syncClient.broadcastTypingState(room.roomCode, true)
+                    }
+                    mainHandler.removeCallbacks(localTypingStopRunnable)
+                    mainHandler.postDelayed(localTypingStopRunnable, 2800L)
+                } else if (isLocalTypingSent) {
+                    mainHandler.removeCallbacks(localTypingStopRunnable)
+                    isLocalTypingSent = false
+                    syncClient.broadcastTypingState(room.roomCode, false)
+                }
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
     }
 
     private fun sendChatMessage() {
@@ -1120,6 +1230,11 @@ class WatchTogetherController(
         }
         val text = etChatMessageInput.text.toString().trim()
         if (text.isEmpty()) return
+        mainHandler.removeCallbacks(localTypingStopRunnable)
+        if (isLocalTypingSent) {
+            isLocalTypingSent = false
+            syncClient.broadcastTypingState(room.roomCode, false)
+        }
         etChatMessageInput.setText("")
 
         val role = if (room.hostId == localUserId) "HOST" else "PARTICIPANT"
@@ -1143,6 +1258,16 @@ class WatchTogetherController(
     private fun appendChatMessage(msg: ChatMessageModel) {
         if (blockedUserIds.contains(msg.senderId)) return
         if (chatHistory.any { it.msgId == msg.msgId }) return
+        // Deduplicate WS message vs HTTP sync catch-up within 6 seconds
+        if (!msg.isSystemEvent) {
+            val dup = chatHistory.takeLast(8).any {
+                !it.isSystemEvent &&
+                    it.senderId == msg.senderId &&
+                    it.text == msg.text &&
+                    abs(it.timestamp - msg.timestamp) < 6000L
+            }
+            if (dup) return
+        }
         chatHistory.add(msg)
         if (!msg.isSystemEvent) statTotalMessages++
         chatAdapter.notifyItemInserted(chatHistory.size - 1)
@@ -1248,12 +1373,19 @@ class WatchTogetherController(
             if (m.messageType == "REACTION") {
                 spawnFloatingEmoji(m.content)
             } else {
+                val resolvedSenderName = participantsMap[m.senderId]?.userName?.takeIf { it.isNotBlank() }
+                    ?: m.senderName.ifBlank { hostContext.getString(R.string.wt_default_viewer) }
+                val resolvedRole = when {
+                    m.senderId == "SYSTEM" -> "SYSTEM"
+                    m.senderId == room.hostId || participantsMap[m.senderId]?.role == "HOST" -> "HOST"
+                    else -> "PARTICIPANT"
+                }
                 appendChatMessage(
                     ChatMessageModel(
                         msgId = "SRV_${m.id}",
                         senderId = m.senderId,
-                        senderName = m.senderName,
-                        senderRole = if (m.senderId == "SYSTEM") "SYSTEM" else "PARTICIPANT",
+                        senderName = resolvedSenderName,
+                        senderRole = resolvedRole,
                         text = m.content,
                         timestamp = if (m.createdAt > 0) m.createdAt else System.currentTimeMillis(),
                         isSystemEvent = m.senderId == "SYSTEM"
@@ -1385,6 +1517,13 @@ class WatchTogetherController(
             }
         }
         mainHandler.removeCallbacks(resetPlaybackSpeedRunnable)
+        mainHandler.removeCallbacks(localTypingStopRunnable)
+        isLocalTypingSent = false
+        typerClearRunnables.values.forEach { mainHandler.removeCallbacks(it) }
+        typerClearRunnables.clear()
+        activeTypers.clear()
+        tvChatTypingIndicator?.visibility = View.GONE
+        chatVoiceLiveBanner?.visibility = View.GONE
         streamSniffer.cleanupHeadlessSniffer()
         playerEngine.pauseAndReleaseSocket()
         voiceChatManager?.stopVoiceChat()

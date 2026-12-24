@@ -204,4 +204,10 @@
     <string name="wt_participant_host">المضيف</string>
     <string name="wt_participant_viewer">مشاهد</string>
     <string name="wt_participant_speaking">يتحدث الآن</string>
+    <string name="wt_chat_you">أنت</string>
+    <string name="wt_typing_single">%1$s يكتب الآن...</string>
+    <string name="wt_typing_multi">%1$s يكتبون الآن...</string>
+    <string name="wt_speaking_you">أنت تتكلم الآن...</string>
+    <string name="wt_speaking_single">يتكلم الآن: %1$s</string>
+    <string name="wt_speaking_multi">يتكلمون الآن: %1$s</string>
 </resources>

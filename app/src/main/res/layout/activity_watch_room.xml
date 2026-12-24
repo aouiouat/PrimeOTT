@@ -484,6 +484,7 @@
 
         <!-- 3. Under Video: Movie Title + Live Indicator -->
         <LinearLayout
+            android:id="@+id/roomInfoRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
@@ -566,6 +567,7 @@
 
         <!-- 4. Participants as Circles + Invite Circle -->
         <HorizontalScrollView
+            android:id="@+id/participantsScrollRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:clipToPadding="false"
@@ -595,14 +597,48 @@
             <ImageButton android:id="@+id/btnHostControlsOpen" android:layout_width="1dp" android:layout_height="1dp" />
         </LinearLayout>
 
-        <!-- 5. Chat Panel with Rounded Top Corners + Message Bubbles + Bottom Mic & Composer Row -->
+        <!-- 5. Chat Panel with Rounded Top Corners + Live Voice Banner + Messages + Typing Indicator + Composer -->
         <LinearLayout
+            android:id="@+id/chatPanelContainer"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
             android:background="@drawable/wt_bg_sheet"
             android:orientation="vertical"
             android:paddingTop="8dp">
+
+            <!-- Live Speaking Banner inside Chat -->
+            <LinearLayout
+                android:id="@+id/chatVoiceLiveBanner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="12dp"
+                android:layout_marginBottom="4dp"
+                android:background="@drawable/wt_bg_btn_glass"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="6dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:layout_marginEnd="6dp"
+                    android:src="@drawable/ic_wt_mic_on"
+                    app:tint="#10B981" />
+
+                <TextView
+                    android:id="@+id/tvChatVoiceLiveText"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:singleLine="true"
+                    android:textColor="#10B981"
+                    android:textSize="11.5sp" />
+            </LinearLayout>
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/rvChatMessages"
@@ -612,6 +648,21 @@
                 android:clipToPadding="false"
                 android:paddingHorizontal="12dp"
                 android:paddingVertical="8dp" />
+
+            <!-- Live Typing Indicator above Composer -->
+            <TextView
+                android:id="@+id/tvChatTypingIndicator"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="@font/product_sans_egular"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="4dp"
+                android:singleLine="true"
+                android:textColor="#93C5FD"
+                android:textSize="11.5sp"
+                android:visibility="gone" />
 
             <!-- Collapsible Quick Emoji Reaction Strip -->
             <HorizontalScrollView
