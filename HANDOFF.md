@@ -67,5 +67,19 @@
   - `JWT_SECRET`, `GOOGLE_WEB_CLIENT_ID`, `RESEND_API_KEY` (أو `BREVO_API_KEY`), `EMAIL_FROM`
 - **للنشر فقط (خارج الكود):** `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`
 - **في Google Cloud Console:** Package `com.primeott.app` + Android SHA-1 (Debug / Release / Play App Signing) + Web Client ID.
-- **الحالة:** بانتظار موافقة المالك قبل تعديل أي كود أو ترحيل البيانات.
+
+---
+
+## REYZO v2.8.0 — Unified Backend Migration Progress (`reyzo-api`)
+- **Live Worker URL:** `https://reyzo-api.reyzo-app.workers.dev`
+- **D1 Database:** `reyzo-db` (`69ae347a-aeb4-494e-bbcb-761a74681832`, region `WEUR`)
+- **Panel Catalog Worker (kept temporarily for `/api/app/config`, `/api/v2/*`):** `https://prime-ott-panel.prime-ott-stream.workers.dev`
+- [x] **Step 1:** تفعيل Subdomain (`reyzo-app.workers.dev`) وإنشاء قاعدة البيانات `reyzo-db` على Cloudflare D1.
+- [x] **Step 2:** إنشاء الخادم الموحد `reyzo-api/` (`wrangler.toml`, `schema.sql`, `src/index.js`) بدون KV (PBKDF2 + HS256 JWT + Google ID Token + Brevo OTP + Presence في ذاكرة DO + الغرف والصوت WebSocket).
+- [ ] **Step 3:** تطبيق `schema.sql` على D1، نشر `reyzo-api`، وضبط الأسرار (`JWT_SECRET`, `GOOGLE_WEB_CLIENT_ID`, `BREVO_API_KEY`, `EMAIL_FROM`).
+- [ ] **Step 4:** تحديث تطبيق الأندرويد ليربط المصادقة والبروفايل والأصدقاء والغرف والصور واستعادة كلمة السر بـ `reyzo-api` (مع إرسال JWT) والإبقاء على `prime-ott-panel` للكتالوج فقط + إعداد `GOOGLE_WEB_CLIENT_ID` في `secrets.properties`.
+- [ ] **Step 5:** فحص مسارات `reyzo-api` الحية، رفع الإصدار إلى `v2.8.0` (`versionCode = 18`)، بناء الـ APK ورفعه على GitHub Releases.
+
+### Next Step
+تطبيق `reyzo-api/schema.sql` على `reyzo-db`، نشر `reyzo-api`، وضبط الأسرار السحابية عبر Wrangler.
 

@@ -1,0 +1,17 @@
+name = "reyzo-api"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "reyzo-db"
+database_id = "69ae347a-aeb4-494e-bbcb-761a74681832"
+
+[[durable_objects.bindings]]
+name = "ROOM_HUB"
+class_name = "RoomHubDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["RoomHubDO"]
