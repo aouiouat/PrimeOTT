@@ -901,6 +901,35 @@ export class RoomHubDO {
           return jsonResp({ status: "success" });
         }
 
+        if (action === "SET_PRIVACY" && room.host_id === deviceId) {
+          const nextPriv =
+            body.is_private === true ||
+            body.is_private === 1 ||
+            body.is_private === "true" ||
+            targetId === "1" ||
+            targetId === "true";
+          room.is_private = nextPriv;
+          if (!nextPriv) {
+            room.password = "";
+          } else if (typeof body.password === "string") {
+            room.password = body.password.trim();
+          }
+          room.last_active_at = now;
+          await this.putRoom(room);
+          return jsonResp({ status: "success", is_private: !!room.is_private, has_password: !!room.password });
+        }
+
+        if (action === "SET_CHAT_LOCK" && room.host_id === deviceId) {
+          room.is_locked =
+            body.is_locked === true ||
+            body.is_locked === 1 ||
+            targetId === "1" ||
+            targetId === "true";
+          room.last_active_at = now;
+          await this.putRoom(room);
+          return jsonResp({ status: "success", is_locked: !!room.is_locked });
+        }
+
         return jsonResp({ status: "success" });
       } catch (e) {
         return jsonResp({ status: "error", message: e.message }, 400);
@@ -1506,6 +1535,58 @@ export default {
       }
     }
 
+    const SOCIAL_I18N = {
+      enter_user_or_email: {
+        ar: "يرجى إدخال اسم المستخدم أو البريد الإلكتروني",
+        en: "Please enter a username or email",
+        fr: "Veuillez saisir un nom d'utilisateur ou un e-mail"
+      },
+      cannot_add_self: {
+        ar: "لا يمكنك إضافة نفسك كصديق",
+        en: "You cannot add yourself as a friend",
+        fr: "Vous ne pouvez pas vous ajouter vous-même"
+      },
+      already_friends: {
+        ar: "أنتما صديقان بالفعل",
+        en: "You are already friends",
+        fr: "Vous êtes déjà amis"
+      },
+      req_sent: {
+        ar: "تم إرسال طلب الصداقة إلى @{user}",
+        en: "Friend request sent to @{user}",
+        fr: "Demande d'ami envoyée à @{user}"
+      },
+      missing_data: {
+        ar: "بيانات ناقصة",
+        en: "Missing required data",
+        fr: "Données manquantes"
+      },
+      req_accepted: {
+        ar: "تم قبول طلب الصداقة بنجاح",
+        en: "Friend request accepted",
+        fr: "Demande d'ami acceptée"
+      },
+      req_declined: {
+        ar: "تم رفض الطلب",
+        en: "Request declined",
+        fr: "Demande refusée"
+      },
+      invite_sent: {
+        ar: "تم إرسال الدعوة إلى @{user}",
+        en: "Invitation sent to @{user}",
+        fr: "Invitation envoyée à @{user}"
+      }
+    };
+    const trSocial = (rawLang, key, vars = {}) => {
+      const l = (rawLang || "ar").toString().toLowerCase().slice(0, 2);
+      const bucket = SOCIAL_I18N[key] || {};
+      let str = bucket[l] || bucket.ar || key;
+      for (const [k, v] of Object.entries(vars)) {
+        str = str.replace(`{${k}}`, v);
+      }
+      return str;
+    };
+
     if (path === "/friends/heartbeat" && request.method === "POST") {
       try {
         const body = await request.json();
@@ -1514,6 +1595,7 @@ export default {
         const deviceId = cleanKey(body.deviceId || body.device_id || "");
         const lang = (body.lang || "ar").toString().toLowerCase().slice(0, 2);
         const isGuest = !!body.isGuest || !uKey || uKey === "زائر" || uKey.startsWith("user_");
+        const isBackgroundPoll = !!body.backgroundPoll;
 
         let uStatus = null;
         if (!isGuest && uKey) {
@@ -1524,8 +1606,8 @@ export default {
             return bannedResponse(uStatus, jsonResp);
           }
 
-          // Update pure in-memory Durable Object Presence Hub -> ZERO KV / ZERO D1 writes!
-          if (env.ROOM_HUB) {
+          // Update pure in-memory Durable Object Presence Hub only when app is in foreground!
+          if (!isBackgroundPoll && env.ROOM_HUB) {
             const pId = env.ROOM_HUB.idFromName("__PRESENCE_HUB__");
             const pStub = env.ROOM_HUB.get(pId);
             await pStub.fetch("https://internal/internal/presence/heartbeat", {
@@ -1537,12 +1619,18 @@ export default {
         }
 
         const cutoff = Date.now() - 15 * 60 * 1000;
-        const [invRows, cfgData, notifications] = await Promise.all([
+        const [invRows, reqRows, cfgData, notifications] = await Promise.all([
           (!isGuest && uKey)
             ? env.DB.prepare(
                 `SELECT invite_id, from_user_key, from_display_name, room_code, room_name, stream_title, created_at
                  FROM room_invites WHERE to_user_key = ? AND created_at > ? ORDER BY created_at DESC LIMIT 10`
               ).bind(uKey, cutoff).all()
+            : Promise.resolve({ results: [] }),
+          (!isGuest && uKey)
+            ? env.DB.prepare(
+                `SELECT from_user_key, from_display_name, from_email, created_at
+                 FROM friend_requests WHERE to_user_key = ? ORDER BY created_at DESC LIMIT 10`
+              ).bind(uKey).all()
             : Promise.resolve({ results: [] }),
           loadAppConfigMap(env.DB),
           fetchUnreadNotificationsForUser(env, {
@@ -1563,6 +1651,13 @@ export default {
           createdAt: r.created_at
         }));
 
+        const friendRequests = (reqRows.results || []).map(r => ({
+          fromUsername: r.from_user_key,
+          fromDisplayName: r.from_display_name || r.from_user_key,
+          fromEmail: r.from_email || "",
+          createdAt: r.created_at
+        }));
+
         const cfg = buildStructuredConfig(cfgData.map, cfgData.latestUpdatedAt, cfgData.latestUpdatedBy);
         const liveConfig = resolveLocalizedConfig(cfg, lang);
 
@@ -1570,6 +1665,7 @@ export default {
           success: true,
           role: (uStatus && uStatus.role) || "USER",
           invites,
+          friendRequests,
           notifications,
           liveConfig
         });
@@ -1665,27 +1761,28 @@ export default {
     if (path === "/friends/request" && request.method === "POST") {
       try {
         const body = await request.json();
+        const lang = body.lang || "ar";
         const fromUser = cleanKey(body.fromUsername);
         const fromName = (body.fromDisplayName || fromUser).toString().trim();
         const fromEmail = cleanEmail(body.fromEmail);
         let targetKey = cleanKey(body.target);
 
         if (!fromUser || !targetKey) {
-          return jsonResp({ success: false, message: "يرجى إدخال اسم المستخدم أو البريد الإلكتروني" }, 400);
+          return jsonResp({ success: false, message: trSocial(lang, "enter_user_or_email") }, 400);
         }
         if (targetKey.includes("@")) {
           const found = await env.DB.prepare("SELECT username FROM users WHERE email = ?").bind(targetKey).first();
           if (found) targetKey = found.username;
         }
         if (targetKey === fromUser) {
-          return jsonResp({ success: false, message: "لا يمكنك إضافة نفسك كصديق" }, 400);
+          return jsonResp({ success: false, message: trSocial(lang, "cannot_add_self") }, 400);
         }
 
         const alreadyFriend = await env.DB.prepare(
           "SELECT 1 FROM friendships WHERE user_key = ? AND friend_key = ?"
         ).bind(targetKey, fromUser).first();
         if (alreadyFriend) {
-          return jsonResp({ success: false, message: "أنتما صديقان بالفعل" }, 409);
+          return jsonResp({ success: false, message: trSocial(lang, "already_friends") }, 409);
         }
 
         await env.DB.prepare(
@@ -1693,7 +1790,7 @@ export default {
            VALUES (?, ?, ?, ?, ?)`
         ).bind(targetKey, fromUser, fromName, fromEmail, Date.now()).run();
 
-        return jsonResp({ success: true, message: "تم إرسال طلب الصداقة إلى @" + targetKey });
+        return jsonResp({ success: true, message: trSocial(lang, "req_sent", { user: targetKey }) });
       } catch (e) {
         return jsonResp({ success: false, message: e.message }, 400);
       }
@@ -1702,11 +1799,12 @@ export default {
     if (path === "/friends/respond" && request.method === "POST") {
       try {
         const body = await request.json();
+        const lang = body.lang || "ar";
         const me = cleanKey(body.username);
         const myName = (body.displayName || me).toString().trim();
         const fromUser = cleanKey(body.fromUsername);
         const accept = !!body.accept;
-        if (!me || !fromUser) return jsonResp({ success: false, message: "بيانات ناقصة" }, 400);
+        if (!me || !fromUser) return jsonResp({ success: false, message: trSocial(lang, "missing_data") }, 400);
 
         const reqRow = await env.DB.prepare(
           "SELECT from_display_name, from_email FROM friend_requests WHERE to_user_key = ? AND from_user_key = ?"
@@ -1730,7 +1828,7 @@ export default {
           ]);
         }
 
-        return jsonResp({ success: true, message: accept ? "تم قبول طلب الصداقة بنجاح" : "تم رفض الطلب" });
+        return jsonResp({ success: true, message: trSocial(lang, accept ? "req_accepted" : "req_declined") });
       } catch (e) {
         return jsonResp({ success: false, message: e.message }, 400);
       }
@@ -1755,10 +1853,11 @@ export default {
     if (path === "/friends/invite" && request.method === "POST") {
       try {
         const body = await request.json();
+        const lang = body.lang || "ar";
         const toUser = cleanKey(body.toUsername);
         const fromUser = cleanKey(body.fromUsername);
         const roomCode = (body.roomCode || "").toString().toUpperCase().trim();
-        if (!toUser || !roomCode) return jsonResp({ success: false, message: "بيانات ناقصة" }, 400);
+        if (!toUser || !roomCode) return jsonResp({ success: false, message: trSocial(lang, "missing_data") }, 400);
 
         const inviteId = "INV_" + Date.now() + "_" + Math.floor(Math.random() * 1000);
         await env.DB.batch([
@@ -1770,12 +1869,12 @@ export default {
             inviteId, toUser, fromUser,
             (body.fromDisplayName || fromUser).toString().trim(),
             roomCode,
-            (body.roomName || ("غرفة #" + roomCode)).toString().trim(),
+            (body.roomName || ("Room #" + roomCode)).toString().trim(),
             (body.streamTitle || "").toString().trim(),
             Date.now()
           )
         ]);
-        return jsonResp({ success: true, message: "تم إرسال الدعوة إلى @" + toUser });
+        return jsonResp({ success: true, message: trSocial(lang, "invite_sent", { user: toUser }) });
       } catch (e) {
         return jsonResp({ success: false, message: e.message }, 400);
       }

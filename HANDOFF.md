@@ -148,3 +148,16 @@
 - [x] **Step 2 (Android Kotlin — Watch Together):** إزالة اسم المستخدم/«أنت» فوق رسائلي الصادرة (`WatchRoomAdapters.kt`)، تفعيل المزامنة الحية لدخول/خروج المشاركين (`USER_JOINED`/`USER_LEFT` في `WatchRoomSyncClient.kt` و`WatchRoomActivity.kt`)، إصلاح ظهور الغرف المفتوحة وتحديث اللوبي كل `4s` مع شارات التصنيف (عامة/خاصة + فيلم/قناة مباشرة) في `WatchLobbyManager.kt` و`WatchRoomsFragment.kt`.
 - [x] **Step 3 (Android Kotlin — Real-Time Presence, Config Pulse & Localized Dialogs):** نبضة موحدة كل `6s` في `MainActivity.kt` مع إغلاق فوري لشاشة الصيانة عند تعطيلها وإرسال `POST /friends/offline` عند الخروج أو تسجيل الخروج، تحديث حي لقائمة الأصدقاء كل `3s` (`FriendsBottomSheet.kt`)، وإعادة تصميم نوافذ الصيانة/التحديث/الحظر/الإشعارات بتصميم متوازن (`wt_bg_dialog_card.xml`) ومترجم بالكامل (`AR`/`EN`/`FR`) في `MainActivity.kt` و`InAppNotificationManager.kt` و`LoginActivity.kt`.
 - [x] **Step 4 (Live Verification & APK v2.9.1 Release):** نجاح الاختبارات الحية لـ `reyzo-api` (AR/EN/FR + Guest/User Pulse + Instant Offline + Active Rooms & LIVE/VOD Switch)، وبناء ورفع `REYZO-v2.9.1.apk` (`versionCode = 20`) على `apk-releases` وGitHub Releases (`HTTP 200`).
+
+---
+
+## REYZO v2.9.2 — External Push Notifications, Settings Redesign, Room Privacy Fix & 100% App Localization (IN PROGRESS)
+- **Branch:** `cleanup/restructure`
+- [x] **Step 1 (Backend `reyzo-api` Deployed Live):**
+  - إضافة أوامر `SET_PRIVACY` (تغيير الغرفة بين عامة وخاصة مع كلمة مرور اختيارية وتحديث السجل فوراً) و`SET_CHAT_LOCK` في `/api/watch/manage`.
+  - دعم `backgroundPoll: true` وإرجاع `friendRequests` في `/friends/heartbeat` لجلب إشعارات الخلفية بدون تغيير حالة المستخدم الأوفلاين إلى أونلاين.
+  - تعريب/ترجمة جميع رسائل مسارات الأصدقاء (`/friends/request`, `/friends/respond`, `/friends/invite`) إلى AR/EN/FR حسب `lang` + نجاح الاختبار الحي.
+- [ ] **Step 2 (Android System Notifications + WorkManager):** إشعارات خارجية حقيقية في شريط النظام (`POST_NOTIFICATIONS` + 3 قنوات + `ReyzoBackgroundNotifWorker`) مع احترام تفضيلات المستخدم.
+- [ ] **Step 3 (Room Privacy Toggle + Bottom Nav Fix + Watch Together 100% i18n):** ربط تبديل الخصوصية بالسيرفر، ضمان عودة شريط التنقل السفلي دائماً، وترجمة كل نوافذ وتنبيهات المشاهدة الجماعية.
+- [ ] **Step 4 (Professional Settings UI Redesign + Notification Preferences + Full App i18n Audit):** إعادة تنسيق شاشة الإعدادات وتصنيفاتها، قسم تخصيص الإشعارات، وترجمة كل النصوص المتبقية في التطبيق.
+- [ ] **Step 5 (Build & Release `REYZO v2.9.2`, `versionCode = 21`).**
