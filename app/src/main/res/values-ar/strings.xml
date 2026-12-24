@@ -215,4 +215,21 @@
     <string name="wt_guest_lock_cta">تسجيل الدخول / إنشاء حساب</string>
     <string name="profile_logout_confirm_sub">يمكنك العودة إلى حسابك وبياناتك في أي وقت عبر شاشة تسجيل الدخول.</string>
     <string name="profile_logout_confirm_yes">نعم، تسجيل الخروج</string>
+    <string name="auth_forgot_title">استعادة كلمة المرور</string>
+    <string name="auth_forgot_sub">أدخل بريدك الإلكتروني أو اسم المستخدم وسنرسل إليك رمز تحقق لتغيير كلمة المرور بأمان.</string>
+    <string name="auth_forgot_identifier_hint">البريد الإلكتروني أو اسم المستخدم</string>
+    <string name="auth_forgot_send_code">إرسال رمز التحقق</string>
+    <string name="auth_forgot_sending">جاري إرسال الرمز...</string>
+    <string name="auth_forgot_code_sent">تم إرسال رمز التحقق إلى %1$s</string>
+    <string name="auth_forgot_code_hint">رمز التحقق (6 أرقام)</string>
+    <string name="auth_forgot_new_pass_hint">كلمة المرور الجديدة (6 أحرف على الأقل)</string>
+    <string name="auth_forgot_confirm_pass_hint">تأكيد كلمة المرور الجديدة</string>
+    <string name="auth_forgot_reset_cta">تغيير كلمة المرور</string>
+    <string name="auth_forgot_resend">إعادة إرسال الرمز</string>
+    <string name="auth_forgot_pass_mismatch">كلمتا المرور غير متطابقتين</string>
+    <string name="auth_forgot_pass_short">كلمة المرور يجب أن تكون 6 أحرف على الأقل</string>
+    <string name="auth_forgot_code_invalid">يرجى إدخال رمز التحقق المكوّن من 6 أرقام</string>
+    <string name="auth_forgot_success">تم تغيير كلمة المرور بنجاح! يمكنك تسجيل الدخول الآن.</string>
+    <string name="auth_forgot_google_only">هذا الحساب مرتبط بـ Google، سجّل الدخول عبر Google ثم يمكنك إنشاء كلمة مرور من الملف الشخصي.</string>
+    <string name="auth_forgot_service_unavailable">خدمة إرسال البريد غير مفعّلة على الخادم بعد، يرجى التواصل مع الدعم.</string>
 </resources>

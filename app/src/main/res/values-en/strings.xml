@@ -215,4 +215,21 @@
     <string name="wt_guest_lock_cta">Sign In / Create Account</string>
     <string name="profile_logout_confirm_sub">You can sign back into your account and keep your watch history anytime.</string>
     <string name="profile_logout_confirm_yes">Yes, Sign Out</string>
+    <string name="auth_forgot_title">Reset Password</string>
+    <string name="auth_forgot_sub">Enter your email or username and we will send a 6-digit verification code to your email.</string>
+    <string name="auth_forgot_identifier_hint">Email or username</string>
+    <string name="auth_forgot_send_code">Send Verification Code</string>
+    <string name="auth_forgot_sending">Sending code...</string>
+    <string name="auth_forgot_code_sent">Verification code sent to %1$s</string>
+    <string name="auth_forgot_code_hint">6-digit verification code</string>
+    <string name="auth_forgot_new_pass_hint">New password (min 6 characters)</string>
+    <string name="auth_forgot_confirm_pass_hint">Confirm new password</string>
+    <string name="auth_forgot_reset_cta">Update Password</string>
+    <string name="auth_forgot_resend">Resend Code</string>
+    <string name="auth_forgot_pass_mismatch">Passwords do not match</string>
+    <string name="auth_forgot_pass_short">Password must be at least 6 characters</string>
+    <string name="auth_forgot_code_invalid">Please enter the 6-digit verification code</string>
+    <string name="auth_forgot_success">Password updated successfully! You can sign in now.</string>
+    <string name="auth_forgot_google_only">This account uses Google Sign-In. Sign in with Google, then you can set a password in Profile.</string>
+    <string name="auth_forgot_service_unavailable">Email delivery is not configured on the server yet. Please contact support.</string>
 </resources>

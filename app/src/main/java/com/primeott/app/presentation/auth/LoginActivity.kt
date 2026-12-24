@@ -308,38 +308,7 @@ class LoginActivity : AppCompatActivity() {
         }
 
         tvForgotPassword.setOnClickListener {
-            val input = EditText(this).apply {
-                hint = "أدخل بريدك الإلكتروني أو اسم المستخدم..."
-                setTextColor(Color.WHITE)
-                setHintTextColor(Color.GRAY)
-            }
-            AlertDialog.Builder(this)
-                .setTitle("🔑 استعادة كلمة المرور")
-                .setView(input)
-                .setPositiveButton("تحقق") { _, _ ->
-                    val target = input.text.toString().trim()
-                    val usersArr = JSONArray(prefs.getString("registered_users", "[]"))
-                    var foundPass: String? = null
-                    var hasPass = true
-                    for (i in 0 until usersArr.length()) {
-                        val u = usersArr.getJSONObject(i)
-                        if (u.optString("username").equals(target, ignoreCase = true) ||
-                            u.optString("email").equals(target, ignoreCase = true)) {
-                            hasPass = u.optBoolean("hasPassword", true)
-                            foundPass = u.optString("password")
-                            break
-                        }
-                    }
-                    if (!hasPass || foundPass == "GOOGLE_OAUTH_ONLY") {
-                        showSystemMessage("ℹ️ هذا الحساب مرتبط بـ Google، يمكنك الدخول عبر Google وإنشاء كلمة مرور من البروفايل", isError = false)
-                    } else if (foundPass != null) {
-                        showSystemMessage("✅ كلمة المرور الخاصة بحسابك هي: $foundPass", isError = false)
-                    } else {
-                        showSystemMessage("❌ لم يتم العثور على هذا الحساب", isError = true)
-                    }
-                }
-                .setNegativeButton("إلغاء", null)
-                .show()
+            showForgotPasswordBottomSheet()
         }
 
         tvContactSupport.setOnClickListener {
@@ -414,8 +383,372 @@ class LoginActivity : AppCompatActivity() {
         })
         sheet.setContentView(root)
         sheet.setOnShowListener {
-            sheet.findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)
-                ?.setBackgroundColor(Color.TRANSPARENT)
+            val bs = sheet.findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)
+            bs?.setBackgroundColor(Color.TRANSPARENT)
+            bs?.let {
+                it.layoutParams = it.layoutParams.apply { width = ViewGroup.LayoutParams.MATCH_PARENT }
+                com.google.android.material.bottomsheet.BottomSheetBehavior.from(it).apply {
+                    skipCollapsed = true
+                    state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+                }
+            }
+        }
+        sheet.show()
+    }
+
+    private fun showForgotPasswordBottomSheet() {
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        val screenW = resources.displayMetrics.widthPixels
+        val dir = com.primeott.app.presentation.common.LocaleHelper.layoutDirection(this)
+        val sheet = com.google.android.material.bottomsheet.BottomSheetDialog(this)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = dir
+            setBackgroundResource(R.drawable.wt_bg_sheet)
+            setPadding(dp(22), dp(14), dp(22), dp(26))
+            minimumWidth = screenW
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+
+        // Drag handle
+        root.addView(View(this).apply {
+            setBackgroundResource(R.drawable.wt_bg_chat_system)
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(16)
+            }
+        })
+
+        // Key Icon Badge
+        val iconWrap = FrameLayout(this).apply {
+            setBackgroundResource(R.drawable.wt_bg_live_pill)
+            layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(12)
+            }
+        }
+        iconWrap.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_wt_key)
+            setColorFilter(Color.parseColor("#FF4D57"))
+            layoutParams = FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER)
+        })
+        root.addView(iconWrap)
+
+        root.addView(TextView(this).apply {
+            text = getString(R.string.auth_forgot_title)
+            setTextColor(Color.WHITE)
+            textSize = 19f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        })
+
+        val tvSubtitle = TextView(this).apply {
+            text = getString(R.string.auth_forgot_sub)
+            setTextColor(Color.parseColor("#9AA5B8"))
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setPadding(dp(6), dp(6), dp(6), dp(16))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        root.addView(tvSubtitle)
+
+        val tvSheetStatus = TextView(this).apply {
+            textSize = 12.5f
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            }
+        }
+        root.addView(tvSheetStatus)
+
+        fun showSheetError(msg: String) {
+            tvSheetStatus.visibility = View.VISIBLE
+            tvSheetStatus.text = msg
+            tvSheetStatus.setTextColor(Color.parseColor("#FCA5A5"))
+            tvSheetStatus.setBackgroundResource(R.drawable.wt_bg_feature_crimson)
+        }
+
+        fun showSheetInfo(msg: String) {
+            tvSheetStatus.visibility = View.VISIBLE
+            tvSheetStatus.text = msg
+            tvSheetStatus.setTextColor(Color.parseColor("#86EFAC"))
+            tvSheetStatus.setBackgroundResource(R.drawable.wt_bg_btn_glass)
+        }
+
+        fun makeStyledInput(hintText: String, inputTypeVal: Int): EditText = EditText(this).apply {
+            hint = hintText
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#6E7B91"))
+            textSize = 14f
+            isSingleLine = true
+            inputType = inputTypeVal
+            setBackgroundResource(R.drawable.wt_bg_pill_input)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
+                bottomMargin = dp(10)
+            }
+        }
+
+        // STEP 1 CONTAINER: Identifier -> Request Email OTP
+        val step1Container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        val etIdentifier = makeStyledInput(
+            getString(R.string.auth_forgot_identifier_hint),
+            android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        )
+        val btnSendCode = TextView(this).apply {
+            text = getString(R.string.auth_forgot_send_code)
+            setTextColor(Color.WHITE)
+            textSize = 14.5f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_btn_crimson)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(10)
+            }
+        }
+        step1Container.addView(etIdentifier)
+        step1Container.addView(btnSendCode)
+        root.addView(step1Container)
+
+        // STEP 2 CONTAINER: 6-digit OTP + New Password + Confirm Password
+        val step2Container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        val etOtpCode = makeStyledInput(
+            getString(R.string.auth_forgot_code_hint),
+            android.text.InputType.TYPE_CLASS_NUMBER
+        ).apply {
+            filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+            gravity = Gravity.CENTER
+            letterSpacing = 0.25f
+            textSize = 17f
+            setTypeface(typeface, Typeface.BOLD)
+        }
+        val etNewPass = makeStyledInput(
+            getString(R.string.auth_forgot_new_pass_hint),
+            android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        )
+        val etConfirmPass = makeStyledInput(
+            getString(R.string.auth_forgot_confirm_pass_hint),
+            android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        )
+        val btnResetPass = TextView(this).apply {
+            text = getString(R.string.auth_forgot_reset_cta)
+            setTextColor(Color.WHITE)
+            textSize = 14.5f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_btn_crimson)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(8)
+            }
+        }
+        val btnResendCode = TextView(this).apply {
+            text = getString(R.string.auth_forgot_resend)
+            setTextColor(Color.parseColor("#93C5FD"))
+            textSize = 13f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        step2Container.addView(etOtpCode)
+        step2Container.addView(etNewPass)
+        step2Container.addView(etConfirmPass)
+        step2Container.addView(btnResetPass)
+        step2Container.addView(btnResendCode)
+        root.addView(step2Container)
+
+        val btnClose = TextView(this).apply {
+            text = getString(R.string.common_cancel)
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 14f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_glass_card)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply {
+                topMargin = dp(4)
+            }
+            setOnClickListener { sheet.dismiss() }
+        }
+        root.addView(btnClose)
+
+        var activeIdentifier = ""
+        var activeResetEndpointBase = com.primeott.app.core.AppConfig.SOCIAL_API_URL.trimEnd('/')
+
+        fun postWithFallback(path: String, payload: JSONObject, onDone: (Int, JSONObject) -> Unit) {
+            Thread {
+                val bases = listOf(
+                    workerUrl.trimEnd('/'),
+                    com.primeott.app.core.AppConfig.SOCIAL_API_URL.trimEnd('/')
+                ).distinct()
+                var lastCode = 0
+                var lastJson = JSONObject()
+                for (base in bases) {
+                    try {
+                        val req = Request.Builder()
+                            .url("$base$path")
+                            .post(payload.toString().toRequestBody("application/json".toMediaTypeOrNull()))
+                            .build()
+                        httpClient.newCall(req).execute().use { resp ->
+                            val raw = resp.body?.string() ?: "{}"
+                            val parsed = runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+                            if (resp.code != 404 || parsed.has("errorType")) {
+                                activeResetEndpointBase = base
+                                mainHandler.post { onDone(resp.code, parsed) }
+                                return@Thread
+                            }
+                            lastCode = resp.code
+                            lastJson = parsed
+                        }
+                    } catch (_: Exception) {}
+                }
+                mainHandler.post { onDone(lastCode, lastJson) }
+            }.start()
+        }
+
+        fun requestOtp(targetInput: String) {
+            if (targetInput.isEmpty()) {
+                showSheetError(getString(R.string.auth_forgot_identifier_hint))
+                return
+            }
+            if (!isInternetAvailable()) {
+                showSheetError(getString(R.string.common_no_internet))
+                return
+            }
+            activeIdentifier = targetInput
+            btnSendCode.isEnabled = false
+            btnResendCode.isEnabled = false
+            btnSendCode.text = getString(R.string.auth_forgot_sending)
+            tvSheetStatus.visibility = View.GONE
+
+            val payload = JSONObject().apply {
+                put("identifier", targetInput)
+                put("lang", com.primeott.app.data.remote.SessionManager.getLanguage(this@LoginActivity))
+            }
+            postWithFallback("/auth/forgot-password", payload) { code, json ->
+                btnSendCode.isEnabled = true
+                btnResendCode.isEnabled = true
+                btnSendCode.text = getString(R.string.auth_forgot_send_code)
+                if (code == 200 && json.optBoolean("success", false)) {
+                    val maskedEmail = json.optString("maskedEmail", targetInput)
+                    tvSubtitle.text = getString(R.string.auth_forgot_code_sent, maskedEmail)
+                    showSheetInfo(getString(R.string.auth_forgot_code_sent, maskedEmail))
+                    step1Container.visibility = View.GONE
+                    step2Container.visibility = View.VISIBLE
+                    etOtpCode.requestFocus()
+                } else {
+                    val errType = json.optString("errorType", "")
+                    val errMsg = when (errType) {
+                        "GOOGLE_NO_PASS" -> getString(R.string.auth_forgot_google_only)
+                        "EMAIL_NOT_CONFIGURED" -> getString(R.string.auth_forgot_service_unavailable)
+                        else -> json.optString("message").ifBlank { getString(R.string.auth_forgot_service_unavailable) }
+                    }
+                    showSheetError(errMsg)
+                }
+            }
+        }
+
+        btnSendCode.setOnClickListener { requestOtp(etIdentifier.text.toString().trim()) }
+        btnResendCode.setOnClickListener { requestOtp(activeIdentifier) }
+
+        btnResetPass.setOnClickListener {
+            val otp = etOtpCode.text.toString().trim()
+            val newPass = etNewPass.text.toString()
+            val confirmPass = etConfirmPass.text.toString()
+
+            if (otp.length != 6) {
+                showSheetError(getString(R.string.auth_forgot_code_invalid))
+                return@setOnClickListener
+            }
+            if (newPass.length < 6) {
+                showSheetError(getString(R.string.auth_forgot_pass_short))
+                return@setOnClickListener
+            }
+            if (newPass != confirmPass) {
+                showSheetError(getString(R.string.auth_forgot_pass_mismatch))
+                return@setOnClickListener
+            }
+
+            btnResetPass.isEnabled = false
+            tvSheetStatus.visibility = View.GONE
+            val payload = JSONObject().apply {
+                put("identifier", activeIdentifier)
+                put("code", otp)
+                put("newPassword", newPass)
+            }
+            Thread {
+                try {
+                    val req = Request.Builder()
+                        .url("$activeResetEndpointBase/auth/reset-password")
+                        .post(payload.toString().toRequestBody("application/json".toMediaTypeOrNull()))
+                        .build()
+                    httpClient.newCall(req).execute().use { resp ->
+                        val raw = resp.body?.string() ?: "{}"
+                        val json = runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+                        mainHandler.post {
+                            btnResetPass.isEnabled = true
+                            if (resp.isSuccessful && json.optBoolean("success", false)) {
+                                // Sync local account cache if user already exists locally
+                                val prefs = getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
+                                val usersArr = JSONArray(prefs.getString("registered_users", "[]"))
+                                val updatedEmail = json.optString("email", "").lowercase(Locale.US)
+                                for (i in 0 until usersArr.length()) {
+                                    val u = usersArr.getJSONObject(i)
+                                    val matchEmail = updatedEmail.isNotEmpty() && u.optString("email").equals(updatedEmail, ignoreCase = true)
+                                    val matchId = u.optString("username").equals(activeIdentifier, ignoreCase = true) ||
+                                        u.optString("email").equals(activeIdentifier, ignoreCase = true)
+                                    if (matchEmail || matchId) {
+                                        u.put("password", newPass)
+                                        u.put("hasPassword", true)
+                                        prefs.edit().putString("registered_users", usersArr.toString()).apply()
+                                        break
+                                    }
+                                }
+                                sheet.dismiss()
+                                showSystemMessage(getString(R.string.auth_forgot_success), isError = false)
+                            } else {
+                                showSheetError(json.optString("message").ifBlank { getString(R.string.auth_forgot_code_invalid) })
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                    mainHandler.post {
+                        btnResetPass.isEnabled = true
+                        showSheetError(getString(R.string.common_no_internet))
+                    }
+                }
+            }.start()
+        }
+
+        sheet.setContentView(root)
+        sheet.behavior.apply {
+            skipCollapsed = true
+            state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+        }
+        sheet.setOnShowListener {
+            val bs = sheet.findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)
+            if (bs != null) {
+                bs.setBackgroundColor(Color.TRANSPARENT)
+                bs.layoutParams = bs.layoutParams.apply { width = ViewGroup.LayoutParams.MATCH_PARENT }
+                bs.requestLayout()
+                com.google.android.material.bottomsheet.BottomSheetBehavior.from(bs).apply {
+                    skipCollapsed = true
+                    state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+                }
+            }
         }
         sheet.show()
     }

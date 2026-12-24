@@ -215,4 +215,21 @@
     <string name="wt_guest_lock_cta">Se connecter / Créer un compte</string>
     <string name="profile_logout_confirm_sub">Vous pourrez vous reconnecter à votre compte à tout moment depuis l\'écran de connexion.</string>
     <string name="profile_logout_confirm_yes">Oui, se déconnecter</string>
+    <string name="auth_forgot_title">Réinitialiser le mot de passe</string>
+    <string name="auth_forgot_sub">Entrez votre e-mail ou identifiant pour recevoir un code de vérification à 6 chiffres par e-mail.</string>
+    <string name="auth_forgot_identifier_hint">E-mail ou identifiant</string>
+    <string name="auth_forgot_send_code">Envoyer le code</string>
+    <string name="auth_forgot_sending">Envoi en cours...</string>
+    <string name="auth_forgot_code_sent">Code de vérification envoyé à %1$s</string>
+    <string name="auth_forgot_code_hint">Code de vérification (6 chiffres)</string>
+    <string name="auth_forgot_new_pass_hint">Nouveau mot de passe (6 car. min)</string>
+    <string name="auth_forgot_confirm_pass_hint">Confirmer le mot de passe</string>
+    <string name="auth_forgot_reset_cta">Changer le mot de passe</string>
+    <string name="auth_forgot_resend">Renvoyer le code</string>
+    <string name="auth_forgot_pass_mismatch">Les mots de passe ne correspondent pas</string>
+    <string name="auth_forgot_pass_short">Le mot de passe doit contenir au moins 6 caractères</string>
+    <string name="auth_forgot_code_invalid">Veuillez saisir le code à 6 chiffres</string>
+    <string name="auth_forgot_success">Mot de passe mis à jour ! Vous pouvez vous connecter.</string>
+    <string name="auth_forgot_google_only">Ce compte utilise Google. Connectez-vous avec Google puis définissez un mot de passe dans le profil.</string>
+    <string name="auth_forgot_service_unavailable">L\'envoi d\'e-mails n\'est pas encore configuré sur le serveur. Contactez le support.</string>
 </resources>

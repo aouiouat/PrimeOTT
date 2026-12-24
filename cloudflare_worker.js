@@ -158,6 +158,144 @@ export default {
       }
     }
 
+    // 4b. Forgot Password -> Generate 6-digit OTP & Send Email (NEVER expose password!)
+    if (path === "/auth/forgot-password" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const identifier = (body.identifier || body.email || body.username || "").toLowerCase().trim();
+        if (!identifier) return jsonResp({ success: false, message: "يرجى إدخال البريد الإلكتروني أو اسم المستخدم" }, 400);
+
+        const user = await getUserFromCloud(env, identifier);
+        if (!user || !user.email || user.email.endsWith("@royaltv.local")) {
+          return jsonResp({ success: false, errorType: "NOT_FOUND", message: "لم يتم العثور على حساب مرتبط بهذا البريد أو اسم المستخدم" }, 404);
+        }
+        if (!user.hasPassword || user.password === "GOOGLE_OAUTH_ONLY") {
+          return jsonResp({ success: false, errorType: "GOOGLE_NO_PASS", message: "هذا الحساب مرتبط بـ Google" }, 403);
+        }
+
+        const bytes = new Uint32Array(1);
+        crypto.getRandomValues(bytes);
+        const otpCode = String(100000 + (bytes[0] % 900000));
+        const resetRecord = {
+          email: user.email,
+          code: otpCode,
+          attempts: 0,
+          expiresAt: Date.now() + 10 * 60 * 1000
+        };
+
+        if (env && env.ROYAL_KV) {
+          await env.ROYAL_KV.put("reset_otp:" + user.email, JSON.stringify(resetRecord), { expirationTtl: 600 });
+        }
+
+        const resetLink = `${url.origin}/reset-password?email=${encodeURIComponent(user.email)}&code=${otpCode}`;
+        const htmlBody = `
+          <div style="font-family:Arial,sans-serif;background:#0B0F1A;color:#FFFFFF;padding:28px;border-radius:16px;max-width:480px;margin:auto;direction:rtl;text-align:right">
+            <h2 style="color:#FF2A36;margin-top:0">REYZO — استعادة كلمة المرور</h2>
+            <p style="color:#CBD5E1;font-size:15px">مرحباً <b>${user.fullName || user.username}</b>،</p>
+            <p style="color:#CBD5E1;font-size:14px">استخدم رمز التحقق التالي لتغيير كلمة المرور الخاصة بحسابك (صالح لمدة 10 دقائق):</p>
+            <div style="background:#151C2E;border:1px solid #FF2A36;border-radius:12px;padding:18px;text-align:center;font-size:32px;letter-spacing:8px;font-weight:bold;color:#FFFFFF;margin:18px 0">${otpCode}</div>
+            <p style="color:#94A3B8;font-size:13px">أو يمكنك فتح الرابط المباشر:</p>
+            <p style="text-align:center;margin:16px 0"><a href="${resetLink}" style="display:inline-block;background:#FF2A36;color:#FFFFFF;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:bold">فتح صفحة استعادة كلمة المرور</a></p>
+            <p style="color:#64748B;font-size:12px">إذا لم تطلب تغيير كلمة المرور، يمكنك تجاهل هذه الرسالة بأمان.</p>
+          </div>`;
+
+        let emailSent = false;
+        if (env && env.RESEND_API_KEY) {
+          const r = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: {
+              "Authorization": "Bearer " + env.RESEND_API_KEY,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              from: env.EMAIL_FROM || "REYZO <onboarding@resend.dev>",
+              to: [user.email],
+              subject: "REYZO — رمز التحقق لاستعادة كلمة المرور",
+              html: htmlBody
+            })
+          });
+          emailSent = r.ok;
+        } else if (env && env.BREVO_API_KEY) {
+          const r = await fetch("https://api.brevo.com/v3/smtp/email", {
+            method: "POST",
+            headers: {
+              "api-key": env.BREVO_API_KEY,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+              sender: { name: "REYZO", email: env.EMAIL_FROM || "noreply@reyzo.app" },
+              to: [{ email: user.email }],
+              subject: "REYZO — رمز التحقق لاستعادة كلمة المرور",
+              htmlContent: htmlBody
+            })
+          });
+          emailSent = r.ok;
+        } else {
+          return jsonResp({
+            success: false,
+            errorType: "EMAIL_NOT_CONFIGURED",
+            message: "خدمة إرسال البريد غير مفعّلة على الخادم بعد (RESEND_API_KEY / BREVO_API_KEY)"
+          }, 503);
+        }
+
+        if (!emailSent) {
+          return jsonResp({ success: false, message: "تعذّر إرسال البريد الإلكتروني، حاول مجدداً" }, 502);
+        }
+
+        const [localPart, domainPart] = user.email.split("@");
+        const maskedEmail = (localPart.slice(0, 2) + "***@" + (domainPart || "")).trim();
+        return jsonResp({ success: true, maskedEmail });
+      } catch (e) {
+        return jsonResp({ success: false, message: e.message }, 400);
+      }
+    }
+
+    // 4c. Reset Password -> Verify 6-digit OTP & Update Password
+    if (path === "/auth/reset-password" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const identifier = (body.identifier || body.email || body.username || "").toLowerCase().trim();
+        const code = (body.code || "").toString().trim();
+        const newPassword = (body.newPassword || "").toString();
+
+        if (!identifier || code.length !== 6 || newPassword.length < 6) {
+          return jsonResp({ success: false, message: "بيانات غير صالحة" }, 400);
+        }
+
+        const user = await getUserFromCloud(env, identifier);
+        if (!user || !user.email) {
+          return jsonResp({ success: false, message: "الحساب غير موجود" }, 404);
+        }
+
+        const rawOtp = env && env.ROYAL_KV ? await env.ROYAL_KV.get("reset_otp:" + user.email) : null;
+        if (!rawOtp) {
+          return jsonResp({ success: false, message: "رمز التحقق غير صالح أو انتهت صلاحيته" }, 400);
+        }
+        const rec = JSON.parse(rawOtp);
+        if ((rec.attempts || 0) >= 5 || Date.now() > (rec.expiresAt || 0)) {
+          if (env && env.ROYAL_KV) await env.ROYAL_KV.delete("reset_otp:" + user.email);
+          return jsonResp({ success: false, message: "انتهت صلاحية الرمز، يرجى طلب رمز جديد" }, 400);
+        }
+        if (rec.code !== code) {
+          rec.attempts = (rec.attempts || 0) + 1;
+          if (env && env.ROYAL_KV) {
+            await env.ROYAL_KV.put("reset_otp:" + user.email, JSON.stringify(rec), { expirationTtl: 600 });
+          }
+          return jsonResp({ success: false, message: "رمز التحقق غير صحيح" }, 401);
+        }
+
+        user.password = newPassword;
+        user.hasPassword = true;
+        user.updatedAt = Date.now();
+        await saveUserToCloud(env, user);
+        if (env && env.ROYAL_KV) await env.ROYAL_KV.delete("reset_otp:" + user.email);
+
+        return jsonResp({ success: true, email: user.email });
+      } catch (e) {
+        return jsonResp({ success: false, message: e.message }, 400);
+      }
+    }
+
     // 5. Get or Update User Profile & Settings on Cloudflare (Isolated per Email)
     if (path === "/user/profile" && request.method === "GET") {
       const email = (url.searchParams.get("email") || "").toLowerCase().trim();

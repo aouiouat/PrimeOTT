@@ -1100,6 +1100,173 @@ export default {
       }
     }
 
+    // ==================== 4. SECURE EMAIL OTP PASSWORD RESET ====================
+    if (path === "/reset-password" && request.method === "GET") {
+      const codeParam = (url.searchParams.get("code") || "").replace(/[^0-9]/g, "").slice(0, 6);
+      const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>REYZO — استعادة كلمة المرور</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#080B14;color:#fff;font-family:system-ui,sans-serif;padding:20px}.card{background:#111728;border:1px solid rgba(255,255,255,.12);border-radius:20px;padding:28px;max-width:400px;width:100%;text-align:center}.code{font-size:34px;letter-spacing:10px;font-weight:800;color:#FF2A36;background:#0B0F1C;padding:16px;border-radius:14px;margin:18px 0}</style></head>
+<body><div class="card"><h2>REYZO</h2><p style="color:#94A3B8">أدخل رمز التحقق التالي داخل تطبيق REYZO لإكمال تغيير كلمة المرور:</p><div class="code">${codeParam || "------"}</div><p style="color:#64748B;font-size:13px">الرمز صالح لمدة 10 دقائق فقط.</p></div></body></html>`;
+      return new Response(html, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
+    }
+
+    if (path === "/auth/forgot-password" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const identifier = (body.identifier || body.email || body.username || "").toLowerCase().trim();
+        if (!identifier) return jsonResp({ success: false, message: "يرجى إدخال البريد الإلكتروني أو اسم المستخدم" }, 400);
+
+        const panelBase = (env.PANEL_API_URL || "https://prime-ott-panel.prime-ott-stream.workers.dev").replace(/\/$/, "");
+        let targetEmail = identifier.includes("@") ? identifier : "";
+        let userObj = null;
+
+        if (!targetEmail && env.PRIME_SOCIAL_KV) {
+          const p = await getPresence(env, identifier);
+          if (p && p.email && p.email.includes("@")) targetEmail = cleanKey(p.email);
+        }
+
+        // Look up user from panel worker by email or username
+        const lookupKey = targetEmail || identifier;
+        try {
+          const r = await fetch(`${panelBase}/user/profile?email=${encodeURIComponent(lookupKey)}`);
+          if (r.ok) {
+            const j = await r.json();
+            if (j && j.user) userObj = j.user;
+          }
+        } catch (_) {}
+
+        const resolvedEmail = cleanKey((userObj && userObj.email) || targetEmail);
+        if (!resolvedEmail || !resolvedEmail.includes("@") || resolvedEmail.endsWith("@royaltv.local")) {
+          return jsonResp({ success: false, errorType: "NOT_FOUND", message: "لم يتم العثور على حساب مرتبط بهذا البريد أو اسم المستخدم" }, 404);
+        }
+        if (userObj && (!userObj.hasPassword || userObj.password === "GOOGLE_OAUTH_ONLY")) {
+          return jsonResp({ success: false, errorType: "GOOGLE_NO_PASS", message: "هذا الحساب مرتبط بـ Google" }, 403);
+        }
+
+        const bytes = new Uint32Array(1);
+        crypto.getRandomValues(bytes);
+        const otpCode = String(100000 + (bytes[0] % 900000));
+        if (env.PRIME_SOCIAL_KV) {
+          await env.PRIME_SOCIAL_KV.put("reset_otp:" + resolvedEmail, JSON.stringify({
+            email: resolvedEmail,
+            code: otpCode,
+            attempts: 0,
+            expiresAt: Date.now() + 10 * 60 * 1000
+          }), { expirationTtl: 600 });
+        }
+
+        const resetLink = `${url.origin}/reset-password?email=${encodeURIComponent(resolvedEmail)}&code=${otpCode}`;
+        const htmlBody = `
+          <div style="font-family:Arial,sans-serif;background:#0B0F1A;color:#FFFFFF;padding:28px;border-radius:16px;max-width:480px;margin:auto;direction:rtl;text-align:right">
+            <h2 style="color:#FF2A36;margin-top:0">REYZO — استعادة كلمة المرور</h2>
+            <p style="color:#CBD5E1;font-size:14px">استخدم رمز التحقق التالي داخل تطبيق REYZO لتغيير كلمة المرور (صالح لمدة 10 دقائق):</p>
+            <div style="background:#151C2E;border:1px solid #FF2A36;border-radius:12px;padding:18px;text-align:center;font-size:32px;letter-spacing:8px;font-weight:bold;color:#FFFFFF;margin:18px 0">${otpCode}</div>
+            <p style="text-align:center;margin:16px 0"><a href="${resetLink}" style="display:inline-block;background:#FF2A36;color:#FFFFFF;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:bold">فتح رابط التحقق</a></p>
+            <p style="color:#64748B;font-size:12px">إذا لم تطلب تغيير كلمة المرور، تجاهل هذه الرسالة.</p>
+          </div>`;
+
+        let emailSent = false;
+        if (env.RESEND_API_KEY) {
+          const r = await fetch("https://api.resend.com/emails", {
+            method: "POST",
+            headers: { "Authorization": "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              from: env.EMAIL_FROM || "REYZO <onboarding@resend.dev>",
+              to: [resolvedEmail],
+              subject: "REYZO — رمز التحقق لاستعادة كلمة المرور",
+              html: htmlBody
+            })
+          });
+          emailSent = r.ok;
+        } else if (env.BREVO_API_KEY) {
+          const r = await fetch("https://api.brevo.com/v3/smtp/email", {
+            method: "POST",
+            headers: { "api-key": env.BREVO_API_KEY, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              sender: { name: "REYZO", email: env.EMAIL_FROM || "noreply@reyzo.app" },
+              to: [{ email: resolvedEmail }],
+              subject: "REYZO — رمز التحقق لاستعادة كلمة المرور",
+              htmlContent: htmlBody
+            })
+          });
+          emailSent = r.ok;
+        } else {
+          return jsonResp({
+            success: false,
+            errorType: "EMAIL_NOT_CONFIGURED",
+            message: "خدمة إرسال البريد غير مفعّلة على الخادم بعد (RESEND_API_KEY / BREVO_API_KEY)"
+          }, 503);
+        }
+
+        if (!emailSent) {
+          return jsonResp({ success: false, message: "تعذّر إرسال البريد الإلكتروني، حاول مجدداً" }, 502);
+        }
+
+        const [lp, dp] = resolvedEmail.split("@");
+        const maskedEmail = lp.slice(0, 2) + "***@" + (dp || "");
+        return jsonResp({ success: true, maskedEmail });
+      } catch (e) {
+        return jsonResp({ success: false, message: e.message }, 400);
+      }
+    }
+
+    if (path === "/auth/reset-password" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const identifier = (body.identifier || body.email || body.username || "").toLowerCase().trim();
+        const code = (body.code || "").toString().trim();
+        const newPassword = (body.newPassword || "").toString();
+        if (!identifier || code.length !== 6 || newPassword.length < 6) {
+          return jsonResp({ success: false, message: "بيانات غير صالحة" }, 400);
+        }
+
+        const panelBase = (env.PANEL_API_URL || "https://prime-ott-panel.prime-ott-stream.workers.dev").replace(/\/$/, "");
+        let resolvedEmail = identifier.includes("@") ? identifier : "";
+        if (!resolvedEmail && env.PRIME_SOCIAL_KV) {
+          const p = await getPresence(env, identifier);
+          if (p && p.email && p.email.includes("@")) resolvedEmail = cleanKey(p.email);
+        }
+        if (!resolvedEmail) {
+          try {
+            const r = await fetch(`${panelBase}/user/profile?email=${encodeURIComponent(identifier)}`);
+            if (r.ok) {
+              const j = await r.json();
+              if (j && j.user && j.user.email) resolvedEmail = cleanKey(j.user.email);
+            }
+          } catch (_) {}
+        }
+
+        const rawOtp = (resolvedEmail && env.PRIME_SOCIAL_KV)
+          ? await env.PRIME_SOCIAL_KV.get("reset_otp:" + resolvedEmail)
+          : null;
+        if (!rawOtp) {
+          return jsonResp({ success: false, message: "رمز التحقق غير صالح أو انتهت صلاحيته" }, 400);
+        }
+        const rec = JSON.parse(rawOtp);
+        if ((rec.attempts || 0) >= 5 || Date.now() > (rec.expiresAt || 0)) {
+          await env.PRIME_SOCIAL_KV.delete("reset_otp:" + resolvedEmail);
+          return jsonResp({ success: false, message: "انتهت صلاحية الرمز، يرجى طلب رمز جديد" }, 400);
+        }
+        if (rec.code !== code) {
+          rec.attempts = (rec.attempts || 0) + 1;
+          await env.PRIME_SOCIAL_KV.put("reset_otp:" + resolvedEmail, JSON.stringify(rec), { expirationTtl: 600 });
+          return jsonResp({ success: false, message: "رمز التحقق غير صحيح" }, 401);
+        }
+
+        const updResp = await fetch(`${panelBase}/user/profile`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: resolvedEmail, password: newPassword })
+        });
+        if (!updResp.ok) {
+          return jsonResp({ success: false, message: "تعذّر تحديث كلمة المرور على الخادم" }, 502);
+        }
+        await env.PRIME_SOCIAL_KV.delete("reset_otp:" + resolvedEmail);
+        return jsonResp({ success: true, email: resolvedEmail });
+      } catch (e) {
+        return jsonResp({ success: false, message: e.message }, 400);
+      }
+    }
+
     return jsonResp({ status: "NOT_FOUND" }, 404);
   }
 };
