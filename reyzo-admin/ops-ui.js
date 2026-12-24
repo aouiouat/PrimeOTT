@@ -68,7 +68,9 @@ export function createOpsManager({ getMe, fmtDate, showToast, openModal, closeMo
       tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">${escapeHtml(t("empty_rooms"))}</td></tr>`;
       return;
     }
-    tbody.innerHTML = oState.rooms.map((rm) => `
+    tbody.innerHTML = oState.rooms.map((rm) => {
+      const isLive = (rm.content_type || "").toUpperCase() === "LIVE";
+      return `
       <tr>
         <td>
           <div class="user-cell">
@@ -82,7 +84,14 @@ export function createOpsManager({ getMe, fmtDate, showToast, openModal, closeMo
             ${rm.host_handle ? `<span class="user-cell-meta">@${escapeHtml(rm.host_handle)}</span>` : ""}
           </div>
         </td>
-        <td>${escapeHtml(rm.content_title || "—")}</td>
+        <td>
+          <div class="user-cell">
+            <span>${escapeHtml(rm.content_title || "—")}</span>
+            <span class="role-badge ${isLive ? "badge-urgent" : "badge-info"}" style="width:fit-content;margin-top:3px">
+              ${isLive ? "📺 LIVE TV" : "🎬 MOVIE / VOD"}
+            </span>
+          </div>
+        </td>
         <td class="mono"><span class="count-chip">${Number(rm.participant_count || 0)}</span></td>
         <td>
           <span class="status-badge ${rm.is_private ? "badge-warn" : "status-active"}">
@@ -95,7 +104,8 @@ export function createOpsManager({ getMe, fmtDate, showToast, openModal, closeMo
           </button>
         </td>
       </tr>
-    `).join("");
+    `;
+    }).join("");
   }
 
   function openCloseRoomModal(code) {
@@ -168,6 +178,10 @@ export function createOpsManager({ getMe, fmtDate, showToast, openModal, closeMo
   function openNewNotifModal() {
     $("notifTitleInput").value = "";
     $("notifBodyInput").value = "";
+    if ($("notifTitleEn")) $("notifTitleEn").value = "";
+    if ($("notifBodyEn")) $("notifBodyEn").value = "";
+    if ($("notifTitleFr")) $("notifTitleFr").value = "";
+    if ($("notifBodyFr")) $("notifBodyFr").value = "";
     $("notifTypeInput").value = "INFO";
     $("notifTargetInput").value = "";
     $("notifUrlInput").value = "";
@@ -226,13 +240,22 @@ export function createOpsManager({ getMe, fmtDate, showToast, openModal, closeMo
 
     $("notificationForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
+      const i18n = {};
+      const enT = $("notifTitleEn")?.value.trim() || "";
+      const enB = $("notifBodyEn")?.value.trim() || "";
+      const frT = $("notifTitleFr")?.value.trim() || "";
+      const frB = $("notifBodyFr")?.value.trim() || "";
+      if (enT || enB) i18n.en = { title: enT, body: enB };
+      if (frT || frB) i18n.fr = { title: frT, body: frB };
+
       const payload = {
         title: $("notifTitleInput").value.trim(),
         body: $("notifBodyInput").value.trim(),
         type: $("notifTypeInput").value,
         targetUserKey: $("notifTargetInput").value.trim(),
         actionUrl: $("notifUrlInput").value.trim(),
-        expiresInHours: parseInt($("notifExpiresInput").value, 10) || 0
+        expiresInHours: parseInt($("notifExpiresInput").value, 10) || 0,
+        i18n
       };
       try {
         await AdminApi.createNotification(payload);

@@ -1,12 +1,13 @@
 /**
- * REYZO Live Operations Module (Phase 3)
+ * REYZO Live Operations Module (Phase 3 + v2.9.1 Real-Time i18n Upgrades)
  * - Public Android endpoints:
- *     GET  /api/notifications/inbox (active unread global + user-targeted notifications)
+ *     GET  /api/notifications/inbox?lang=ar|en|fr (active unread global + user-targeted notifications, localized)
  *     POST /api/notifications/read  (marks a notification read per user/device)
+ * - Shared helper fetchUnreadNotificationsForUser(...) used by real-time heartbeat pulse
  * - Admin RBAC endpoints:
  *     GET  /api/admin/rooms
- *     POST /api/admin/rooms/:code/close (broadcasts ROOM_CLOSED via DO WS + removes from registry + audit log)
- *     GET/POST /api/admin/notifications
+ *     POST /api/admin/rooms/:code/close
+ *     GET/POST /api/admin/notifications (supports multilingual i18n: { en: {title, body}, fr: {title, body} })
  *     PATCH/DELETE /api/admin/notifications/:id
  */
 
@@ -14,51 +15,84 @@ import { requireAdmin, logAudit } from "./admin.js";
 
 const VALID_NOTIF_TYPES = ["INFO", "WARNING", "PROMO", "URGENT"];
 
+function parseI18nJson(raw) {
+  try {
+    const obj = JSON.parse(raw || "{}");
+    return obj && typeof obj === "object" ? obj : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function sanitizeI18n(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const lang of ["en", "fr"]) {
+    const entry = raw[lang];
+    if (entry && typeof entry === "object") {
+      const title = (entry.title || "").toString().trim().slice(0, 140);
+      const body = (entry.body || "").toString().trim().slice(0, 800);
+      if (title || body) out[lang] = { title, body };
+    }
+  }
+  return out;
+}
+
+function localizeNotificationRow(r, rawLang = "ar") {
+  const lang = (rawLang || "ar").toString().toLowerCase().slice(0, 2);
+  const i18n = parseI18nJson(r.i18n_json);
+  const localized = (lang === "en" || lang === "fr") ? i18n[lang] : null;
+  return {
+    id: r.id,
+    title: (localized && localized.title) ? localized.title : r.title,
+    body: (localized && localized.body) ? localized.body : r.body,
+    type: r.type || "INFO",
+    isTargeted: !!(r.target_user_key && r.target_user_key.length > 0),
+    actionUrl: r.action_url || "",
+    createdAt: r.created_at || 0
+  };
+}
+
+export async function fetchUnreadNotificationsForUser(env, { uKey = "", email = "", deviceId = "", lang = "ar" }) {
+  try {
+    const readKey = uKey || email || deviceId || "guest";
+    const now = Date.now();
+    const targets = [""];
+    if (uKey) targets.push(uKey);
+    if (email && email !== uKey) targets.push(email);
+
+    const placeholders = targets.map(() => "?").join(", ");
+    const rows = await env.DB.prepare(
+      `SELECT n.id, n.title, n.body, n.type, n.target_user_key, n.action_url, n.i18n_json, n.created_at
+       FROM notifications n
+       LEFT JOIN notification_reads r
+         ON r.notification_id = n.id AND r.user_key = ?
+       WHERE n.is_active = 1
+         AND (n.expires_at = 0 OR n.expires_at > ?)
+         AND n.target_user_key IN (${placeholders})
+         AND r.notification_id IS NULL
+       ORDER BY n.created_at DESC
+       LIMIT 10`
+    ).bind(readKey, now, ...targets).all();
+
+    return (rows.results || []).map(r => localizeNotificationRow(r, lang));
+  } catch (_) {
+    return [];
+  }
+}
+
 export async function handlePublicNotificationRoutes(request, env, url, path, helpers) {
   const { jsonResp, cleanKey, cleanEmail, extractAuthClaims } = helpers;
 
   if (path === "/api/notifications/inbox" && request.method === "GET") {
-    try {
-      const claims = await extractAuthClaims(request, env);
-      const uKey = cleanKey(url.searchParams.get("user") || (claims && claims.username) || "");
-      const email = cleanEmail(url.searchParams.get("email") || (claims && claims.email) || "");
-      const deviceId = cleanKey(url.searchParams.get("device_id") || "");
-      const readKey = uKey || email || deviceId || "guest";
-      const now = Date.now();
+    const claims = await extractAuthClaims(request, env);
+    const uKey = cleanKey(url.searchParams.get("user") || (claims && claims.username) || "");
+    const email = cleanEmail(url.searchParams.get("email") || (claims && claims.email) || "");
+    const deviceId = cleanKey(url.searchParams.get("device_id") || "");
+    const lang = (url.searchParams.get("lang") || "ar").toLowerCase().slice(0, 2);
 
-      const targets = [""];
-      if (uKey) targets.push(uKey);
-      if (email && email !== uKey) targets.push(email);
-
-      const placeholders = targets.map(() => "?").join(", ");
-      const rows = await env.DB.prepare(
-        `SELECT n.id, n.title, n.body, n.type, n.target_user_key, n.action_url, n.created_at
-         FROM notifications n
-         LEFT JOIN notification_reads r
-           ON r.notification_id = n.id AND r.user_key = ?
-         WHERE n.is_active = 1
-           AND (n.expires_at = 0 OR n.expires_at > ?)
-           AND n.target_user_key IN (${placeholders})
-           AND r.notification_id IS NULL
-         ORDER BY n.created_at DESC
-         LIMIT 10`
-      ).bind(readKey, now, ...targets).all();
-
-      return jsonResp({
-        success: true,
-        notifications: (rows.results || []).map(r => ({
-          id: r.id,
-          title: r.title,
-          body: r.body,
-          type: r.type || "INFO",
-          isTargeted: !!(r.target_user_key && r.target_user_key.length > 0),
-          actionUrl: r.action_url || "",
-          createdAt: r.created_at || 0
-        }))
-      });
-    } catch (e) {
-      return jsonResp({ success: true, notifications: [] });
-    }
+    const notifications = await fetchUnreadNotificationsForUser(env, { uKey, email, deviceId, lang });
+    return jsonResp({ success: true, lang, notifications });
   }
 
   if (path === "/api/notifications/read" && request.method === "POST") {
@@ -115,7 +149,7 @@ export async function handleAdminOperationsRoutes(request, env, url, path, helpe
     if (auth.error) return auth.error;
 
     const code = closeRoomMatch[1].toUpperCase().trim();
-    let reason = "تم إغلاق الغرفة من قِبل إدارة REYZO";
+    let reason = "";
     try {
       const body = await request.json();
       if (body && body.reason && body.reason.toString().trim()) {
@@ -173,6 +207,7 @@ export async function handleAdminOperationsRoutes(request, env, url, path, helpe
         type: r.type || "INFO",
         targetUserKey: r.target_user_key || "",
         actionUrl: r.action_url || "",
+        i18n: parseI18nJson(r.i18n_json),
         isActive: !!r.is_active,
         expiresAt: r.expires_at || 0,
         createdAt: r.created_at || 0,
@@ -197,18 +232,19 @@ export async function handleAdminOperationsRoutes(request, env, url, path, helpe
       const type = VALID_NOTIF_TYPES.includes(rawType) ? rawType : "INFO";
       const targetUserKey = cleanKey(body.targetUserKey ?? body.target_user_key ?? "");
       const actionUrl = (body.actionUrl ?? body.action_url ?? "").toString().trim().slice(0, 500);
+      const i18n = sanitizeI18n(body.i18n);
       const expiresInHours = Math.max(0, parseInt(body.expiresInHours ?? "0", 10) || 0);
       const now = Date.now();
       const expiresAt = expiresInHours > 0 ? now + expiresInHours * 3600 * 1000 : 0;
 
       const res = await env.DB.prepare(
-        `INSERT INTO notifications (title, body, type, target_user_key, action_url, is_active, expires_at, created_at, created_by)
-         VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)`
-      ).bind(title, msgBody, type, targetUserKey, actionUrl, expiresAt, now, auth.user.email).run();
+        `INSERT INTO notifications (title, body, type, target_user_key, action_url, i18n_json, is_active, expires_at, created_at, created_by)
+         VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`
+      ).bind(title, msgBody, type, targetUserKey, actionUrl, JSON.stringify(i18n), expiresAt, now, auth.user.email).run();
 
       const newId = res.meta?.last_row_id || 0;
       await logAudit(env, auth.user, "NOTIFICATION_CREATED", "NOTIFICATION", newId, {
-        title, type, targetUserKey: targetUserKey || "ALL"
+        title, type, targetUserKey: targetUserKey || "ALL", langs: Object.keys(i18n)
       }, request);
 
       return jsonResp({
@@ -220,6 +256,7 @@ export async function handleAdminOperationsRoutes(request, env, url, path, helpe
           type,
           targetUserKey,
           actionUrl,
+          i18n,
           isActive: true,
           expiresAt,
           createdAt: now,
@@ -249,10 +286,11 @@ export async function handleAdminOperationsRoutes(request, env, url, path, helpe
         const rawType = body.type !== undefined ? body.type.toString().toUpperCase().trim() : existing.type;
         const type = VALID_NOTIF_TYPES.includes(rawType) ? rawType : existing.type;
         const actionUrl = (body.actionUrl ?? body.action_url) !== undefined ? (body.actionUrl ?? body.action_url).toString().trim().slice(0, 500) : existing.action_url;
+        const i18nJson = body.i18n !== undefined ? JSON.stringify(sanitizeI18n(body.i18n)) : (existing.i18n_json || "{}");
 
         await env.DB.prepare(
-          "UPDATE notifications SET title = ?, body = ?, type = ?, action_url = ?, is_active = ? WHERE id = ?"
-        ).bind(title || existing.title, msgBody || existing.body, type, actionUrl, isActive, id).run();
+          "UPDATE notifications SET title = ?, body = ?, type = ?, action_url = ?, i18n_json = ?, is_active = ? WHERE id = ?"
+        ).bind(title || existing.title, msgBody || existing.body, type, actionUrl, i18nJson, isActive, id).run();
 
         await logAudit(env, auth.user, "NOTIFICATION_UPDATED", "NOTIFICATION", id, { isActive: !!isActive }, request);
         return jsonResp({ success: true, id, isActive: !!isActive });

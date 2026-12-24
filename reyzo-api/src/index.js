@@ -14,6 +14,7 @@ import {
   bannedResponse,
   loadAppConfigMap,
   buildStructuredConfig,
+  resolveLocalizedConfig,
   handlePublicAppConfig,
   handleAdminRoutes
 } from "./admin.js";
@@ -22,6 +23,7 @@ import {
   handleAdminContentRoutes
 } from "./content.js";
 import {
+  fetchUnreadNotificationsForUser,
   handlePublicNotificationRoutes,
   handleAdminOperationsRoutes
 } from "./operations.js";
@@ -399,6 +401,17 @@ export class RoomHubDO {
       }
     }
 
+    if (path === "/internal/presence/offline" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const uKey = cleanKey(body.username);
+        if (uKey) this.presenceMap.delete(uKey);
+        return jsonResp({ success: true });
+      } catch (e) {
+        return jsonResp({ success: false }, 400);
+      }
+    }
+
     if (path === "/internal/presence/batch" && request.method === "POST") {
       try {
         const body = await request.json();
@@ -411,7 +424,7 @@ export class RoomHubDO {
           if (p && (now - (p.lastSeenAt || 0)) < 180000) {
             result[k] = {
               ...p,
-              isOnline: (now - (p.lastSeenAt || 0)) < 65000
+              isOnline: (now - (p.lastSeenAt || 0)) < 22000
             };
           }
         }
@@ -430,7 +443,7 @@ export class RoomHubDO {
           this.presenceMap.delete(k);
           continue;
         }
-        if (age < 65000) {
+        if (age < 22000) {
           onlineUsers.push({
             username: v.username,
             displayName: v.displayName || v.username,
@@ -464,8 +477,8 @@ export class RoomHubDO {
       let totalViewers = 0;
 
       for (const [code, r] of this.rooms.entries()) {
-        const parts = (r.participants || []).filter(p => (now - (p.last_seen || 0)) < 35000);
-        if (parts.length === 0 || (now - (r.last_active_at || r.created_at || 0)) > 45000) {
+        const parts = (r.participants || []).filter(p => (now - (p.last_seen || 0)) < 180000);
+        if (parts.length === 0 || (now - (r.last_active_at || r.created_at || 0)) > 180000) {
           toDelete.push(code);
           continue;
         }
@@ -499,7 +512,7 @@ export class RoomHubDO {
       const r = this.rooms.get(code);
       if (!r) return jsonResp({ found: false }, 404);
       const now = Date.now();
-      const parts = (r.participants || []).filter(p => (now - (p.last_seen || 0)) < 35000);
+      const parts = (r.participants || []).filter(p => (now - (p.last_seen || 0)) < 180000);
       if (parts.length === 0) {
         await this.removeRoom(code);
         return jsonResp({ found: false }, 404);
@@ -525,7 +538,7 @@ export class RoomHubDO {
 
     // ---- Mode 3: Per-Room WebSocket Hub (room:<CODE>) ----
     if (path === "/internal/ws/force-close" && request.method === "POST") {
-      let reason = "تم إغلاق الغرفة من قِبل الإدارة";
+      let reason = "";
       try {
         const b = await request.json();
         if (b && b.reason) reason = b.reason.toString();
@@ -599,9 +612,10 @@ export class RoomHubDO {
             sentAt: Date.now(),
             data: { onlineCount: remaining }
           }));
-        } else if (this.roomCode) {
-          notifyRegistryDeleteRoom(this.env, this.roomCode);
         }
+        // NOTE: Do NOT immediately delete the room from __ROOMS_REGISTRY__ on WS disconnect,
+        // because switching apps / network handoffs briefly drop WS. Rooms are deleted cleanly
+        // via explicit LEAVE/CLOSE_ROOM/Admin Force-Close or after 180s inactivity TTL.
       }
     };
 
@@ -632,8 +646,8 @@ export class RoomHubDO {
       const toDelete = [];
 
       for (const [code, r] of this.rooms.entries()) {
-        const parts = (r.participants || []).filter(p => (now - (p.last_seen || 0)) < 35000);
-        if (parts.length === 0 || (now - (r.last_active_at || r.created_at || 0)) > 45000) {
+        const parts = (r.participants || []).filter(p => (now - (p.last_seen || 0)) < 180000);
+        if (parts.length === 0 || (now - (r.last_active_at || r.created_at || 0)) > 180000) {
           toDelete.push(code);
           continue;
         }
@@ -682,7 +696,7 @@ export class RoomHubDO {
           password: (body.password || "").toString().trim(),
           is_locked: false,
           allow_guests_control: !!body.allow_guests_control,
-          content_type: body.content_type || "VOD",
+          content_type: (body.content_type || "VOD").toString().toUpperCase(),
           stream_id: (body.stream_id || "0").toString(),
           content_title: (body.content_title || "اختر فيلماً أو قناة للبدء").toString(),
           content_poster: (body.content_poster || "").toString(),
@@ -723,7 +737,7 @@ export class RoomHubDO {
           return jsonResp({ status: "password_required", require_password: true, message: "كلمة مرور مطلوبة" }, 403);
         }
 
-        room.participants = (room.participants || []).filter(p => (now - (p.last_seen || 0)) < 35000);
+        room.participants = (room.participants || []).filter(p => (now - (p.last_seen || 0)) < 180000);
         const existing = room.participants.find(p => p.device_id === deviceId);
         if (existing) {
           existing.user_name = userName;
@@ -766,7 +780,7 @@ export class RoomHubDO {
         const room = this.rooms.get(code);
         if (!room) return jsonResp({ status: "closed", message: "تم إغلاق الغرفة" }, 404);
 
-        room.participants = (room.participants || []).filter(p => (now - (p.last_seen || 0)) < 35000);
+        room.participants = (room.participants || []).filter(p => (now - (p.last_seen || 0)) < 180000);
         const me = room.participants.find(p => p.device_id === deviceId);
         if (me) {
           me.last_seen = now;
@@ -785,6 +799,9 @@ export class RoomHubDO {
           if (pu.stream_id !== undefined) room.stream_id = pu.stream_id.toString();
           if (pu.stream_url !== undefined) room.stream_url = pu.stream_url.toString();
           if (pu.content_title !== undefined) room.content_title = pu.content_title.toString();
+          if (pu.content_type !== undefined && pu.content_type.toString().trim()) {
+            room.content_type = pu.content_type.toString().toUpperCase().trim();
+          }
           if (pu.is_playing !== undefined) room.is_playing = !!pu.is_playing;
           const pos = pu.playback_position_ms ?? pu.position_ms;
           if (pos !== undefined) room.playback_position_ms = Number(pos) || 0;
@@ -976,7 +993,7 @@ export default {
       return jsonResp({
         status: "OK",
         service: "reyzo-api",
-        version: "2.9.0",
+        version: "2.9.1",
         architecture: "d1+do-zero-kv",
         adminPanel: true,
         timestamp: Date.now()
@@ -1469,36 +1486,72 @@ export default {
       }
     }
 
-    // ==================== 3. FRIENDS & ZERO-KV PRESENCE ====================
+    // ==================== 3. FRIENDS, REAL-TIME PRESENCE & LIVE PULSE ====================
+    if (path === "/friends/offline" && request.method === "POST") {
+      try {
+        const body = await request.json();
+        const uKey = cleanKey(body.username);
+        if (uKey && env.ROOM_HUB) {
+          const pId = env.ROOM_HUB.idFromName("__PRESENCE_HUB__");
+          const pStub = env.ROOM_HUB.get(pId);
+          await pStub.fetch("https://internal/internal/presence/offline", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username: uKey })
+          });
+        }
+        return jsonResp({ success: true });
+      } catch (e) {
+        return jsonResp({ success: false }, 400);
+      }
+    }
+
     if (path === "/friends/heartbeat" && request.method === "POST") {
       try {
         const body = await request.json();
         const uKey = cleanKey(body.username);
-        if (!uKey) return jsonResp({ success: false }, 400);
+        const email = cleanEmail(body.email || "");
+        const deviceId = cleanKey(body.deviceId || body.device_id || "");
+        const lang = (body.lang || "ar").toString().toLowerCase().slice(0, 2);
+        const isGuest = !!body.isGuest || !uKey || uKey === "زائر" || uKey.startsWith("user_");
 
-        const uStatus = await env.DB.prepare(
-          "SELECT is_banned, ban_reason, role FROM users WHERE username = ? OR email = ? LIMIT 1"
-        ).bind(uKey, cleanEmail(body.email || uKey)).first();
-        if (uStatus && uStatus.is_banned) {
-          return bannedResponse(uStatus, jsonResp);
-        }
+        let uStatus = null;
+        if (!isGuest && uKey) {
+          uStatus = await env.DB.prepare(
+            "SELECT is_banned, ban_reason, role FROM users WHERE username = ? OR email = ? LIMIT 1"
+          ).bind(uKey, email || uKey).first();
+          if (uStatus && uStatus.is_banned) {
+            return bannedResponse(uStatus, jsonResp);
+          }
 
-        // Update pure in-memory Durable Object Presence Hub -> ZERO KV / ZERO D1 writes!
-        if (env.ROOM_HUB) {
-          const pId = env.ROOM_HUB.idFromName("__PRESENCE_HUB__");
-          const pStub = env.ROOM_HUB.get(pId);
-          await pStub.fetch("https://internal/internal/presence/heartbeat", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body)
-          });
+          // Update pure in-memory Durable Object Presence Hub -> ZERO KV / ZERO D1 writes!
+          if (env.ROOM_HUB) {
+            const pId = env.ROOM_HUB.idFromName("__PRESENCE_HUB__");
+            const pStub = env.ROOM_HUB.get(pId);
+            await pStub.fetch("https://internal/internal/presence/heartbeat", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(body)
+            });
+          }
         }
 
         const cutoff = Date.now() - 15 * 60 * 1000;
-        const invRows = await env.DB.prepare(
-          `SELECT invite_id, from_user_key, from_display_name, room_code, room_name, stream_title, created_at
-           FROM room_invites WHERE to_user_key = ? AND created_at > ? ORDER BY created_at DESC LIMIT 10`
-        ).bind(uKey, cutoff).all();
+        const [invRows, cfgData, notifications] = await Promise.all([
+          (!isGuest && uKey)
+            ? env.DB.prepare(
+                `SELECT invite_id, from_user_key, from_display_name, room_code, room_name, stream_title, created_at
+                 FROM room_invites WHERE to_user_key = ? AND created_at > ? ORDER BY created_at DESC LIMIT 10`
+              ).bind(uKey, cutoff).all()
+            : Promise.resolve({ results: [] }),
+          loadAppConfigMap(env.DB),
+          fetchUnreadNotificationsForUser(env, {
+            uKey: isGuest ? "" : uKey,
+            email: isGuest ? "" : email,
+            deviceId,
+            lang
+          })
+        ]);
 
         const invites = (invRows.results || []).map(r => ({
           inviteId: r.invite_id,
@@ -1509,7 +1562,17 @@ export default {
           streamTitle: r.stream_title,
           createdAt: r.created_at
         }));
-        return jsonResp({ success: true, role: (uStatus && uStatus.role) || "USER", invites });
+
+        const cfg = buildStructuredConfig(cfgData.map, cfgData.latestUpdatedAt, cfgData.latestUpdatedBy);
+        const liveConfig = resolveLocalizedConfig(cfg, lang);
+
+        return jsonResp({
+          success: true,
+          role: (uStatus && uStatus.role) || "USER",
+          invites,
+          notifications,
+          liveConfig
+        });
       } catch (e) {
         return jsonResp({ success: false, message: e.message }, 400);
       }

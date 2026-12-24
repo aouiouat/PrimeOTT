@@ -199,7 +199,7 @@ function startAutoRefresh() {
     if (!$("autoRefreshToggle")?.checked) return;
     if (state.activeView === "dashboard") loadDashboard(true);
     else if (state.activeView === "rooms") opsManager.loadRooms(true);
-  }, 15000);
+  }, 4000);
 }
 
 // ==================== DASHBOARD ====================
@@ -427,13 +427,19 @@ async function loadConfig() {
     const c = res.config || {};
     $("cfgMaintenanceMode").checked = !!c.maintenance_mode;
     $("cfgMaintenanceMsg").value = c.maintenance_message || "";
+    if ($("cfgMaintenanceMsgEn")) $("cfgMaintenanceMsgEn").value = c.maintenance_message_en || "";
+    if ($("cfgMaintenanceMsgFr")) $("cfgMaintenanceMsgFr").value = c.maintenance_message_fr || "";
     $("cfgAnnouncementText").value = c.announcement_text || "";
+    if ($("cfgAnnouncementTextEn")) $("cfgAnnouncementTextEn").value = c.announcement_text_en || "";
+    if ($("cfgAnnouncementTextFr")) $("cfgAnnouncementTextFr").value = c.announcement_text_fr || "";
 
     $("cfgForceUpdate").checked = !!c.force_update;
     $("cfgMinVersionCode").value = String(c.min_version_code || 1);
-    $("cfgLatestVersionName").value = c.latest_version_name || "2.8.0";
+    $("cfgLatestVersionName").value = c.latest_version_name || "2.9.1";
     $("cfgUpdateUrl").value = c.update_url || "";
     $("cfgUpdateMsg").value = c.update_message || "";
+    if ($("cfgUpdateMsgEn")) $("cfgUpdateMsgEn").value = c.update_message_en || "";
+    if ($("cfgUpdateMsgFr")) $("cfgUpdateMsgFr").value = c.update_message_fr || "";
 
     const ff = c.feature_flags || {};
     $("flagWatchTogether").checked = ff.watch_together_enabled !== false;
@@ -468,12 +474,18 @@ async function saveConfig(e) {
     const payload = {
       maintenance_mode: $("cfgMaintenanceMode").checked,
       maintenance_message: $("cfgMaintenanceMsg").value.trim(),
+      maintenance_message_en: $("cfgMaintenanceMsgEn")?.value.trim() || "",
+      maintenance_message_fr: $("cfgMaintenanceMsgFr")?.value.trim() || "",
       announcement_text: $("cfgAnnouncementText").value.trim(),
+      announcement_text_en: $("cfgAnnouncementTextEn")?.value.trim() || "",
+      announcement_text_fr: $("cfgAnnouncementTextFr")?.value.trim() || "",
       force_update: $("cfgForceUpdate").checked,
       min_version_code: parseInt($("cfgMinVersionCode").value, 10) || 1,
       latest_version_name: $("cfgLatestVersionName").value.trim(),
       update_url: $("cfgUpdateUrl").value.trim(),
       update_message: $("cfgUpdateMsg").value.trim(),
+      update_message_en: $("cfgUpdateMsgEn")?.value.trim() || "",
+      update_message_fr: $("cfgUpdateMsgFr")?.value.trim() || "",
       ads_enabled: $("cfgAdsEnabled").checked,
       ad_seconds: parseInt($("cfgAdSeconds").value, 10) || 0,
       ad_url: $("cfgAdUrl").value.trim(),

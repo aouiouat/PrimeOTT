@@ -1100,8 +1100,11 @@ html[dir="ltr"] body {
   .sidebar.open {
     transform: translateX(0) !important;
   }
-  .topbar { padding: 12px 14px; }
-  .main-content { padding: 16px 14px 40px; }
+  .topbar { padding: 12px 14px; flex-wrap: wrap; }
+  .main-content { padding: 16px 12px 40px; }
+  .panel { padding: 14px; }
+  .table-wrap { -webkit-overflow-scrolling: touch; }
+  .data-table { min-width: 560px; }
   .status-pill { display: none; }
   .field-row { grid-template-columns: 1fr; }
   .source-row, .source-row-vod { grid-template-columns: 1fr; }

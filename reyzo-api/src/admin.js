@@ -71,6 +71,19 @@ export async function loadAppConfigMap(db) {
   return { map, latestUpdatedAt, latestUpdatedBy };
 }
 
+const DEFAULT_TEXTS = {
+  maintenance: {
+    ar: "التطبيق في وضع الصيانة حالياً لتقديم تجربة أفضل. سنعود قريباً!",
+    en: "REYZO is currently undergoing maintenance to improve your experience. We will be back shortly!",
+    fr: "REYZO est actuellement en maintenance pour améliorer votre expérience. Nous revenons très vite !"
+  },
+  update: {
+    ar: "يتوفر إصدار جديد من REYZO مع تحسينات وميزات جديدة.",
+    en: "A new version of REYZO is available with improvements and new features.",
+    fr: "Une nouvelle version de REYZO est disponible avec des améliorations et de nouvelles fonctionnalités."
+  }
+};
+
 export function buildStructuredConfig(cfgMap, updatedAt = 0, updatedBy = "") {
   let featureFlags = { ...DEFAULT_FEATURE_FLAGS };
   if (cfgMap.feature_flags) {
@@ -84,13 +97,19 @@ export function buildStructuredConfig(cfgMap, updatedAt = 0, updatedBy = "") {
 
   return {
     maintenance_mode: cfgMap.maintenance_mode === "true",
-    maintenance_message: cfgMap.maintenance_message || "التطبيق في وضع الصيانة حالياً لتقديم تجربة أفضل. سنعود قريباً!",
+    maintenance_message: cfgMap.maintenance_message || DEFAULT_TEXTS.maintenance.ar,
+    maintenance_message_en: cfgMap.maintenance_message_en || DEFAULT_TEXTS.maintenance.en,
+    maintenance_message_fr: cfgMap.maintenance_message_fr || DEFAULT_TEXTS.maintenance.fr,
     min_version_code: Math.max(1, parseInt(cfgMap.min_version_code || "1", 10) || 1),
-    latest_version_name: cfgMap.latest_version_name || "2.8.0",
+    latest_version_name: cfgMap.latest_version_name || "2.9.1",
     force_update: cfgMap.force_update === "true",
     update_url: cfgMap.update_url || "https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/latest",
-    update_message: cfgMap.update_message || "يتوفر إصدار جديد من REYZO مع تحسينات وميزات جديدة.",
+    update_message: cfgMap.update_message || DEFAULT_TEXTS.update.ar,
+    update_message_en: cfgMap.update_message_en || DEFAULT_TEXTS.update.en,
+    update_message_fr: cfgMap.update_message_fr || DEFAULT_TEXTS.update.fr,
     announcement_text: cfgMap.announcement_text || "",
+    announcement_text_en: cfgMap.announcement_text_en || "",
+    announcement_text_fr: cfgMap.announcement_text_fr || "",
     ads_enabled: cfgMap.ads_enabled !== "false",
     ad_url: cfgMap.ad_url || "https://www.google.com",
     ad_seconds: Math.max(0, Math.min(60, parseInt(cfgMap.ad_seconds || "10", 10) || 10)),
@@ -103,6 +122,59 @@ export function buildStructuredConfig(cfgMap, updatedAt = 0, updatedBy = "") {
     feature_flags: featureFlags,
     updated_at: updatedAt,
     updated_by: updatedBy
+  };
+}
+
+export function resolveLocalizedConfig(cfg, rawLang = "ar") {
+  const lang = (rawLang || "ar").toString().toLowerCase().slice(0, 2);
+  const maintMsg = lang === "en"
+    ? (cfg.maintenance_message_en || DEFAULT_TEXTS.maintenance.en)
+    : lang === "fr"
+      ? (cfg.maintenance_message_fr || DEFAULT_TEXTS.maintenance.fr)
+      : (cfg.maintenance_message || DEFAULT_TEXTS.maintenance.ar);
+
+  const updMsg = lang === "en"
+    ? (cfg.update_message_en || DEFAULT_TEXTS.update.en)
+    : lang === "fr"
+      ? (cfg.update_message_fr || DEFAULT_TEXTS.update.fr)
+      : (cfg.update_message || DEFAULT_TEXTS.update.ar);
+
+  const annText = lang === "en"
+    ? (cfg.announcement_text_en || cfg.announcement_text || "")
+    : lang === "fr"
+      ? (cfg.announcement_text_fr || cfg.announcement_text || "")
+      : (cfg.announcement_text || "");
+
+  return {
+    maintenance: {
+      enabled: !!cfg.maintenance_mode,
+      message: maintMsg,
+      messages: {
+        ar: cfg.maintenance_message || DEFAULT_TEXTS.maintenance.ar,
+        en: cfg.maintenance_message_en || DEFAULT_TEXTS.maintenance.en,
+        fr: cfg.maintenance_message_fr || DEFAULT_TEXTS.maintenance.fr
+      }
+    },
+    update: {
+      force: !!cfg.force_update,
+      min_version_code: cfg.min_version_code,
+      latest_version_name: cfg.latest_version_name,
+      url: cfg.update_url,
+      message: updMsg,
+      messages: {
+        ar: cfg.update_message || DEFAULT_TEXTS.update.ar,
+        en: cfg.update_message_en || DEFAULT_TEXTS.update.en,
+        fr: cfg.update_message_fr || DEFAULT_TEXTS.update.fr
+      }
+    },
+    announcement_text: annText,
+    announcements: {
+      ar: cfg.announcement_text || "",
+      en: cfg.announcement_text_en || "",
+      fr: cfg.announcement_text_fr || ""
+    },
+    feature_flags: cfg.feature_flags,
+    updated_at: cfg.updated_at || 0
   };
 }
 
@@ -167,18 +239,20 @@ export async function requireAdmin(request, env, minRole, helpers) {
 
 /**
  * Public GET /api/app/config served directly from reyzo-api D1 app_config.
- * Gracefully merges live matches (and fallback Xtream if not configured in D1) from prime-ott-panel.
+ * Supports ?lang=ar|en|fr and returns localized messages plus full i18n map.
  */
 export async function handlePublicAppConfig(request, env, helpers) {
   const { jsonResp } = helpers;
+  const url = new URL(request.url);
+  const lang = (url.searchParams.get("lang") || "ar").toLowerCase().slice(0, 2);
   const { map, latestUpdatedAt, latestUpdatedBy } = await loadAppConfigMap(env.DB);
   const cfg = buildStructuredConfig(map, latestUpdatedAt, latestUpdatedBy);
+  const localized = resolveLocalizedConfig(cfg, lang);
 
   let panelServer = null;
   let panelMatches = [];
   let panelAdUrl = "";
 
-  // Optionally merge live matches & fallback server from prime-ott-panel with short timeout
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 2500);
@@ -203,6 +277,7 @@ export async function handlePublicAppConfig(request, env, helpers) {
   return jsonResp({
     status: "success",
     source: "reyzo-api",
+    lang,
     server: serverObj,
     ad_url: cfg.ad_url || panelAdUrl || "https://www.google.com",
     remote_config: {
@@ -212,19 +287,11 @@ export async function handlePublicAppConfig(request, env, helpers) {
       banner_title: cfg.banner_title,
       banner_stream_id: cfg.banner_stream_id
     },
-    maintenance: {
-      enabled: cfg.maintenance_mode,
-      message: cfg.maintenance_message
-    },
-    update: {
-      force: cfg.force_update,
-      min_version_code: cfg.min_version_code,
-      latest_version_name: cfg.latest_version_name,
-      url: cfg.update_url,
-      message: cfg.update_message
-    },
-    announcement_text: cfg.announcement_text,
-    feature_flags: cfg.feature_flags,
+    maintenance: localized.maintenance,
+    update: localized.update,
+    announcement_text: localized.announcement_text,
+    announcements: localized.announcements,
+    feature_flags: localized.feature_flags,
     matches: panelMatches,
     updated_at: cfg.updated_at
   });
@@ -789,12 +856,18 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
 
       if (body.maintenance_mode !== undefined) setKey("maintenance_mode", body.maintenance_mode ? "true" : "false");
       if (body.maintenance_message !== undefined) setKey("maintenance_message", body.maintenance_message.toString().trim().slice(0, 500));
+      if (body.maintenance_message_en !== undefined) setKey("maintenance_message_en", body.maintenance_message_en.toString().trim().slice(0, 500));
+      if (body.maintenance_message_fr !== undefined) setKey("maintenance_message_fr", body.maintenance_message_fr.toString().trim().slice(0, 500));
       if (body.min_version_code !== undefined) setKey("min_version_code", Math.max(1, parseInt(body.min_version_code, 10) || 1));
       if (body.latest_version_name !== undefined) setKey("latest_version_name", body.latest_version_name.toString().trim().slice(0, 40));
       if (body.force_update !== undefined) setKey("force_update", body.force_update ? "true" : "false");
       if (body.update_url !== undefined) setKey("update_url", body.update_url.toString().trim().slice(0, 500));
       if (body.update_message !== undefined) setKey("update_message", body.update_message.toString().trim().slice(0, 500));
+      if (body.update_message_en !== undefined) setKey("update_message_en", body.update_message_en.toString().trim().slice(0, 500));
+      if (body.update_message_fr !== undefined) setKey("update_message_fr", body.update_message_fr.toString().trim().slice(0, 500));
       if (body.announcement_text !== undefined) setKey("announcement_text", body.announcement_text.toString().trim().slice(0, 500));
+      if (body.announcement_text_en !== undefined) setKey("announcement_text_en", body.announcement_text_en.toString().trim().slice(0, 500));
+      if (body.announcement_text_fr !== undefined) setKey("announcement_text_fr", body.announcement_text_fr.toString().trim().slice(0, 500));
       if (body.ads_enabled !== undefined) setKey("ads_enabled", body.ads_enabled ? "true" : "false");
       if (body.ad_url !== undefined) setKey("ad_url", body.ad_url.toString().trim().slice(0, 500));
       if (body.ad_seconds !== undefined) setKey("ad_seconds", Math.max(0, Math.min(60, parseInt(body.ad_seconds, 10) || 10)));

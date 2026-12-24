@@ -128,4 +128,16 @@
 - [x] **Full Browser Button-by-Button UI Audit:** اختبار حي بالمتصفح على `https://reyzo-admin.pages.dev` لكل الشاشات السبع، التبويبات الفرعية، النوافذ المنبثقة، تبديل اللغات (AR RTL / EN LTR / FR LTR)، وتسجيل الخروج — `0` أخطاء Console.
 - [x] **Release Build & Publish:** رفع الإصدار إلى `v2.9.0` (`versionCode = 19`)، بناء `./gradlew assembleRelease` بنجاح، ورفع `REYZO-v2.9.0.apk` على `apk-releases` + GitHub Release `v2.9.0`.
 
+---
 
+## REYZO v2.9.1 — Real-Time Sync, Full i18n Alerts, Active Rooms & UI Polish (IN PROGRESS)
+- **Branch:** `cleanup/restructure`
+- [x] **Step 1 (Backend `reyzo-api` + D1 Migration `003_i18n_messages.sql` + Admin Panel `reyzo-admin`):**
+  - إضافة دعم اللغات الثلاث (`ar` / `en` / `fr`) في `app_config` و`notifications.i18n_json` (ترحيل `003_i18n_messages.sql` منفّذ على `reyzo-db`).
+  - توحيد نبضة `POST /friends/heartbeat` (تدعم المستخدمين والزوار) لتعيد `invites + notifications + liveConfig` مترجمة فوراً حسب لغة التطبيق بدون إعادة تشغيل.
+  - إضافة `POST /friends/offline` لإنهاء حالة «متصل الآن» فوراً وتقليص نافذة Presence إلى `22s`.
+  - إصلاح اختفاء الغرف النشطة في لوحة التحكم واللوبي: إزالة الحذف الفوري للغرفة عند انقطاع WebSocket مؤقتاً، رفع مهلة عدم النشاط إلى `180s`، وحفظ تحديث `content_type` (`VOD`/`LIVE`) في `/api/watch/sync`.
+  - ترقية `reyzo-admin` (`https://reyzo-admin.pages.dev`): تحديث تلقائي حي كل `4s`، شارات `LIVE TV / MOVIE` في جدول الغرف النشطة، وحقول ترجمة EN/FR للإشعارات وإعدادات التطبيق.
+- [ ] **Step 2 (Android Kotlin — Watch Together):** إزالة اسم المستخدم/«أنت» فوق رسائلي الصادرة، تفعيل المزامنة الحية لدخول/خروج المشاركين (`USER_JOINED`/`USER_LEFT`)، إصلاح ظهور الغرف المفتوحة وتحديث اللوبي كل `4s` مع شارات التصنيف (عامة/خاصة + فيلم/قناة).
+- [ ] **Step 3 (Android Kotlin — Real-Time Presence, Config Pulse & Localized Dialogs):** نبضة موحدة كل `6s` في `MainActivity` + `sendOffline` عند الخروج، تحديث حي لقائمة الأصدقاء كل `3s`، وإعادة تصميم نوافذ الصيانة/التحديث/الحظر/الإشعارات بتصميم متوازن (`wt_bg_dialog_card`) ومترجم بالكامل (`AR`/`EN`/`FR`).
+- [ ] **Step 4 (Live Verification & APK v2.9.1 Release):** اختبار حي شامل وبناء ورفع `REYZO-v2.9.1.apk` (`versionCode = 20`).

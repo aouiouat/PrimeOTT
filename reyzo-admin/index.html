@@ -307,13 +307,32 @@
                 عند التفعيل، تظهر شاشة صيانة تمنع استخدام التطبيق للمستخدمين العاديين (المشرفون يتجاوزونها تلقائياً).
               </p>
               <div class="field">
-                <label for="cfgMaintenanceMsg" data-i18n="cfg_maintenance_msg">رسالة الصيانة</label>
-                <textarea id="cfgMaintenanceMsg" rows="3"></textarea>
+                <label for="cfgMaintenanceMsg" data-i18n="cfg_maintenance_msg">رسالة الصيانة (العربية)</label>
+                <textarea id="cfgMaintenanceMsg" rows="2"></textarea>
               </div>
               <div class="field">
-                <label for="cfgAnnouncementText" data-i18n="cfg_announcement_label">شريط إعلان عام (اختياري)</label>
+                <label for="cfgAnnouncementText" data-i18n="cfg_announcement_label">شريط إعلان عام (العربية — اختياري)</label>
                 <input id="cfgAnnouncementText" type="text" placeholder="" />
               </div>
+              <details class="advanced-box">
+                <summary>🌐 English &amp; Français (EN / FR)</summary>
+                <div class="field">
+                  <label for="cfgMaintenanceMsgEn">Maintenance Message (English)</label>
+                  <textarea id="cfgMaintenanceMsgEn" rows="2" dir="ltr"></textarea>
+                </div>
+                <div class="field">
+                  <label for="cfgMaintenanceMsgFr">Message de maintenance (Français)</label>
+                  <textarea id="cfgMaintenanceMsgFr" rows="2" dir="ltr"></textarea>
+                </div>
+                <div class="field">
+                  <label for="cfgAnnouncementTextEn">Global Announcement (English)</label>
+                  <input id="cfgAnnouncementTextEn" type="text" dir="ltr" />
+                </div>
+                <div class="field">
+                  <label for="cfgAnnouncementTextFr">Annonce globale (Français)</label>
+                  <input id="cfgAnnouncementTextFr" type="text" dir="ltr" />
+                </div>
+              </details>
             </div>
 
             <!-- Force Update -->
@@ -332,7 +351,7 @@
                 </div>
                 <div class="field">
                   <label for="cfgLatestVersionName" data-i18n="cfg_latest_ver_name">اسم آخر نسخة</label>
-                  <input id="cfgLatestVersionName" type="text" value="2.8.0" dir="ltr" class="mono-input" />
+                  <input id="cfgLatestVersionName" type="text" value="2.9.1" dir="ltr" class="mono-input" />
                 </div>
               </div>
               <div class="field">
@@ -340,9 +359,20 @@
                 <input id="cfgUpdateUrl" type="url" dir="ltr" />
               </div>
               <div class="field">
-                <label for="cfgUpdateMsg" data-i18n="cfg_update_msg">رسالة التحديث للمستخدم</label>
+                <label for="cfgUpdateMsg" data-i18n="cfg_update_msg">رسالة التحديث للمستخدم (العربية)</label>
                 <textarea id="cfgUpdateMsg" rows="2"></textarea>
               </div>
+              <details class="advanced-box">
+                <summary>🌐 English &amp; Français (EN / FR)</summary>
+                <div class="field">
+                  <label for="cfgUpdateMsgEn">Update Message (English)</label>
+                  <textarea id="cfgUpdateMsgEn" rows="2" dir="ltr"></textarea>
+                </div>
+                <div class="field">
+                  <label for="cfgUpdateMsgFr">Message de mise à jour (Français)</label>
+                  <textarea id="cfgUpdateMsgFr" rows="2" dir="ltr"></textarea>
+                </div>
+              </details>
             </div>
 
             <!-- Feature Flags -->
@@ -931,6 +961,25 @@
           <label for="notifBodyInput" data-i18n="field_notif_body">نص الرسالة</label>
           <textarea id="notifBodyInput" rows="3" required maxlength="800"></textarea>
         </div>
+        <details class="advanced-box" style="margin-bottom:14px">
+          <summary>🌐 English &amp; Français Translations (Optional)</summary>
+          <div class="field">
+            <label for="notifTitleEn">Title (English)</label>
+            <input id="notifTitleEn" type="text" dir="ltr" maxlength="140" />
+          </div>
+          <div class="field">
+            <label for="notifBodyEn">Message Body (English)</label>
+            <textarea id="notifBodyEn" rows="2" dir="ltr" maxlength="800"></textarea>
+          </div>
+          <div class="field">
+            <label for="notifTitleFr">Titre (Français)</label>
+            <input id="notifTitleFr" type="text" dir="ltr" maxlength="140" />
+          </div>
+          <div class="field">
+            <label for="notifBodyFr">Message (Français)</label>
+            <textarea id="notifBodyFr" rows="2" dir="ltr" maxlength="800"></textarea>
+          </div>
+        </details>
         <div class="field">
           <label for="notifTargetInput" data-i18n="field_notif_target">المستهدف (اتركه فارغاً للجميع، أو اكتب @username أو الإيميل)</label>
           <input id="notifTargetInput" type="text" dir="ltr" placeholder="@username or email (optional)" />
