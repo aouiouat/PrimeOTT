@@ -672,34 +672,10 @@ object ProfileSettingsBinder {
             sheet.show()
         }
 
-        // 4B. Glass Icons Toggle
-        val swGlass = rootView.findViewById<Switch>(R.id.switchGlassIcons)
-        val tvSubGlass = rootView.findViewById<TextView>(R.id.tvSubGlassIcons)
-        val flGlassPreview = rootView.findViewById<View>(R.id.flGlassIconsPreview)
-        val applyGlassIconsUI = { enabled: Boolean ->
-            tvSubGlass?.text = hostContext.getString(
-                if (enabled) R.string.profile_glass_icons_on else R.string.profile_glass_icons_off
-            )
-            flGlassPreview?.setBackgroundResource(
-                if (enabled) R.drawable.wt_bg_circle_glass else R.drawable.wt_bg_circle_solid
-            )
-            (hostActivity as? com.primeott.app.MainActivity)?.applyGlassIconsStyle(enabled)
-        }
-        val initialGlass = SessionManager.isGlassIconsEnabled(hostContext)
-        swGlass?.isChecked = initialGlass
-        applyGlassIconsUI(initialGlass)
-        swGlass?.setOnCheckedChangeListener { _, isChecked ->
-            SessionManager.setGlassIconsEnabled(hostContext, isChecked)
-            applyGlassIconsUI(isChecked)
-        }
-        rootView.findViewById<View>(R.id.cardSectionGlassIcons)?.setOnClickListener {
-            swGlass?.let { it.isChecked = !it.isChecked }
-        }
-
         // 5. Support & About Sheet
         rootView.findViewById<View>(R.id.cardSectionSupport)?.setOnClickListener {
             val (sheet, root) = createStyledSheet(hostContext)
-            addSheetHeader(root, hostContext.getString(R.string.profile_sec_support), "REYZO • v2.5.0")
+            addSheetHeader(root, hostContext.getString(R.string.profile_sec_support), "REYZO • v2.6.0")
             root.addView(makeSheetOption("مراسلة الدعم عبر تيليجرام (@REYZO_Support)") {
                 sheet.dismiss()
                 runCatching { hostContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/REYZO_Support"))) }

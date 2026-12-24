@@ -3,192 +3,274 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/wt_bg_screen"
+    android:background="@drawable/wt_bg_hero_cinema"
     android:fillViewport="true"
-    android:layoutDirection="locale">
+    android:layoutDirection="locale"
+    android:overScrollMode="never"
+    android:scrollbars="none">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_horizontal"
         android:orientation="vertical"
-        android:paddingHorizontal="22dp"
-        android:paddingTop="18dp"
-        android:paddingBottom="28dp">
+        android:paddingHorizontal="18dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="14dp">
 
-        <!-- زر العودة لتسجيل الدخول -->
+        <!-- Top Bar: Back Button + Direct 3-Language Selector -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="start"
+            android:gravity="center_vertical"
             android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/btnTopBackToLogin"
                 android:layout_width="wrap_content"
-                android:layout_height="34dp"
+                android:layout_height="32dp"
                 android:background="@drawable/wt_bg_btn_glass"
                 android:fontFamily="@font/product_sans_bold"
                 android:gravity="center"
-                android:paddingHorizontal="14dp"
+                android:paddingHorizontal="12dp"
                 android:text="@string/auth_back_login"
                 android:textColor="#E2E8F0"
-                android:textSize="12sp" />
+                android:textSize="11.5sp" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:background="@drawable/wt_bg_lang_bar"
+                android:gravity="center_vertical"
+                android:layoutDirection="ltr"
+                android:orientation="horizontal"
+                android:padding="3dp">
+
+                <TextView
+                    android:id="@+id/btnLangAr"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:gravity="center"
+                    android:minWidth="44dp"
+                    android:paddingHorizontal="8dp"
+                    android:text="عربي"
+                    android:textColor="#CBD5E1"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/btnLangFr"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:gravity="center"
+                    android:minWidth="36dp"
+                    android:paddingHorizontal="8dp"
+                    android:text="FR"
+                    android:textColor="#CBD5E1"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/btnLangEn"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:gravity="center"
+                    android:minWidth="36dp"
+                    android:paddingHorizontal="8dp"
+                    android:text="EN"
+                    android:textColor="#CBD5E1"
+                    android:textSize="11sp" />
+            </LinearLayout>
         </LinearLayout>
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:fontFamily="@font/product_sans_bold"
-            android:letterSpacing="0.06"
-            android:text="@string/auth_register_title"
-            android:textColor="#FFFFFF"
-            android:textSize="22sp"
-            android:textStyle="bold" />
+        <View
+            android:layout_width="1dp"
+            android:layout_height="0dp"
+            android:layout_weight="0.4" />
 
-        <TextView
-            android:layout_width="wrap_content"
+        <!-- Compact Horizontal Header + Avatar Picker Row (fits on single screen) -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:fontFamily="@font/product_sans_egular"
-            android:text="@string/auth_register_sub"
-            android:textColor="#8D99AE"
-            android:textSize="12.5sp" />
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:id="@+id/flProfilePictureContainer"
+                android:layout_width="58dp"
+                android:layout_height="58dp"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/wt_bg_avatar_glow"
+                android:clipToOutline="true">
+
+                <ImageView
+                    android:id="@+id/ivProfileAvatar"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:padding="15dp"
+                    android:scaleType="centerCrop"
+                    android:src="@drawable/ic_auth_camera"
+                    app:tint="#CBD5E1" />
+
+                <TextView
+                    android:id="@+id/tvEmojiAvatarOverlay"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:text="R"
+                    android:textColor="#FFFFFF"
+                    android:textSize="22sp"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:text="@string/auth_register_title"
+                    android:textColor="#FFFFFF"
+                    android:textSize="18.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:fontFamily="@font/product_sans_egular"
+                    android:text="@string/auth_register_sub"
+                    android:textColor="#8D99AE"
+                    android:textSize="11.5sp" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btnUploadProfilePic"
+                        android:layout_width="wrap_content"
+                        android:layout_height="26dp"
+                        android:background="@drawable/wt_bg_btn_glass"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:gravity="center"
+                        android:paddingHorizontal="10dp"
+                        android:text="@string/auth_pick_photo"
+                        android:textColor="#93C5FD"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/btnRemoveProfilePic"
+                        android:layout_width="wrap_content"
+                        android:layout_height="26dp"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/wt_bg_btn_glass"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:gravity="center"
+                        android:paddingHorizontal="10dp"
+                        android:text="@string/common_delete"
+                        android:textColor="#FF8A80"
+                        android:textSize="11sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
 
         <TextView
             android:id="@+id/tvRegMessageBanner"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="8dp"
             android:background="@drawable/wt_bg_glass_card"
             android:fontFamily="@font/product_sans_bold"
             android:gravity="center"
-            android:padding="12dp"
-            android:textColor="#FFD54F"
-            android:textSize="12sp"
+            android:padding="9dp"
+            android:textColor="#FF8A80"
+            android:textSize="11.5sp"
             android:visibility="gone" />
 
-        <!-- قسم الصورة الشخصية -->
-        <FrameLayout
-            android:id="@+id/flProfilePictureContainer"
-            android:layout_width="86dp"
-            android:layout_height="86dp"
-            android:layout_marginTop="14dp"
-            android:background="@drawable/wt_bg_avatar_circle"
-            android:clipToOutline="true">
-
-            <ImageView
-                android:id="@+id/ivProfileAvatar"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:padding="22dp"
-                android:scaleType="centerCrop"
-                android:src="@drawable/ic_auth_camera"
-                app:tint="#9AA5B8" />
-
-            <TextView
-                android:id="@+id/tvEmojiAvatarOverlay"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:text="P"
-                android:textColor="#FFFFFF"
-                android:textSize="32sp"
-                android:visibility="gone" />
-        </FrameLayout>
-
-        <LinearLayout
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:gravity="center"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/btnUploadProfilePic"
-                android:layout_width="wrap_content"
-                android:layout_height="30dp"
-                android:background="@drawable/wt_bg_btn_glass"
-                android:fontFamily="@font/product_sans_bold"
-                android:gravity="center"
-                android:paddingHorizontal="12dp"
-                android:text="@string/auth_pick_photo"
-                android:textColor="#93C5FD"
-                android:textSize="11.5sp" />
-
-            <TextView
-                android:id="@+id/btnRemoveProfilePic"
-                android:layout_width="wrap_content"
-                android:layout_height="30dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/wt_bg_btn_glass"
-                android:fontFamily="@font/product_sans_bold"
-                android:gravity="center"
-                android:paddingHorizontal="12dp"
-                android:text="@string/common_delete"
-                android:textColor="#FF8A80"
-                android:textSize="11.5sp"
-                android:visibility="gone" />
-        </LinearLayout>
-
-        <!-- بطاقة بيانات الحساب -->
+        <!-- Compact Single-Screen Glass Form Card -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:background="@drawable/wt_bg_glass_card"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/wt_bg_auth_sheet_card"
             android:orientation="vertical"
-            android:padding="16dp">
+            android:padding="14dp">
 
-            <EditText
-                android:id="@+id/etRegFullName"
+            <!-- 2-Column Row: Full Name + Username -->
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:background="@drawable/wt_bg_pill_input"
-                android:fontFamily="@font/product_sans_egular"
-                android:hint="@string/auth_full_name"
-                android:inputType="textPersonName"
-                android:paddingHorizontal="14dp"
-                android:singleLine="true"
-                android:textColor="#FFFFFF"
-                android:textColorHint="#64748B"
-                android:textSize="13.5sp" />
+                android:layout_height="43dp"
+                android:orientation="horizontal">
 
-            <EditText
-                android:id="@+id/etRegUsername"
-                android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/wt_bg_pill_input"
-                android:fontFamily="@font/product_sans_egular"
-                android:hint="@string/auth_username_friends"
-                android:inputType="text"
-                android:paddingHorizontal="14dp"
-                android:singleLine="true"
-                android:textColor="#FFFFFF"
-                android:textColorHint="#64748B"
-                android:textSize="13.5sp" />
+                <EditText
+                    android:id="@+id/etRegFullName"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/wt_bg_pill_input"
+                    android:fontFamily="@font/product_sans_egular"
+                    android:hint="@string/auth_full_name"
+                    android:imeOptions="actionNext"
+                    android:inputType="textPersonName"
+                    android:paddingHorizontal="12dp"
+                    android:singleLine="true"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#64748B"
+                    android:textSize="12.5sp" />
+
+                <EditText
+                    android:id="@+id/etRegUsername"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@drawable/wt_bg_pill_input"
+                    android:fontFamily="@font/product_sans_egular"
+                    android:hint="@string/auth_username_friends"
+                    android:imeOptions="actionNext"
+                    android:inputType="text"
+                    android:paddingHorizontal="12dp"
+                    android:singleLine="true"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#64748B"
+                    android:textSize="12.5sp" />
+            </LinearLayout>
 
             <EditText
                 android:id="@+id/etRegEmail"
                 android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:layout_marginTop="10dp"
+                android:layout_height="43dp"
+                android:layout_marginTop="9dp"
                 android:background="@drawable/wt_bg_pill_input"
                 android:fontFamily="@font/product_sans_egular"
                 android:hint="@string/auth_email"
+                android:imeOptions="actionNext"
                 android:inputType="textEmailAddress"
-                android:paddingHorizontal="14dp"
+                android:paddingHorizontal="12dp"
                 android:singleLine="true"
                 android:textColor="#FFFFFF"
                 android:textColorHint="#64748B"
-                android:textSize="13.5sp" />
+                android:textSize="13sp" />
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:layout_marginTop="10dp"
+                android:layout_height="43dp"
+                android:layout_marginTop="9dp"
                 android:background="@drawable/wt_bg_pill_input"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
@@ -201,12 +283,13 @@
                     android:background="@null"
                     android:fontFamily="@font/product_sans_egular"
                     android:hint="@string/auth_hint_pass"
+                    android:imeOptions="actionNext"
                     android:inputType="textPassword"
-                    android:paddingHorizontal="14dp"
+                    android:paddingHorizontal="12dp"
                     android:singleLine="true"
                     android:textColor="#FFFFFF"
                     android:textColorHint="#64748B"
-                    android:textSize="13.5sp" />
+                    android:textSize="13sp" />
 
                 <TextView
                     android:id="@+id/btnToggleRegPassword"
@@ -214,74 +297,80 @@
                     android:layout_height="match_parent"
                     android:fontFamily="@font/product_sans_bold"
                     android:gravity="center"
-                    android:paddingHorizontal="14dp"
+                    android:paddingHorizontal="12dp"
                     android:text="@string/common_show"
                     android:textColor="#93C5FD"
-                    android:textSize="12sp" />
+                    android:textSize="11.5sp" />
             </LinearLayout>
 
             <EditText
                 android:id="@+id/etRegConfirmPassword"
                 android:layout_width="match_parent"
-                android:layout_height="46dp"
-                android:layout_marginTop="10dp"
+                android:layout_height="43dp"
+                android:layout_marginTop="9dp"
                 android:background="@drawable/wt_bg_pill_input"
                 android:fontFamily="@font/product_sans_egular"
                 android:hint="@string/auth_confirm_pass"
+                android:imeOptions="actionDone"
                 android:inputType="textPassword"
-                android:paddingHorizontal="14dp"
+                android:paddingHorizontal="12dp"
                 android:singleLine="true"
                 android:textColor="#FFFFFF"
                 android:textColorHint="#64748B"
-                android:textSize="13.5sp" />
+                android:textSize="13sp" />
 
             <CheckBox
                 android:id="@+id/cbAgreeTerms"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_height="34dp"
+                android:layout_marginTop="6dp"
                 android:buttonTint="#E50914"
                 android:fontFamily="@font/product_sans_egular"
                 android:text="@string/auth_agree_terms"
                 android:textColor="#CBD5E1"
-                android:textSize="12sp" />
+                android:textSize="11.5sp" />
 
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnCreateAccountSubmit"
                 android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_marginTop="12dp"
+                android:layout_height="44dp"
+                android:layout_marginTop="8dp"
                 android:background="@drawable/wt_bg_btn_crimson"
                 android:fontFamily="@font/product_sans_bold"
                 android:text="@string/auth_register_cta"
                 android:textAllCaps="false"
                 android:textColor="#FFFFFF"
-                android:textSize="15sp"
+                android:textSize="14.5sp"
+                android:textStyle="bold" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnRegGoogleSignIn"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="9dp"
+                android:background="@drawable/wt_bg_btn_white"
+                android:fontFamily="@font/product_sans_bold"
+                android:text="@string/auth_register_google"
+                android:textAllCaps="false"
+                android:textColor="#0F172A"
+                android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <androidx.appcompat.widget.AppCompatButton
-            android:id="@+id/btnRegGoogleSignIn"
-            android:layout_width="match_parent"
-            android:layout_height="46dp"
-            android:layout_marginTop="12dp"
-            android:background="@drawable/wt_bg_btn_white"
-            android:fontFamily="@font/product_sans_bold"
-            android:text="@string/auth_register_google"
-            android:textAllCaps="false"
-            android:textColor="#0F172A"
-            android:textSize="13.5sp"
-            android:textStyle="bold" />
+        <View
+            android:layout_width="1dp"
+            android:layout_height="0dp"
+            android:layout_weight="0.6" />
 
         <TextView
             android:id="@+id/tvAlreadyHaveAccountLogin"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
+            android:layout_marginTop="10dp"
             android:fontFamily="@font/product_sans_bold"
-            android:padding="6dp"
+            android:padding="4dp"
             android:text="@string/auth_have_account"
             android:textColor="#93C5FD"
-            android:textSize="13sp" />
+            android:textSize="12.5sp" />
     </LinearLayout>
 </ScrollView>

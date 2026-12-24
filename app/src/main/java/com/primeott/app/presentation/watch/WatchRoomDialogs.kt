@@ -584,8 +584,7 @@ class WatchRoomDialogs(
             MenuItem(hostContext.getString(R.string.wt_menu_settings), R.drawable.ic_auth_shield, "#FFD54F", onSettings)
         )
 
-        val glassEnabled = com.primeott.app.data.remote.SessionManager.isGlassIconsEnabled(hostContext)
-        val iconCircleBg = if (glassEnabled) R.drawable.wt_bg_circle_glass else R.drawable.wt_bg_circle_solid
+        val iconCircleBg = R.drawable.wt_bg_circle_glass
 
         // 3-column grid (3 rows x 3 columns)
         for (rowIdx in 0 until 3) {

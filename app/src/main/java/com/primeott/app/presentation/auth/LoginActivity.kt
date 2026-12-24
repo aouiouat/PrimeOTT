@@ -98,28 +98,31 @@ class LoginActivity : AppCompatActivity() {
         val btnLoginSubmit = findViewById<Button>(R.id.btnLoginSubmit)
         val btnGoogleSignIn = findViewById<Button>(R.id.btnGoogleSignIn)
         val btnContinueAsGuest = findViewById<Button>(R.id.btnContinueAsGuest)
-        val btnTopSkipGuest = findViewById<TextView>(R.id.btnTopSkipGuest)
         val btnOpenCreateAccount = findViewById<TextView>(R.id.btnOpenCreateAccount)
 
         val tvContactSupport = findViewById<TextView>(R.id.tvContactSupport)
         val tvPrivacyPolicy = findViewById<TextView>(R.id.tvPrivacyPolicy)
 
         com.primeott.app.presentation.common.LocaleHelper.applyLayoutDirection(this)
-        findViewById<TextView>(R.id.btnLoginLangSwitch)?.apply {
-            val cur = com.primeott.app.data.remote.SessionManager.getLanguage(this@LoginActivity)
-            text = when (cur) { "fr" -> "FR"; "en" -> "EN"; else -> "AR" }
-            setOnClickListener {
-                val next = when (com.primeott.app.data.remote.SessionManager.getLanguage(this@LoginActivity)) {
-                    "ar" -> "fr"
-                    "fr" -> "en"
-                    else -> "ar"
+        val curLang = com.primeott.app.data.remote.SessionManager.getLanguage(this)
+        val langBtns = listOf(
+            "ar" to findViewById<TextView>(R.id.btnLangAr),
+            "fr" to findViewById<TextView>(R.id.btnLangFr),
+            "en" to findViewById<TextView>(R.id.btnLangEn)
+        )
+        langBtns.forEach { (code, tv) ->
+            val isSelected = curLang.equals(code, ignoreCase = true)
+            tv?.setBackgroundResource(if (isSelected) R.drawable.wt_bg_lang_pill_active else 0)
+            tv?.setTextColor(if (isSelected) Color.WHITE else Color.parseColor("#94A3B8"))
+            tv?.setOnClickListener {
+                if (!curLang.equals(code, ignoreCase = true)) {
+                    com.primeott.app.presentation.common.LocaleHelper.setAppLanguage(
+                        this@LoginActivity,
+                        code,
+                        restartToMain = false,
+                        hostActivity = this@LoginActivity
+                    )
                 }
-                com.primeott.app.presentation.common.LocaleHelper.setAppLanguage(
-                    this@LoginActivity,
-                    next,
-                    restartToMain = false,
-                    hostActivity = this@LoginActivity
-                )
             }
         }
 
@@ -274,39 +277,17 @@ class LoginActivity : AppCompatActivity() {
                     }
 
                     activateAccountSession(finalEmail)
-                    showSystemMessage("✅ تم تسجيل الدخول بنجاح!", isError = false)
-                    mainHandler.postDelayed({
-                        navigateToMainHome(finalUsername, isGuest = false)
-                    }, 350L)
+                    navigateToMainHome(finalUsername, isGuest = false)
                 }
             }.start()
         }
 
-        // زر المتابعة باستخدام Google (نافذة Google الأصلية كما في Rave)
+        // زر المتابعة باستخدام Google (واجهة Google Play Services الأصلية بصور الحسابات والأسماء)
         btnGoogleSignIn.setOnClickListener {
-            if (!isInternetAvailable()) {
-                showSystemMessage("لا يوجد اتصال بالإنترنت", isError = true)
-                return@setOnClickListener
-            }
-            try {
-                @Suppress("DEPRECATION")
-                val intent = AccountManager.newChooseAccountIntent(
-                    null,
-                    null,
-                    arrayOf("com.google"),
-                    false,
-                    null,
-                    null,
-                    null,
-                    null
-                )
-                googleAccountChooserLauncher.launch(intent)
-            } catch (_: Exception) {
-                showAccountChooserDialogFallback()
-            }
+            launchOfficialGoogleAccountPicker()
         }
 
-        val guestClickListener = View.OnClickListener {
+        btnContinueAsGuest.setOnClickListener {
             prefs.edit()
                 .putBoolean("is_guest", true)
                 .putString("current_account_email", "guest@royaltv.local")
@@ -316,8 +297,11 @@ class LoginActivity : AppCompatActivity() {
                 .apply()
             navigateToMainHome("زائر", isGuest = true)
         }
-        btnContinueAsGuest.setOnClickListener(guestClickListener)
-        btnTopSkipGuest.setOnClickListener(guestClickListener)
+
+        if (intent.getBooleanExtra("trigger_google_signin", false)) {
+            intent.removeExtra("trigger_google_signin")
+            mainHandler.post { launchOfficialGoogleAccountPicker() }
+        }
 
         btnOpenCreateAccount.setOnClickListener {
             startActivity(Intent(this, RegisterActivity::class.java))
@@ -370,6 +354,31 @@ class LoginActivity : AppCompatActivity() {
                 getString(R.string.auth_privacy),
                 "جميع بيانات حسابك ومشاهداتك في REYZO محمية بالكامل ولا تتم مشاركتها مع أي طرف ثالث."
             )
+        }
+    }
+
+    private fun launchOfficialGoogleAccountPicker() {
+        if (!isInternetAvailable()) {
+            showSystemMessage("لا يوجد اتصال بالإنترنت", isError = true)
+            return
+        }
+        try {
+            val options = com.google.android.gms.common.AccountPicker.AccountChooserOptions.Builder()
+                .setAllowableAccountsTypes(listOf("com.google"))
+                .setAlwaysShowAccountPicker(true)
+                .build()
+            val gmsIntent = com.google.android.gms.common.AccountPicker.newChooseAccountIntent(options)
+            googleAccountChooserLauncher.launch(gmsIntent)
+        } catch (_: Exception) {
+            try {
+                @Suppress("DEPRECATION")
+                val fallbackIntent = AccountManager.newChooseAccountIntent(
+                    null, null, arrayOf("com.google"), true, null, null, null, null
+                )
+                googleAccountChooserLauncher.launch(fallbackIntent)
+            } catch (_: Exception) {
+                showAccountChooserDialogFallback()
+            }
         }
     }
 

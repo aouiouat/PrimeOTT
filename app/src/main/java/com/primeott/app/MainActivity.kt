@@ -108,7 +108,6 @@ class MainActivity : AppCompatActivity() {
         binding.navTabLive.setOnClickListener { switchToTab("LIVE", animate = true) }
         binding.navTabMatches.setOnClickListener { switchToTab("ROOMS", animate = true) }
         binding.navTabWatch.setOnClickListener { switchToTab("PROFILE", animate = true) }
-        applyGlassIconsStyle(com.primeott.app.data.remote.SessionManager.isGlassIconsEnabled(this))
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -360,16 +359,6 @@ class MainActivity : AppCompatActivity() {
 
     fun setBottomNavVisible(visible: Boolean) {
         binding.floatingBottomBar.visibility = if (visible) View.VISIBLE else View.GONE
-    }
-
-    fun applyGlassIconsStyle(enabled: Boolean) {
-        val bgRes = if (enabled) R.drawable.wt_bg_circle_glass else 0
-        val icons = listOf(binding.ivNavHome, binding.ivNavLibrary, binding.ivNavLive, binding.ivNavMatches, binding.ivNavProfile)
-        val pad = if (enabled) (3 * resources.displayMetrics.density).toInt() else 0
-        icons.forEach { iv ->
-            iv.setBackgroundResource(bgRes)
-            iv.setPadding(pad, pad, pad, pad)
-        }
     }
 
     /**

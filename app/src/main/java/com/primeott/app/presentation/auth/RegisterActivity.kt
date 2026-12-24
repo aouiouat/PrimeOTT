@@ -89,6 +89,28 @@ class RegisterActivity : AppCompatActivity() {
         val tvAlreadyHaveAccountLogin = findViewById<TextView>(R.id.tvAlreadyHaveAccountLogin)
         val btnTopBackToLogin = findViewById<TextView>(R.id.btnTopBackToLogin)
 
+        com.primeott.app.presentation.common.LocaleHelper.applyLayoutDirection(this)
+        val curLang = com.primeott.app.data.remote.SessionManager.getLanguage(this)
+        listOf(
+            "ar" to findViewById<TextView>(R.id.btnLangAr),
+            "fr" to findViewById<TextView>(R.id.btnLangFr),
+            "en" to findViewById<TextView>(R.id.btnLangEn)
+        ).forEach { (code, tv) ->
+            val isSelected = curLang.equals(code, ignoreCase = true)
+            tv?.setBackgroundResource(if (isSelected) R.drawable.wt_bg_lang_pill_active else 0)
+            tv?.setTextColor(if (isSelected) Color.WHITE else Color.parseColor("#94A3B8"))
+            tv?.setOnClickListener {
+                if (!curLang.equals(code, ignoreCase = true)) {
+                    com.primeott.app.presentation.common.LocaleHelper.setAppLanguage(
+                        this@RegisterActivity,
+                        code,
+                        restartToMain = false,
+                        hostActivity = this@RegisterActivity
+                    )
+                }
+            }
+        }
+
         val openAvatarMenu = View.OnClickListener {
             val options = arrayOf(
                 "🖼️ اختيار صورة من المعرض (Choose from Gallery)",
@@ -107,7 +129,7 @@ class RegisterActivity : AppCompatActivity() {
                         2 -> removeProfilePicture()
                     }
                 }
-                .setNegativeButton("إغلاق", null)
+                .setNegativeButton(getString(R.string.common_close), null)
                 .show()
         }
         flProfilePictureContainer.setOnClickListener(openAvatarMenu)
@@ -123,7 +145,7 @@ class RegisterActivity : AppCompatActivity() {
             }
             etPassword.inputType = type
             etConfirmPassword.inputType = type
-            btnToggleRegPassword.text = if (isPasswordVisible) "إخفاء 🙈" else "إظهار 👁️"
+            btnToggleRegPassword.text = if (isPasswordVisible) getString(R.string.common_hide) else getString(R.string.common_show)
             etPassword.setSelection(etPassword.text.length)
         }
 
@@ -215,7 +237,7 @@ class RegisterActivity : AppCompatActivity() {
 
                 mainHandler.post {
                     btnCreateAccountSubmit.isEnabled = true
-                    btnCreateAccountSubmit.text = "إنشاء الحساب • Create Account"
+                    btnCreateAccountSubmit.text = getString(R.string.auth_register_cta)
 
                     usersArr.put(newUser)
                     prefs.edit().apply {
@@ -225,13 +247,18 @@ class RegisterActivity : AppCompatActivity() {
                         apply()
                     }
 
-                    showSystemMessage("✅ Account Created Successfully • تم إنشاء الحساب بنجاح!", isError = false)
-                    mainHandler.postDelayed({ finish() }, 800L)
+                    finish()
                 }
             }.start()
         }
 
-        btnRegGoogleSignIn.setOnClickListener { finish() }
+        btnRegGoogleSignIn.setOnClickListener {
+            startActivity(Intent(this, LoginActivity::class.java).apply {
+                putExtra("trigger_google_signin", true)
+                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            })
+            finish()
+        }
         tvAlreadyHaveAccountLogin.setOnClickListener { finish() }
         btnTopBackToLogin.setOnClickListener { finish() }
     }

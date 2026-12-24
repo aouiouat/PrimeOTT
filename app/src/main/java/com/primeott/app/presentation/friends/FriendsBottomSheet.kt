@@ -1,15 +1,20 @@
 package com.primeott.app.presentation.friends
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.Typeface
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -19,6 +24,8 @@ import androidx.core.content.res.ResourcesCompat
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.primeott.app.R
+import com.primeott.app.presentation.auth.AvatarStorageHelper
+import com.primeott.app.presentation.common.LocaleHelper
 import com.primeott.app.presentation.watch.WatchRoomActivity
 import com.primeott.app.presentation.watch.WatchRoomUtils
 import kotlinx.coroutines.CoroutineScope
@@ -29,7 +36,7 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
- * FriendsBottomSheet - نافذة الأصدقاء الفاخرة (إضافة صديق، طلبات الصداقة، حالة المتصلين، ودعوة الأصدقاء لغرفة المشاهدة).
+ * FriendsBottomSheet - نافذة الأصدقاء المنظّمة (الأصدقاء، الطلبات، ودعوات الغرف) بتناسق كامل ودعم RTL/LTR دقيق.
  */
 object FriendsBottomSheet {
 
@@ -43,6 +50,7 @@ object FriendsBottomSheet {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         val fontBold = runCatching { ResourcesCompat.getFont(context, R.font.product_sans_bold) }.getOrNull()
         val fontRegular = runCatching { ResourcesCompat.getFont(context, R.font.product_sans_egular) }.getOrNull()
+        val dir = LocaleHelper.layoutDirection(context)
         fun dp(v: Int) = WatchRoomUtils.dp(context, v)
 
         val sheet = BottomSheetDialog(context)
@@ -50,7 +58,7 @@ object FriendsBottomSheet {
 
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            layoutDirection = com.primeott.app.presentation.common.LocaleHelper.layoutDirection(context)
+            layoutDirection = dir
             setBackgroundResource(R.drawable.wt_bg_sheet)
             setPadding(dp(18), dp(12), dp(18), dp(22))
         }
@@ -64,26 +72,51 @@ object FriendsBottomSheet {
             }
         })
 
-        // Title
+        // Header Row: Title on start + Tappable @handle chip on end
         val myHandle = FriendsManager.getCurrentUserKey(context)
-        root.addView(TextView(context).apply {
+        val headerRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = dir
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            }
+        }
+        headerRow.addView(TextView(context).apply {
             text = if (activeRoomCode != null) context.getString(R.string.friends_invite_title, activeRoomCode) else context.getString(R.string.friends_title)
             setTextColor(Color.WHITE)
             textSize = 18f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            layoutDirection = dir
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            }
         })
-        root.addView(TextView(context).apply {
-            text = context.getString(R.string.friends_your_handle, myHandle)
+        headerRow.addView(TextView(context).apply {
+            text = "@$myHandle"
             setTextColor(Color.parseColor("#93C5FD"))
-            textSize = 12f
-            typeface = fontRegular ?: Typeface.DEFAULT
-            setPadding(0, dp(3), 0, dp(12))
+            textSize = 11.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_btn_glass)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            setOnClickListener {
+                val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cb.setPrimaryClip(ClipData.newPlainText("ReyzoHandle", myHandle))
+                Toast.makeText(context, "@$myHandle", Toast.LENGTH_SHORT).show()
+            }
         })
+        root.addView(headerRow)
 
         // Add Friend Input Bar
         val addRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = dir
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply {
                 bottomMargin = dp(12)
             }
@@ -94,6 +127,9 @@ object FriendsBottomSheet {
             setHintTextColor(Color.parseColor("#6E7B91"))
             textSize = 13f
             typeface = fontRegular ?: Typeface.DEFAULT
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            layoutDirection = dir
             setSingleLine(true)
             setBackgroundResource(R.drawable.wt_bg_pill_input)
             setPadding(dp(14), 0, dp(14), 0)
@@ -116,48 +152,53 @@ object FriendsBottomSheet {
         addRow.addView(btnSendReq)
         root.addView(addRow)
 
-        // Tabs: Friends / Requests / Room Invites
+        // Sleek Segmented 3-Tab Container (Friends / Requests / Room Invites)
         var currentTab = 0
-        val tabRow = LinearLayout(context).apply {
+        val tabBar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply {
+            layoutDirection = dir
+            setBackgroundResource(R.drawable.wt_bg_lang_bar)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply {
                 bottomMargin = dp(12)
             }
         }
-        val makeTab = { label: String, marginEndDp: Int ->
+        val makeTab = { label: String ->
             TextView(context).apply {
                 text = label
                 textSize = 12f
                 typeface = fontBold ?: Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-                    marginEnd = dp(marginEndDp)
-                }
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
             }
         }
-        val tabFriends = makeTab(context.getString(R.string.friends_tab_friends), 6)
-        val tabRequests = makeTab(context.getString(R.string.friends_tab_requests), 6)
-        val tabInvites = makeTab(context.getString(R.string.friends_tab_invites), 0)
-        tabRow.addView(tabFriends)
-        tabRow.addView(tabRequests)
-        tabRow.addView(tabInvites)
-        root.addView(tabRow)
+        val tabFriends = makeTab(context.getString(R.string.friends_tab_friends))
+        val tabRequests = makeTab(context.getString(R.string.friends_tab_requests))
+        val tabInvites = makeTab(context.getString(R.string.friends_tab_invites))
+        tabBar.addView(tabFriends)
+        tabBar.addView(tabRequests)
+        tabBar.addView(tabInvites)
+        root.addView(tabBar)
 
         // Loading spinner + scrollable list container
         val progressBar = ProgressBar(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
-                topMargin = dp(20)
-                bottomMargin = dp(20)
+                topMargin = dp(18)
+                bottomMargin = dp(18)
             }
         }
         root.addView(progressBar)
 
         val scroll = ScrollView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (screenH * 0.45).toInt())
+            overScrollMode = View.OVER_SCROLL_NEVER
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (screenH * 0.44).toInt())
         }
         val listContainer = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            layoutDirection = dir
             layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         scroll.addView(listContainer)
@@ -165,12 +206,131 @@ object FriendsBottomSheet {
 
         var latestSnapshot = FriendsSnapshot()
 
+        // Helper: Start-aligned TextView that never drifts left/right on Latin handles inside RTL
+        fun makeStartText(
+            content: String,
+            colorHex: String,
+            sizeSp: Float,
+            bold: Boolean
+        ): TextView = TextView(context).apply {
+            text = content
+            setTextColor(Color.parseColor(colorHex))
+            textSize = sizeSp
+            typeface = if (bold) (fontBold ?: Typeface.DEFAULT_BOLD) else (fontRegular ?: Typeface.DEFAULT)
+            layoutDirection = dir
+            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        // Helper: Circular 44dp Avatar with optional online indicator dot
+        fun createAvatarView(
+            userKey: String,
+            displayName: String,
+            avatarBase64: String = "",
+            showPresenceDot: Boolean = false,
+            isOnline: Boolean = false
+        ): FrameLayout {
+            val wrap = FrameLayout(context).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) }
+            }
+            val initial = displayName.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "R" }
+            val tvInitial = TextView(context).apply {
+                setBackgroundResource(R.drawable.wt_bg_avatar_circle)
+                text = initial
+                setTextColor(Color.WHITE)
+                textSize = 15.5f
+                typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                layoutParams = FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER)
+            }
+            val ivAvatar = ImageView(context).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                visibility = View.GONE
+                outlineProvider = object : ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: Outline) {
+                        outline.setOval(0, 0, view.width, view.height)
+                    }
+                }
+                clipToOutline = true
+                layoutParams = FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER)
+            }
+            wrap.addView(tvInitial)
+            wrap.addView(ivAvatar)
+            if (showPresenceDot) {
+                wrap.addView(View(context).apply {
+                    setBackgroundResource(if (isOnline) R.drawable.wt_bg_online_dot else R.drawable.wt_bg_offline_dot)
+                    layoutParams = FrameLayout.LayoutParams(dp(12), dp(12), Gravity.BOTTOM or Gravity.END)
+                })
+            }
+            if (avatarBase64.isNotBlank()) {
+                AvatarStorageHelper.loadBase64OrRemoteAvatar(
+                    context = context,
+                    userKey = userKey,
+                    avatarBase64 = avatarBase64,
+                    ivPhoto = ivAvatar,
+                    tvFallback = tvInitial,
+                    fallbackText = initial
+                )
+            } else {
+                AvatarStorageHelper.loadAvatarInto(
+                    context = context,
+                    userKey = userKey,
+                    ivPhoto = ivAvatar,
+                    tvFallback = tvInitial,
+                    fallbackText = initial
+                )
+            }
+            return wrap
+        }
+
+        // Helper: Uniform compact action pill button
+        fun makeActionPill(
+            label: String,
+            bgRes: Int,
+            textColorHex: String = "#FFFFFF",
+            minWidthDp: Int = 66,
+            marginEndDp: Int = 0,
+            onClick: (TextView) -> Unit
+        ): TextView = TextView(context).apply {
+            text = label
+            setTextColor(Color.parseColor(textColorHex))
+            textSize = 11.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            minWidth = dp(minWidthDp)
+            setBackgroundResource(bgRes)
+            setPadding(dp(12), 0, dp(12), 0)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply {
+                if (marginEndDp > 0) marginEnd = dp(marginEndDp)
+            }
+            setOnClickListener { onClick(this) }
+        }
+
+        // Helper: Base row card
+        fun createRowCard(): LinearLayout = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = dir
+            setBackgroundResource(R.drawable.wt_bg_glass_card)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+        }
+
         fun styleTabs() {
             val all = listOf(tabFriends, tabRequests, tabInvites)
             all.forEachIndexed { idx, tv ->
                 val active = idx == currentTab
-                tv.setBackgroundResource(if (active) R.drawable.wt_bg_chip_active else R.drawable.wt_bg_chip_inactive)
-                tv.setTextColor(if (active) Color.WHITE else Color.parseColor("#B0BACB"))
+                tv.setBackgroundResource(if (active) R.drawable.wt_bg_lang_pill_active else 0)
+                tv.setTextColor(if (active) Color.WHITE else Color.parseColor("#94A3B8"))
             }
             val onlineCount = latestSnapshot.friends.count { it.isOnline }
             val fLbl = context.getString(R.string.friends_tab_friends)
@@ -181,15 +341,35 @@ object FriendsBottomSheet {
             tabInvites.text = if (latestSnapshot.roomInvites.isNotEmpty()) "$iLbl (${latestSnapshot.roomInvites.size})" else iLbl
         }
 
-        fun addEmptyView(msg: String) {
-            listContainer.addView(TextView(context).apply {
+        fun addEmptyView(iconRes: Int, msg: String) {
+            val box = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setBackgroundResource(R.drawable.wt_bg_glass_card)
+                setPadding(dp(20), dp(28), dp(20), dp(28))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6) }
+            }
+            val iconCircle = FrameLayout(context).apply {
+                setBackgroundResource(R.drawable.wt_bg_circle_glass)
+                layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)).apply { bottomMargin = dp(10) }
+            }
+            iconCircle.addView(ImageView(context).apply {
+                setImageResource(iconRes)
+                setColorFilter(Color.parseColor("#93C5FD"))
+                layoutParams = FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER)
+            })
+            box.addView(iconCircle)
+            box.addView(TextView(context).apply {
                 text = msg
                 setTextColor(Color.parseColor("#8D99AE"))
                 textSize = 13f
                 typeface = fontRegular ?: Typeface.DEFAULT
                 gravity = Gravity.CENTER
-                setPadding(dp(16), dp(36), dp(16), dp(36))
             })
+            listContainer.addView(box)
         }
 
         lateinit var renderList: () -> Unit
@@ -202,145 +382,103 @@ object FriendsBottomSheet {
             when (currentTab) {
                 0 -> {
                     if (latestSnapshot.friends.isEmpty()) {
-                        addEmptyView(context.getString(R.string.friends_empty_list))
+                        addEmptyView(R.drawable.ic_wt_people, context.getString(R.string.friends_empty_list))
                     } else {
-                        for (f in latestSnapshot.friends) {
-                            val card = LinearLayout(context).apply {
-                                orientation = LinearLayout.HORIZONTAL
-                                gravity = Gravity.CENTER_VERTICAL
-                                setBackgroundResource(R.drawable.wt_bg_glass_card)
-                                setPadding(dp(14), dp(11), dp(14), dp(11))
-                                layoutParams = LinearLayout.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.WRAP_CONTENT
-                                ).apply { bottomMargin = dp(8) }
-                            }
-
-                            // Avatar photo (circular) + fallback initial + online indicator dot
-                            val avatarWrap = FrameLayout(context).apply {
-                                layoutParams = LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(12) }
-                            }
-                            val tvInitial = TextView(context).apply {
-                                setBackgroundResource(R.drawable.wt_bg_avatar_circle)
-                                text = f.displayName.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "F" }
-                                setTextColor(Color.WHITE)
-                                textSize = 15f
-                                typeface = fontBold ?: Typeface.DEFAULT_BOLD
-                                gravity = Gravity.CENTER
-                                layoutParams = FrameLayout.LayoutParams(dp(40), dp(40))
-                            }
-                            val ivAvatar = android.widget.ImageView(context).apply {
-                                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-                                visibility = View.GONE
-                                outlineProvider = object : android.view.ViewOutlineProvider() {
-                                    override fun getOutline(view: View, outline: android.graphics.Outline) {
-                                        outline.setOval(0, 0, view.width, view.height)
-                                    }
-                                }
-                                clipToOutline = true
-                                layoutParams = FrameLayout.LayoutParams(dp(40), dp(40))
-                            }
-                            avatarWrap.addView(tvInitial)
-                            avatarWrap.addView(ivAvatar)
-                            avatarWrap.addView(View(context).apply {
-                                setBackgroundResource(if (f.isOnline) R.drawable.wt_bg_online_dot else R.drawable.wt_bg_offline_dot)
-                                layoutParams = FrameLayout.LayoutParams(dp(12), dp(12), Gravity.BOTTOM or Gravity.END)
-                            })
-                            com.primeott.app.presentation.auth.AvatarStorageHelper.loadBase64OrRemoteAvatar(
-                                context = context,
+                        val sortedFriends = latestSnapshot.friends.sortedWith(
+                            compareByDescending<FriendEntry> { it.isOnline }
+                                .thenByDescending { it.activeRoomCode.isNotEmpty() }
+                                .thenBy { it.displayName.lowercase(Locale.ROOT) }
+                        )
+                        for (f in sortedFriends) {
+                            val card = createRowCard()
+                            val avatarWrap = createAvatarView(
                                 userKey = f.username,
+                                displayName = f.displayName,
                                 avatarBase64 = f.avatarBase64,
-                                ivPhoto = ivAvatar,
-                                tvFallback = tvInitial,
-                                fallbackText = f.displayName.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "F" }
+                                showPresenceDot = true,
+                                isOnline = f.isOnline
                             )
 
                             val textCol = LinearLayout(context).apply {
                                 orientation = LinearLayout.VERTICAL
-                                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                                layoutDirection = dir
+                                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                                    marginEnd = dp(10)
+                                }
                             }
-                            textCol.addView(TextView(context).apply {
-                                text = f.displayName
-                                setTextColor(Color.WHITE)
-                                textSize = 14f
-                                typeface = fontBold ?: Typeface.DEFAULT_BOLD
-                                maxLines = 1
-                                ellipsize = TextUtils.TruncateAt.END
-                            })
+                            textCol.addView(makeStartText(f.displayName, "#FFFFFF", 14f, bold = true))
+
                             val statusText = when {
                                 f.isOnline && f.activeRoomCode.isNotEmpty() -> context.getString(R.string.friends_in_room, f.activeRoomCode)
                                 f.isOnline -> context.getString(R.string.friends_online)
                                 else -> context.getString(R.string.friends_offline)
                             }
-                            textCol.addView(TextView(context).apply {
-                                text = statusText
-                                setTextColor(Color.parseColor(if (f.isOnline) "#10B981" else "#64748B"))
-                                textSize = 11.5f
-                                typeface = fontRegular ?: Typeface.DEFAULT
+                            val statusColor = when {
+                                f.isOnline && f.activeRoomCode.isNotEmpty() -> "#FBBF24"
+                                f.isOnline -> "#10B981"
+                                else -> "#7C889B"
+                            }
+                            val subLine = if (!f.displayName.equals(f.username, ignoreCase = true) && f.username.isNotBlank()) {
+                                "$statusText • @${f.username}"
+                            } else {
+                                statusText
+                            }
+                            textCol.addView(makeStartText(subLine, statusColor, 11.5f, bold = false).apply {
+                                setPadding(0, dp(2), 0, 0)
                             })
 
                             card.addView(avatarWrap)
                             card.addView(textCol)
 
                             if (!activeRoomCode.isNullOrBlank()) {
-                                card.addView(TextView(context).apply {
-                                    text = context.getString(R.string.common_invite)
-                                    setTextColor(Color.WHITE)
-                                    textSize = 12f
-                                    typeface = fontBold ?: Typeface.DEFAULT_BOLD
-                                    setBackgroundResource(R.drawable.wt_bg_btn_crimson)
-                                    setPadding(dp(14), dp(7), dp(14), dp(7))
-                                    setOnClickListener {
-                                        isEnabled = false
-                                        text = context.getString(R.string.common_sent)
-                                        scope.launch {
-                                            val (ok, msg) = FriendsManager.sendRoomInvite(
-                                                context = context,
-                                                toUsername = f.username,
-                                                roomCode = activeRoomCode,
-                                                roomName = activeRoomName,
-                                                streamTitle = activeStreamTitle
-                                            )
-                                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                                            if (!ok) {
-                                                isEnabled = true
-                                                text = context.getString(R.string.common_invite)
-                                            }
+                                card.addView(makeActionPill(
+                                    label = context.getString(R.string.common_invite),
+                                    bgRes = R.drawable.wt_bg_btn_crimson,
+                                    minWidthDp = 70
+                                ) { btn ->
+                                    btn.isEnabled = false
+                                    btn.text = context.getString(R.string.common_sent)
+                                    scope.launch {
+                                        val (ok, msg) = FriendsManager.sendRoomInvite(
+                                            context = context,
+                                            toUsername = f.username,
+                                            roomCode = activeRoomCode,
+                                            roomName = activeRoomName,
+                                            streamTitle = activeStreamTitle
+                                        )
+                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                        if (!ok) {
+                                            btn.isEnabled = true
+                                            btn.text = context.getString(R.string.common_invite)
                                         }
                                     }
                                 })
                             } else if (f.isOnline && f.activeRoomCode.isNotEmpty()) {
-                                card.addView(TextView(context).apply {
-                                    text = context.getString(R.string.common_join)
-                                    setTextColor(Color.WHITE)
-                                    textSize = 12f
-                                    typeface = fontBold ?: Typeface.DEFAULT_BOLD
-                                    setBackgroundResource(R.drawable.wt_bg_btn_crimson)
-                                    setPadding(dp(14), dp(7), dp(14), dp(7))
-                                    setOnClickListener {
-                                        sheet.dismiss()
-                                        if (onJoinRoomCode != null) {
-                                            onJoinRoomCode(f.activeRoomCode)
-                                        } else {
-                                            context.startActivity(Intent(context, WatchRoomActivity::class.java).apply {
-                                                putExtra(WatchRoomActivity.EXTRA_ROOM_CODE, f.activeRoomCode)
-                                            })
-                                        }
+                                card.addView(makeActionPill(
+                                    label = context.getString(R.string.common_join),
+                                    bgRes = R.drawable.wt_bg_btn_crimson,
+                                    minWidthDp = 70
+                                ) {
+                                    sheet.dismiss()
+                                    if (onJoinRoomCode != null) {
+                                        onJoinRoomCode(f.activeRoomCode)
+                                    } else {
+                                        context.startActivity(Intent(context, WatchRoomActivity::class.java).apply {
+                                            putExtra(WatchRoomActivity.EXTRA_ROOM_CODE, f.activeRoomCode)
+                                        })
                                     }
                                 })
                             } else {
-                                card.addView(TextView(context).apply {
-                                    text = context.getString(R.string.common_delete)
-                                    setTextColor(Color.parseColor("#FF8A80"))
-                                    textSize = 11.5f
-                                    typeface = fontBold ?: Typeface.DEFAULT_BOLD
-                                    setBackgroundResource(R.drawable.wt_bg_btn_glass)
-                                    setPadding(dp(12), dp(6), dp(12), dp(6))
-                                    setOnClickListener {
-                                        scope.launch {
-                                            FriendsManager.removeFriend(context, f.username)
-                                            reloadData()
-                                        }
+                                card.addView(makeActionPill(
+                                    label = context.getString(R.string.common_delete),
+                                    bgRes = R.drawable.wt_bg_btn_glass,
+                                    textColorHex = "#FF8A80",
+                                    minWidthDp = 64
+                                ) {
+                                    scope.launch {
+                                        FriendsManager.removeFriend(context, f.username)
+                                        reloadData()
                                     }
                                 })
                             }
@@ -351,70 +489,58 @@ object FriendsBottomSheet {
                 }
                 1 -> {
                     if (latestSnapshot.incomingRequests.isEmpty()) {
-                        addEmptyView(context.getString(R.string.friends_empty_requests))
+                        addEmptyView(R.drawable.ic_auth_user, context.getString(R.string.friends_empty_requests))
                     } else {
                         for (req in latestSnapshot.incomingRequests) {
-                            val card = LinearLayout(context).apply {
-                                orientation = LinearLayout.HORIZONTAL
-                                gravity = Gravity.CENTER_VERTICAL
-                                setBackgroundResource(R.drawable.wt_bg_glass_card)
-                                setPadding(dp(14), dp(11), dp(14), dp(11))
-                                layoutParams = LinearLayout.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.WRAP_CONTENT
-                                ).apply { bottomMargin = dp(8) }
-                            }
+                            val card = createRowCard()
+                            val avatarWrap = createAvatarView(
+                                userKey = req.fromUsername,
+                                displayName = req.fromDisplayName,
+                                showPresenceDot = false
+                            )
                             val textCol = LinearLayout(context).apply {
                                 orientation = LinearLayout.VERTICAL
-                                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                                layoutDirection = dir
+                                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                                    marginEnd = dp(10)
+                                }
                             }
-                            textCol.addView(TextView(context).apply {
-                                text = req.fromDisplayName
-                                setTextColor(Color.WHITE)
-                                textSize = 14f
-                                typeface = fontBold ?: Typeface.DEFAULT_BOLD
-                            })
-                            textCol.addView(TextView(context).apply {
-                                text = context.getString(R.string.friends_req_sub, req.fromUsername)
-                                setTextColor(Color.parseColor("#93C5FD"))
-                                textSize = 11.5f
-                                typeface = fontRegular ?: Typeface.DEFAULT
-                            })
+                            textCol.addView(makeStartText(req.fromDisplayName, "#FFFFFF", 14f, bold = true))
+                            textCol.addView(makeStartText(
+                                context.getString(R.string.friends_req_sub, req.fromUsername),
+                                "#93C5FD",
+                                11.5f,
+                                bold = false
+                            ).apply { setPadding(0, dp(2), 0, 0) })
 
-                            val btnAccept = TextView(context).apply {
-                                text = context.getString(R.string.friends_accept)
-                                setTextColor(Color.WHITE)
-                                textSize = 12f
-                                typeface = fontBold ?: Typeface.DEFAULT_BOLD
-                                setBackgroundResource(R.drawable.wt_bg_btn_green)
-                                setPadding(dp(14), dp(7), dp(14), dp(7))
-                                layoutParams = LinearLayout.LayoutParams(
-                                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                                    ViewGroup.LayoutParams.WRAP_CONTENT
-                                ).apply { marginEnd = dp(6) }
-                                setOnClickListener {
-                                    scope.launch {
-                                        val (_, msg) = FriendsManager.respondToRequest(context, req.fromUsername, true)
-                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                                        reloadData()
-                                    }
+                            val btnAccept = makeActionPill(
+                                label = context.getString(R.string.friends_accept),
+                                bgRes = R.drawable.wt_bg_btn_green,
+                                textColorHex = "#FFFFFF",
+                                minWidthDp = 58,
+                                marginEndDp = 6
+                            ) {
+                                scope.launch {
+                                    val (_, msg) = FriendsManager.respondToRequest(context, req.fromUsername, true)
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                    reloadData()
                                 }
                             }
-                            val btnReject = TextView(context).apply {
-                                text = context.getString(R.string.friends_reject)
-                                setTextColor(Color.parseColor("#FF8A80"))
-                                textSize = 12f
-                                typeface = fontBold ?: Typeface.DEFAULT_BOLD
-                                setBackgroundResource(R.drawable.wt_bg_btn_glass)
-                                setPadding(dp(12), dp(7), dp(12), dp(7))
-                                setOnClickListener {
-                                    scope.launch {
-                                        val (_, msg) = FriendsManager.respondToRequest(context, req.fromUsername, false)
-                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                                        reloadData()
-                                    }
+                            val btnReject = makeActionPill(
+                                label = context.getString(R.string.friends_reject),
+                                bgRes = R.drawable.wt_bg_btn_glass,
+                                textColorHex = "#FF8A80",
+                                minWidthDp = 54
+                            ) {
+                                scope.launch {
+                                    val (_, msg) = FriendsManager.respondToRequest(context, req.fromUsername, false)
+                                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                    reloadData()
                                 }
                             }
+
+                            card.addView(avatarWrap)
                             card.addView(textCol)
                             card.addView(btnAccept)
                             card.addView(btnReject)
@@ -424,57 +550,79 @@ object FriendsBottomSheet {
                 }
                 2 -> {
                     if (latestSnapshot.roomInvites.isEmpty()) {
-                        addEmptyView(context.getString(R.string.friends_empty_invites))
+                        addEmptyView(R.drawable.ic_wt_movie, context.getString(R.string.friends_empty_invites))
                     } else {
                         for (inv in latestSnapshot.roomInvites) {
-                            val card = LinearLayout(context).apply {
-                                orientation = LinearLayout.HORIZONTAL
-                                gravity = Gravity.CENTER_VERTICAL
-                                setBackgroundResource(R.drawable.wt_bg_glass_card)
-                                setPadding(dp(14), dp(12), dp(14), dp(12))
-                                layoutParams = LinearLayout.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.WRAP_CONTENT
-                                ).apply { bottomMargin = dp(8) }
-                            }
+                            val card = createRowCard()
+                            val avatarWrap = createAvatarView(
+                                userKey = inv.fromUsername.ifBlank { inv.fromDisplayName },
+                                displayName = inv.fromDisplayName,
+                                showPresenceDot = true,
+                                isOnline = true
+                            )
                             val textCol = LinearLayout(context).apply {
                                 orientation = LinearLayout.VERTICAL
-                                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                                layoutDirection = dir
+                                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                                    marginEnd = dp(10)
+                                }
                             }
-                            textCol.addView(TextView(context).apply {
-                                text = context.getString(R.string.friends_invited_you, inv.fromDisplayName)
-                                setTextColor(Color.WHITE)
-                                textSize = 13.5f
-                                typeface = fontBold ?: Typeface.DEFAULT_BOLD
-                            })
-                            textCol.addView(TextView(context).apply {
-                                text = "${inv.roomName} • #${inv.roomCode}"
-                                setTextColor(Color.parseColor("#93C5FD"))
-                                textSize = 11.5f
-                                typeface = fontRegular ?: Typeface.DEFAULT
+                            textCol.addView(makeStartText(
+                                context.getString(R.string.friends_invited_you, inv.fromDisplayName),
+                                "#FFFFFF",
+                                13.5f,
+                                bold = true
+                            ))
+                            val roomSub = buildString {
+                                append(inv.roomName.ifBlank { "#${inv.roomCode}" })
+                                if (inv.streamTitle.isNotBlank()) {
+                                    append(" • ")
+                                    append(inv.streamTitle)
+                                } else {
+                                    append(" • #")
+                                    append(inv.roomCode)
+                                }
+                            }
+                            textCol.addView(makeStartText(roomSub, "#93C5FD", 11.5f, bold = false).apply {
+                                setPadding(0, dp(2), 0, 0)
                             })
 
-                            val btnJoin = TextView(context).apply {
-                                text = context.getString(R.string.common_join_now)
-                                setTextColor(Color.WHITE)
+                            val btnJoin = makeActionPill(
+                                label = context.getString(R.string.common_join),
+                                bgRes = R.drawable.wt_bg_btn_crimson,
+                                minWidthDp = 64,
+                                marginEndDp = 6
+                            ) {
+                                scope.launch { FriendsManager.dismissRoomInvite(context, inv.inviteId) }
+                                sheet.dismiss()
+                                if (onJoinRoomCode != null) {
+                                    onJoinRoomCode(inv.roomCode)
+                                } else {
+                                    context.startActivity(Intent(context, WatchRoomActivity::class.java).apply {
+                                        putExtra(WatchRoomActivity.EXTRA_ROOM_CODE, inv.roomCode)
+                                    })
+                                }
+                            }
+                            val btnDismiss = TextView(context).apply {
+                                text = "✕"
+                                setTextColor(Color.parseColor("#94A3B8"))
                                 textSize = 12f
-                                typeface = fontBold ?: Typeface.DEFAULT_BOLD
-                                setBackgroundResource(R.drawable.wt_bg_btn_crimson)
-                                setPadding(dp(14), dp(7), dp(14), dp(7))
+                                gravity = Gravity.CENTER
+                                setBackgroundResource(R.drawable.wt_bg_btn_glass)
+                                layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
                                 setOnClickListener {
-                                    scope.launch { FriendsManager.dismissRoomInvite(context, inv.inviteId) }
-                                    sheet.dismiss()
-                                    if (onJoinRoomCode != null) {
-                                        onJoinRoomCode(inv.roomCode)
-                                    } else {
-                                        context.startActivity(Intent(context, WatchRoomActivity::class.java).apply {
-                                            putExtra(WatchRoomActivity.EXTRA_ROOM_CODE, inv.roomCode)
-                                        })
+                                    scope.launch {
+                                        FriendsManager.dismissRoomInvite(context, inv.inviteId)
+                                        reloadData()
                                     }
                                 }
                             }
+
+                            card.addView(avatarWrap)
                             card.addView(textCol)
                             card.addView(btnJoin)
+                            card.addView(btnDismiss)
                             listContainer.addView(card)
                         }
                     }
@@ -498,7 +646,7 @@ object FriendsBottomSheet {
         btnSendReq.setOnClickListener {
             val target = etAddFriend.text.toString().trim()
             if (target.isEmpty()) {
-                Toast.makeText(context, "أدخل اسم مستخدم أو إيميل صديقك", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.friends_add_hint), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             btnSendReq.isEnabled = false
