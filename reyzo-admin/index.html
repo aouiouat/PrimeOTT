@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>REYZO Admin — لوحة التحكم المركزية</title>
+  <meta name="description" content="REYZO Control Center — إدارة المستخدمين، الإعدادات عن بُعد، الغرف المباشرة، والمحتوى." />
+  <meta name="theme-color" content="#07090F" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <!-- ==================== AUTH SCREEN ==================== -->
+  <section id="authView" class="auth-screen">
+    <div class="auth-shell">
+      <div class="auth-topbar">
+        <div class="brand-mark" dir="ltr">
+          <span class="brand-logo">REY<span>ZO</span></span>
+          <span class="brand-sub">ADMIN</span>
+        </div>
+        <div class="lang-switcher" role="group" aria-label="Language">
+          <button type="button" class="lang-btn" data-lang="ar">العربية</button>
+          <button type="button" class="lang-btn" data-lang="en">EN</button>
+          <button type="button" class="lang-btn" data-lang="fr">FR</button>
+        </div>
+      </div>
+
+      <div class="auth-card">
+        <div class="auth-header">
+          <h1 data-i18n="auth_title">لوحة تحكم REYZO</h1>
+          <p data-i18n="auth_subtitle">تسجيل دخول المشرفين والمالك للتحكم الكامل بالتطبيق</p>
+        </div>
+
+        <div class="auth-tabs" role="tablist">
+          <button type="button" id="tabBtnLogin" class="auth-tab active" data-i18n="auth_tab_login">تسجيل الدخول</button>
+          <button type="button" id="tabBtnOwner" class="auth-tab" data-i18n="auth_tab_owner">تفعيل حساب المالك</button>
+        </div>
+
+        <div id="authAlert" class="inline-alert hidden" role="alert"></div>
+
+        <!-- Login Form -->
+        <form id="loginForm" class="auth-form">
+          <div class="field">
+            <label for="loginIdentifier" data-i18n="auth_identifier_label">البريد الإلكتروني أو اسم المستخدم</label>
+            <input id="loginIdentifier" type="text" autocomplete="username" required placeholder="reyzonsupport@gmail.com" />
+          </div>
+          <div class="field">
+            <label for="loginPassword" data-i18n="auth_password_label">كلمة المرور</label>
+            <input id="loginPassword" type="password" autocomplete="current-password" required placeholder="••••••••" />
+          </div>
+          <button type="submit" id="btnLoginSubmit" class="btn btn-primary btn-full" data-i18n="auth_login_btn">
+            دخول إلى لوحة التحكم
+          </button>
+        </form>
+
+        <!-- Owner First-Time OTP Activation Form -->
+        <form id="ownerForm" class="auth-form hidden">
+          <p class="helper-note" data-i18n="owner_help">
+            للمالك الرئيسي (SUPER_ADMIN): أدخل بريدك المعتمد لاستلام رمز تحقق من 6 أرقام وتعيين كلمة مرور لوحة التحكم بأمان.
+          </p>
+          <div class="field">
+            <label for="ownerEmail" data-i18n="owner_email_label">بريد المالك الرئيسي</label>
+            <div class="input-row">
+              <input id="ownerEmail" type="email" required value="reyzonsupport@gmail.com" dir="ltr" />
+              <button type="button" id="btnOwnerSendCode" class="btn btn-secondary" data-i18n="owner_send_code">إرسال الرمز</button>
+            </div>
+          </div>
+
+          <div id="ownerStep2" class="owner-step2 hidden">
+            <div class="field">
+              <label for="ownerCode" data-i18n="owner_code_label">رمز التحقق (6 أرقام)</label>
+              <input id="ownerCode" type="text" inputmode="numeric" maxlength="6" placeholder="123456" dir="ltr" class="mono-input" />
+            </div>
+            <div class="field">
+              <label for="ownerFullName" data-i18n="owner_name_label">الاسم المعروض</label>
+              <input id="ownerFullName" type="text" value="REYZO Owner" />
+            </div>
+            <div class="field">
+              <label for="ownerNewPassword" data-i18n="owner_pass_label">كلمة المرور الجديدة (8 أحرف على الأقل)</label>
+              <input id="ownerNewPassword" type="password" minlength="8" placeholder="••••••••" />
+            </div>
+            <button type="submit" id="btnOwnerActivate" class="btn btn-primary btn-full" data-i18n="owner_activate_btn">
+              تفعيل حساب SUPER_ADMIN والدخول
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <footer class="auth-footer">
+        <span>REYZO Cloud Core • Zero-KV D1 + Durable Objects</span>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ==================== ADMIN APP SHELL ==================== -->
+  <div id="appShell" class="app-shell hidden">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
+
+    <!-- Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="Sidebar Navigation">
+      <div class="sidebar-brand">
+        <div class="brand-mark" dir="ltr">
+          <span class="brand-logo">REY<span>ZO</span></span>
+          <span class="brand-sub">ADMIN</span>
+        </div>
+        <button type="button" id="btnCloseSidebar" class="icon-btn mobile-only" aria-label="Close menu">✕</button>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="nav-group-label" data-i18n="nav_core">الإدارة الأساسية</div>
+        <button type="button" class="nav-item active" data-view="dashboard">
+          <span class="nav-icon">◈</span>
+          <span data-i18n="nav_dashboard">لوحة الإحصائيات</span>
+        </button>
+        <button type="button" class="nav-item" data-view="users">
+          <span class="nav-icon">◎</span>
+          <span data-i18n="nav_users">المستخدمون</span>
+        </button>
+        <button type="button" class="nav-item" data-view="config">
+          <span class="nav-icon">⚙</span>
+          <span data-i18n="nav_config">إعدادات التطبيق</span>
+        </button>
+        <button type="button" class="nav-item" data-view="audit">
+          <span class="nav-icon">⛨</span>
+          <span data-i18n="nav_audit">سجل العمليات</span>
+        </button>
+
+        <div class="nav-group-label" data-i18n="nav_upcoming">المراحل القادمة</div>
+        <button type="button" class="nav-item" data-view="content">
+          <span class="nav-icon">▶</span>
+          <span data-i18n="nav_content">إدارة المحتوى</span>
+          <span class="phase-tag">P2</span>
+        </button>
+        <button type="button" class="nav-item" data-view="rooms">
+          <span class="nav-icon">◉</span>
+          <span data-i18n="nav_rooms">الغرف النشطة</span>
+          <span class="phase-tag">P3</span>
+        </button>
+        <button type="button" class="nav-item" data-view="notifications">
+          <span class="nav-icon">◬</span>
+          <span data-i18n="nav_notifications">الإشعارات</span>
+          <span class="phase-tag">P3</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="admin-profile">
+          <div id="sidebarAvatar" class="avatar-circle">R</div>
+          <div class="admin-meta">
+            <div id="sidebarAdminName" class="admin-name">—</div>
+            <div id="sidebarAdminRole" class="role-badge role-super">—</div>
+          </div>
+        </div>
+        <button type="button" id="btnLogout" class="btn btn-ghost btn-full" data-i18n="btn_logout">تسجيل الخروج</button>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-start">
+          <button type="button" id="btnOpenSidebar" class="icon-btn mobile-only" aria-label="Open menu">☰</button>
+          <div>
+            <h1 id="pageTitle" class="page-title" data-i18n="nav_dashboard">لوحة الإحصائيات</h1>
+            <p id="pageSubtitle" class="page-subtitle" data-i18n="dash_subtitle">مراقبة حية لـ reyzo-api وقاعدة D1 والـ Presence</p>
+          </div>
+        </div>
+        <div class="topbar-end">
+          <div id="liveStatusPill" class="status-pill status-ok">
+            <span class="dot"></span>
+            <span data-i18n="status_connected">متصل بـ reyzo-api</span>
+          </div>
+          <div class="lang-switcher compact" role="group" aria-label="Language">
+            <button type="button" class="lang-btn" data-lang="ar">AR</button>
+            <button type="button" class="lang-btn" data-lang="en">EN</button>
+            <button type="button" class="lang-btn" data-lang="fr">FR</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="main-content">
+        <!-- VIEW 1: DASHBOARD -->
+        <section id="view-dashboard" class="view-section active">
+          <div class="toolbar">
+            <div class="toolbar-info">
+              <span id="lastUpdatedLabel" class="muted-text">—</span>
+            </div>
+            <div class="toolbar-actions">
+              <label class="toggle-inline">
+                <input type="checkbox" id="autoRefreshToggle" checked />
+                <span data-i18n="dash_auto_refresh">تحديث تلقائي (15ث)</span>
+              </label>
+              <button type="button" id="btnRefreshDash" class="btn btn-secondary" data-i18n="btn_refresh">تحديث</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid">
+            <article class="kpi-card">
+              <div class="kpi-label" data-i18n="kpi_total_users">إجمالي المستخدمين</div>
+              <div id="kpiTotalUsers" class="kpi-value">—</div>
+              <div id="kpiNewUsers" class="kpi-meta">—</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label" data-i18n="kpi_online_now">نشطون الآن (DO Presence)</div>
+              <div id="kpiOnlineNow" class="kpi-value accent-green">—</div>
+              <div id="kpiActive24h" class="kpi-meta">—</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label" data-i18n="kpi_active_rooms">الغرف المفتوحة</div>
+              <div id="kpiActiveRooms" class="kpi-value accent-red">—</div>
+              <div id="kpiRoomViewers" class="kpi-meta">—</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-label" data-i18n="kpi_system_state">حالة التطبيق والأمان</div>
+              <div id="kpiBannedUsers" class="kpi-value accent-amber">—</div>
+              <div id="kpiSystemBadges" class="kpi-meta">—</div>
+            </article>
+          </div>
+
+          <div class="split-grid">
+            <div class="panel">
+              <div class="panel-header">
+                <h2 data-i18n="dash_online_list">المتصلون حالياً</h2>
+                <span id="onlineCountBadge" class="count-chip">0</span>
+              </div>
+              <div id="onlineUsersList" class="list-stack">
+                <div class="empty-state" data-i18n="empty_online">لا يوجد مستخدمون متصلون حالياً</div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h2 data-i18n="dash_recent_audit">آخر العمليات الإدارية</h2>
+                <button type="button" class="link-btn" data-jump="audit" data-i18n="btn_view_all">عرض الكل</button>
+              </div>
+              <div id="dashAuditList" class="list-stack">
+                <div class="empty-state" data-i18n="empty_audit">لا توجد عمليات مسجّلة بعد</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: USERS MANAGEMENT -->
+        <section id="view-users" class="view-section hidden">
+          <div class="panel">
+            <div class="filters-bar">
+              <input id="usersSearchInput" type="search" class="search-input" data-i18n-placeholder="users_search_ph" placeholder="بحث بالاسم، اسم المستخدم، أو البريد..." />
+              <select id="usersRoleFilter" class="select-input">
+                <option value="ALL" data-i18n="filter_all_roles">كل الرتب</option>
+                <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+                <option value="ADMIN">ADMIN</option>
+                <option value="MODERATOR">MODERATOR</option>
+                <option value="USER">USER</option>
+              </select>
+              <select id="usersStatusFilter" class="select-input">
+                <option value="ALL" data-i18n="filter_all_status">كل الحالات</option>
+                <option value="ACTIVE" data-i18n="status_active">نشط</option>
+                <option value="BANNED" data-i18n="status_banned">محظور</option>
+              </select>
+              <button type="button" id="btnReloadUsers" class="btn btn-secondary" data-i18n="btn_refresh">تحديث</button>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="col_user">المستخدم</th>
+                    <th data-i18n="col_role">الرتبة</th>
+                    <th data-i18n="col_status">الحالة</th>
+                    <th data-i18n="col_auth">المصادقة</th>
+                    <th data-i18n="col_dates">آخر دخول / التسجيل</th>
+                    <th data-i18n="col_actions">إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="usersTableBody">
+                  <tr><td colspan="6" class="empty-cell">...</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="pagination-bar">
+              <span id="usersPaginationInfo" class="muted-text">—</span>
+              <div class="pagination-btns">
+                <button type="button" id="btnUsersPrev" class="btn btn-secondary btn-sm" data-i18n="btn_prev">السابق</button>
+                <button type="button" id="btnUsersNext" class="btn btn-secondary btn-sm" data-i18n="btn_next">التالي</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: REMOTE APP CONFIG -->
+        <section id="view-config" class="view-section hidden">
+          <form id="configForm" class="config-grid">
+            <!-- Maintenance & Announcement -->
+            <div class="panel">
+              <div class="panel-header">
+                <h2 data-i18n="cfg_maintenance_title">وضع الصيانة والإعلان العام</h2>
+                <label class="switch">
+                  <input type="checkbox" id="cfgMaintenanceMode" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <p class="helper-note" data-i18n="cfg_maintenance_desc">
+                عند التفعيل، تظهر شاشة صيانة تمنع استخدام التطبيق للمستخدمين العاديين (المشرفون يتجاوزونها تلقائياً).
+              </p>
+              <div class="field">
+                <label for="cfgMaintenanceMsg" data-i18n="cfg_maintenance_msg">رسالة الصيانة</label>
+                <textarea id="cfgMaintenanceMsg" rows="3"></textarea>
+              </div>
+              <div class="field">
+                <label for="cfgAnnouncementText" data-i18n="cfg_announcement_label">شريط إعلان عام (اختياري)</label>
+                <input id="cfgAnnouncementText" type="text" placeholder="" />
+              </div>
+            </div>
+
+            <!-- Force Update -->
+            <div class="panel">
+              <div class="panel-header">
+                <h2 data-i18n="cfg_update_title">التحديث الإجباري (Force Update)</h2>
+                <label class="switch">
+                  <input type="checkbox" id="cfgForceUpdate" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="cfgMinVersionCode" data-i18n="cfg_min_ver_code">أدنى Version Code مسموح</label>
+                  <input id="cfgMinVersionCode" type="number" min="1" value="1" dir="ltr" class="mono-input" />
+                </div>
+                <div class="field">
+                  <label for="cfgLatestVersionName" data-i18n="cfg_latest_ver_name">اسم آخر نسخة</label>
+                  <input id="cfgLatestVersionName" type="text" value="2.8.0" dir="ltr" class="mono-input" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="cfgUpdateUrl" data-i18n="cfg_update_url">رابط تحميل التحديث (APK / Releases)</label>
+                <input id="cfgUpdateUrl" type="url" dir="ltr" />
+              </div>
+              <div class="field">
+                <label for="cfgUpdateMsg" data-i18n="cfg_update_msg">رسالة التحديث للمستخدم</label>
+                <textarea id="cfgUpdateMsg" rows="2"></textarea>
+              </div>
+            </div>
+
+            <!-- Feature Flags -->
+            <div class="panel">
+              <div class="panel-header">
+                <h2 data-i18n="cfg_flags_title">التحكم في الميزات عن بُعد (Feature Flags)</h2>
+              </div>
+              <div class="flag-list">
+                <div class="flag-item">
+                  <div>
+                    <div class="flag-title" data-i18n="flag_watch_together">المشاهدة الجماعية (Watch Together)</div>
+                    <div class="flag-desc" data-i18n="flag_watch_together_desc">تفعيل أو إيقاف الغرف الجماعية مؤقتاً</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="flagWatchTogether" /><span class="slider"></span></label>
+                </div>
+                <div class="flag-item">
+                  <div>
+                    <div class="flag-title" data-i18n="flag_registration">إنشاء حسابات جديدة</div>
+                    <div class="flag-desc" data-i18n="flag_registration_desc">السماح للمستخدمين الجدد بالتسجيل في التطبيق</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="flagRegistration" /><span class="slider"></span></label>
+                </div>
+                <div class="flag-item">
+                  <div>
+                    <div class="flag-title" data-i18n="flag_guest">الدخول كزائر (Guest Mode)</div>
+                    <div class="flag-desc" data-i18n="flag_guest_desc">إظهار أو إخفاء زر المتابعة كزائر</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="flagGuestMode" /><span class="slider"></span></label>
+                </div>
+                <div class="flag-item">
+                  <div>
+                    <div class="flag-title" data-i18n="flag_google">تسجيل الدخول عبر Google</div>
+                    <div class="flag-desc" data-i18n="flag_google_desc">تفعيل أو تعطيل زر المتابعة بحساب Google</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="flagGoogleSignIn" /><span class="slider"></span></label>
+                </div>
+              </div>
+            </div>
+
+            <!-- Ads, Banner & Xtream -->
+            <div class="panel">
+              <div class="panel-header">
+                <h2 data-i18n="cfg_ads_title">الإعلانات، البانر، وخادم البث</h2>
+                <label class="switch">
+                  <input type="checkbox" id="cfgAdsEnabled" />
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="cfgAdSeconds" data-i18n="cfg_ad_seconds">مدة الإعلان (ثانية)</label>
+                  <input id="cfgAdSeconds" type="number" min="0" max="60" value="10" dir="ltr" class="mono-input" />
+                </div>
+                <div class="field">
+                  <label for="cfgBannerStreamId" data-i18n="cfg_banner_stream">Stream ID للبانر</label>
+                  <input id="cfgBannerStreamId" type="text" dir="ltr" class="mono-input" />
+                </div>
+              </div>
+              <div class="field">
+                <label for="cfgAdUrl" data-i18n="cfg_ad_url">رابط الإعلان</label>
+                <input id="cfgAdUrl" type="url" dir="ltr" />
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="cfgBannerBadge" data-i18n="cfg_banner_badge">شارة البانر</label>
+                  <input id="cfgBannerBadge" type="text" />
+                </div>
+                <div class="field">
+                  <label for="cfgBannerTitle" data-i18n="cfg_banner_title">عنوان البانر</label>
+                  <input id="cfgBannerTitle" type="text" />
+                </div>
+              </div>
+              <details class="advanced-box">
+                <summary data-i18n="cfg_xtream_summary">إعدادات Xtream (اختياري — يُترك فارغاً لاستخدام الخادم الافتراضي)</summary>
+                <div class="field">
+                  <label for="cfgXtreamHost">Host URL</label>
+                  <input id="cfgXtreamHost" type="url" dir="ltr" placeholder="http://example.com:8080" />
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="cfgXtreamUser">Username</label>
+                    <input id="cfgXtreamUser" type="text" dir="ltr" />
+                  </div>
+                  <div class="field">
+                    <label for="cfgXtreamPass">Password</label>
+                    <input id="cfgXtreamPass" type="text" dir="ltr" />
+                  </div>
+                </div>
+              </details>
+            </div>
+
+            <div class="config-save-bar">
+              <span id="configUpdatedMeta" class="muted-text">—</span>
+              <button type="submit" id="btnSaveConfig" class="btn btn-primary" data-i18n="cfg_save_btn">حفظ ونشر الإعدادات فوراً</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- VIEW 4: AUDIT LOGS -->
+        <section id="view-audit" class="view-section hidden">
+          <div class="panel">
+            <div class="filters-bar">
+              <select id="auditActionFilter" class="select-input">
+                <option value="" data-i18n="audit_all_actions">كل العمليات</option>
+                <option value="OWNER_ACTIVATED">OWNER_ACTIVATED</option>
+                <option value="USER_UPDATED">USER_UPDATED</option>
+                <option value="USER_ROLE_CHANGED">USER_ROLE_CHANGED</option>
+                <option value="USER_BANNED">USER_BANNED</option>
+                <option value="USER_UNBANNED">USER_UNBANNED</option>
+                <option value="USER_DELETED">USER_DELETED</option>
+                <option value="CONFIG_UPDATED">CONFIG_UPDATED</option>
+              </select>
+              <button type="button" id="btnReloadAudit" class="btn btn-secondary" data-i18n="btn_refresh">تحديث</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="audit_col_time">الوقت</th>
+                    <th data-i18n="audit_col_admin">المشرف</th>
+                    <th data-i18n="audit_col_action">العملية</th>
+                    <th data-i18n="audit_col_target">الهدف</th>
+                    <th data-i18n="audit_col_details">التفاصيل</th>
+                  </tr>
+                </thead>
+                <tbody id="auditTableBody">
+                  <tr><td colspan="5" class="empty-cell">...</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="pagination-bar">
+              <span id="auditPaginationInfo" class="muted-text">—</span>
+              <div class="pagination-btns">
+                <button type="button" id="btnAuditPrev" class="btn btn-secondary btn-sm" data-i18n="btn_prev">السابق</button>
+                <button type="button" id="btnAuditNext" class="btn btn-secondary btn-sm" data-i18n="btn_next">التالي</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- PHASE 2/3 PREVIEW VIEWS -->
+        <section id="view-content" class="view-section hidden">
+          <div class="panel roadmap-card">
+            <span class="phase-pill">Phase 2</span>
+            <h2 data-i18n="p2_title">إدارة المحتوى والقنوات والـ VOD</h2>
+            <p data-i18n="p2_desc">جداول قاعدة البيانات (live_categories, live_channels, vod_overrides) جاهزة بالفعل على D1. سيتم تفعيل هذه الصفحة بالكامل في المرحلة 2 فور موافقتك.</p>
+          </div>
+        </section>
+
+        <section id="view-rooms" class="view-section hidden">
+          <div class="panel">
+            <div class="panel-header">
+              <h2 data-i18n="nav_rooms">الغرف النشطة</h2>
+              <span class="phase-pill">Live Preview • Phase 3 Force-Close</span>
+            </div>
+            <div id="liveRoomsPreview" class="list-stack">
+              <div class="empty-state" data-i18n="empty_rooms">لا توجد غرف مفتوحة حالياً</div>
+            </div>
+          </div>
+        </section>
+
+        <section id="view-notifications" class="view-section hidden">
+          <div class="panel roadmap-card">
+            <span class="phase-pill">Phase 3</span>
+            <h2 data-i18n="p3_notif_title">نظام الإشعارات داخل التطبيق</h2>
+            <p data-i18n="p3_notif_desc">جداول الإشعارات (notifications, notification_reads) جاهزة على D1. سيتم تفعيل الإرسال العام والموجّه في المرحلة 3.</p>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ==================== MODALS ==================== -->
+  <!-- Edit User Modal -->
+  <div id="editUserModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 data-i18n="modal_edit_user">تعديل بيانات المستخدم</h3>
+        <button type="button" class="icon-btn" data-close-modal="editUserModal">✕</button>
+      </div>
+      <form id="editUserForm" class="modal-body">
+        <input type="hidden" id="editUserId" />
+        <div class="field">
+          <label for="editFullName" data-i18n="field_fullname">الاسم الكامل</label>
+          <input id="editFullName" type="text" required />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="editUsername" data-i18n="field_username">اسم المستخدم</label>
+            <input id="editUsername" type="text" required dir="ltr" />
+          </div>
+          <div class="field">
+            <label for="editRole" data-i18n="col_role">الرتبة</label>
+            <select id="editRole" class="select-input">
+              <option value="USER">USER</option>
+              <option value="MODERATOR">MODERATOR</option>
+              <option value="ADMIN">ADMIN</option>
+              <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="editEmail" data-i18n="field_email">البريد الإلكتروني</label>
+          <input id="editEmail" type="email" required dir="ltr" />
+        </div>
+        <div class="field">
+          <label for="editNewPassword" data-i18n="field_reset_pass">تعيين كلمة مرور جديدة (اختياري)</label>
+          <input id="editNewPassword" type="password" minlength="6" placeholder="••••••" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="editUserModal" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" class="btn btn-primary" data-i18n="btn_save">حفظ التعديلات</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Ban User Modal -->
+  <div id="banUserModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="banModalTitle" data-i18n="modal_ban_user">حظر المستخدم</h3>
+        <button type="button" class="icon-btn" data-close-modal="banUserModal">✕</button>
+      </div>
+      <form id="banUserForm" class="modal-body">
+        <input type="hidden" id="banUserId" />
+        <input type="hidden" id="banTargetState" />
+        <p id="banModalTargetInfo" class="helper-note"></p>
+        <div id="banReasonWrap" class="field">
+          <label for="banReasonInput" data-i18n="field_ban_reason">سبب الحظر (يظهر للمستخدم في التطبيق)</label>
+          <textarea id="banReasonInput" rows="3" placeholder="مخالفة شروط الاستخدام..."></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="banUserModal" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" id="btnBanConfirm" class="btn btn-danger" data-i18n="btn_confirm">تأكيد</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Delete User Modal -->
+  <div id="deleteUserModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 data-i18n="modal_delete_user">حذف الحساب نهائياً</h3>
+        <button type="button" class="icon-btn" data-close-modal="deleteUserModal">✕</button>
+      </div>
+      <form id="deleteUserForm" class="modal-body">
+        <input type="hidden" id="deleteUserId" />
+        <p id="deleteModalTargetInfo" class="helper-note"></p>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="deleteUserModal" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" class="btn btn-danger" data-i18n="btn_delete_confirm">حذف نهائي</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
