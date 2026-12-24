@@ -489,30 +489,175 @@ class WatchRoomPlayerUI(
         }
     }
 
-    fun toggleFullscreen(enterFullscreen: Boolean) {
-        val act = hostActivity ?: return
-        isFullscreenPlayer = enterFullscreen
-        btnAppFullscreenToggle.setImageDrawable(VectorIcons.createFullscreenIcon(hostContext, isFullscreen = enterFullscreen))
+    private var savedMarginStart = -1
+    private var savedMarginEnd = -1
+    private var fullscreenChatToastView: LinearLayout? = null
+    private var fullscreenChatToastText: TextView? = null
+    private val hideFullscreenChatToastRunnable = Runnable {
+        fullscreenChatToastView?.let { toast ->
+            toast.animate().cancel()
+            toast.animate()
+                .alpha(0f)
+                .setDuration(320L)
+                .withEndAction { toast.visibility = View.GONE }
+                .start()
+        }
+    }
 
-        val lp = playerFrameContainer.layoutParams
-        if (lp != null && originalPlayerHeightPx == 0 && lp.height > 0) {
-            originalPlayerHeightPx = lp.height
+    fun showFullscreenChatNotification(senderName: String, messageText: String) {
+        if (!isFullscreenPlayer || isDestroyed) return
+        val toast = fullscreenChatToastView ?: run {
+            val dp = { v: Int -> WatchRoomUtils.dp(hostContext, v) }
+            val pill = LinearLayout(hostContext).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = WatchRoomUtils.makeRoundedBg(
+                    hostContext,
+                    Color.parseColor("#A60A0F1A"),
+                    18f,
+                    Color.parseColor("#33FFFFFF"),
+                    1f
+                )
+                setPadding(dp(10), dp(6), dp(12), dp(6))
+                elevation = dp(6).toFloat()
+                visibility = View.GONE
+                setOnClickListener { toggleFullscreen(false) }
+            }
+            val dot = View(hostContext).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor("#FF2A36"))
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginEnd = dp(7) }
+            }
+            val tv = TextView(hostContext).apply {
+                setTextColor(Color.parseColor("#F1F5F9"))
+                textSize = 11.5f
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                maxWidth = dp(220)
+            }
+            pill.addView(dot)
+            pill.addView(tv)
+            val params = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.START
+            ).apply {
+                topMargin = dp(12)
+                marginStart = dp(14)
+            }
+            playerFrameContainer.addView(pill, params)
+            fullscreenChatToastView = pill
+            fullscreenChatToastText = tv
+            pill
         }
 
+        val cleanSender = senderName.trim().take(18)
+        val cleanText = messageText.trim().replace("\n", " ")
+        fullscreenChatToastText?.text = "$cleanSender: $cleanText"
+
+        toast.removeCallbacks(hideFullscreenChatToastRunnable)
+        toast.animate().cancel()
+        toast.visibility = View.VISIBLE
+        toast.alpha = 0f
+        toast.translationY = -WatchRoomUtils.dp(hostContext, 8).toFloat()
+        toast.animate()
+            .alpha(0.92f)
+            .translationY(0f)
+            .setDuration(180L)
+            .start()
+        toast.postDelayed(hideFullscreenChatToastRunnable, 2800L)
+    }
+
+    fun toggleFullscreen(enterFullscreen: Boolean) {
+        applyFullscreenMode(enterFullscreen, changeOrientation = true)
+    }
+
+    fun applyFullscreenMode(enterFullscreen: Boolean, changeOrientation: Boolean) {
+        val act = hostActivity ?: return
+        isFullscreenPlayer = enterFullscreen
+        if (this::btnAppFullscreenToggle.isInitialized) {
+            btnAppFullscreenToggle.setImageDrawable(VectorIcons.createFullscreenIcon(hostContext, isFullscreen = enterFullscreen))
+        }
+
+        val lp = playerFrameContainer.layoutParams as? ViewGroup.MarginLayoutParams
+        if (lp != null) {
+            if (originalPlayerHeightPx == 0 && lp.height > 0) {
+                originalPlayerHeightPx = lp.height
+            }
+            if (savedMarginStart < 0) {
+                savedMarginStart = lp.marginStart
+                savedMarginEnd = lp.marginEnd
+            }
+        }
+
+        val roomTopBar = rootView.findViewById<View>(com.primeott.app.R.id.roomTopBar)
+        val roomInfoRow = rootView.findViewById<View>(com.primeott.app.R.id.roomInfoRow)
+        val participantsRow = rootView.findViewById<View>(com.primeott.app.R.id.participantsScrollRow)
+        val chatPanel = rootView.findViewById<View>(com.primeott.app.R.id.chatPanelContainer)
+
+        val insetsController = WindowInsetsControllerCompat(act.window, rootView)
+
         if (enterFullscreen) {
-            act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            if (changeOrientation) {
+                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            }
+            roomTopBar?.visibility = View.GONE
+            roomInfoRow?.visibility = View.GONE
+            participantsRow?.visibility = View.GONE
+            chatPanel?.visibility = View.GONE
+            (act as? com.primeott.app.MainActivity)?.setBottomNavVisible(false)
+
             WindowCompat.setDecorFitsSystemWindows(act.window, false)
-            WindowInsetsControllerCompat(act.window, rootView).hide(WindowInsetsCompat.Type.systemBars())
+            insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            insetsController.hide(WindowInsetsCompat.Type.systemBars())
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                val attrs = act.window.attributes
+                attrs.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                act.window.attributes = attrs
+            }
+
+            playerFrameContainer.clipToOutline = false
             if (lp != null) {
+                lp.width = ViewGroup.LayoutParams.MATCH_PARENT
                 lp.height = ViewGroup.LayoutParams.MATCH_PARENT
+                lp.marginStart = 0
+                lp.marginEnd = 0
+                lp.topMargin = 0
+                lp.bottomMargin = 0
                 playerFrameContainer.layoutParams = lp
             }
+            // Start clean without any controls cluttering the video
+            hideControlsSmoothly()
         } else {
-            act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            if (changeOrientation) {
+                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                rootView.postDelayed({
+                    if (!isDestroyed && !isFullscreenPlayer) {
+                        runCatching { act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+                    }
+                }, 1500L)
+            }
+            fullscreenChatToastView?.let {
+                it.removeCallbacks(hideFullscreenChatToastRunnable)
+                it.animate().cancel()
+                it.visibility = View.GONE
+            }
+            roomTopBar?.visibility = View.VISIBLE
+            roomInfoRow?.visibility = View.VISIBLE
+            participantsRow?.visibility = View.VISIBLE
+            chatPanel?.visibility = View.VISIBLE
+
             WindowCompat.setDecorFitsSystemWindows(act.window, true)
-            WindowInsetsControllerCompat(act.window, rootView).show(WindowInsetsCompat.Type.systemBars())
+            insetsController.show(WindowInsetsCompat.Type.systemBars())
+
+            playerFrameContainer.clipToOutline = true
             if (lp != null) {
-                lp.height = if (originalPlayerHeightPx > 0) originalPlayerHeightPx else WatchRoomUtils.dp(hostContext, 225)
+                lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                lp.height = if (originalPlayerHeightPx > 0) originalPlayerHeightPx else WatchRoomUtils.dp(hostContext, 220)
+                lp.marginStart = if (savedMarginStart >= 0) savedMarginStart else WatchRoomUtils.dp(hostContext, 12)
+                lp.marginEnd = if (savedMarginEnd >= 0) savedMarginEnd else WatchRoomUtils.dp(hostContext, 12)
                 playerFrameContainer.layoutParams = lp
             }
         }

@@ -29,6 +29,11 @@ class WatchRoomsFragment : Fragment() {
         ).also { it.init() }
     }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        controller?.onOrientationChanged(newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+    }
+
     override fun onDestroyView() {
         controller?.release()
         controller = null

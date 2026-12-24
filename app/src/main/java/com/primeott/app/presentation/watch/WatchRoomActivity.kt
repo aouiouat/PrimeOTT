@@ -1272,6 +1272,10 @@ class WatchTogetherController(
         if (!msg.isSystemEvent) statTotalMessages++
         chatAdapter.notifyItemInserted(chatHistory.size - 1)
         rvChatMessages.scrollToPosition(chatHistory.size - 1)
+        if (!msg.isSystemEvent && msg.senderId != localUserId && this::playerUI.isInitialized && playerUI.isFullscreenPlayer) {
+            val resolvedName = participantsMap[msg.senderId]?.userName?.takeIf { it.isNotBlank() } ?: msg.senderName
+            playerUI.showFullscreenChatNotification(resolvedName, msg.text)
+        }
     }
 
     private fun appendSystemChat(text: String) {
@@ -1640,6 +1644,13 @@ class WatchTogetherController(
         }
     }
 
+    fun onOrientationChanged(isLandscape: Boolean) {
+        if (currentRoom == null || !this::playerUI.isInitialized) return
+        if (playerUI.isFullscreenPlayer != isLandscape) {
+            playerUI.applyFullscreenMode(enterFullscreen = isLandscape, changeOrientation = false)
+        }
+    }
+
     fun release() {
         isDestroyed = true
         val room = currentRoom
@@ -1675,6 +1686,11 @@ class WatchRoomActivity : AppCompatActivity() {
             it.init()
             it.handleIntent(intent)
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        controller?.onOrientationChanged(newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
     }
 
     override fun onNewIntent(intent: Intent) {
