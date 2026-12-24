@@ -151,13 +151,20 @@
 
 ---
 
-## REYZO v2.9.2 — External Push Notifications, Settings Redesign, Room Privacy Fix & 100% App Localization (IN PROGRESS)
+## REYZO v2.9.2 — External Push Notifications, Settings Redesign, Room Privacy Fix & 100% App Localization COMPLETED ✅
 - **Branch:** `cleanup/restructure`
+- **Current Version:** `v2.9.2` (`versionCode = 21`)
+- **Admin Panel URL (Cloudflare Pages):** https://reyzo-admin.pages.dev
+- **Unified API URL (Cloudflare Workers):** https://reyzo-api.reyzo-app.workers.dev (`version: 2.9.2`)
+- **APK Size:** `11 MB` (`GOOGLE_WEB_CLIENT_ID` & `SOCIAL_API_URL` verified baked in)
+- **APK SHA-256:** `a26f0553fa155c58625bf8b510ae80ec6eb941d42644884bef56d73b3c6ca8a4`
+- **Direct APK Link:** https://github.com/makhloufadel2002-dotcom/PrimeOTT/raw/v2.9.2/REYZO-v2.9.2.apk
+- **GitHub Release:** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/tag/v2.9.2
 - [x] **Step 1 (Backend `reyzo-api` Deployed Live):**
   - إضافة أوامر `SET_PRIVACY` (تغيير الغرفة بين عامة وخاصة مع كلمة مرور اختيارية وتحديث السجل فوراً) و`SET_CHAT_LOCK` في `/api/watch/manage`.
   - دعم `backgroundPoll: true` وإرجاع `friendRequests` في `/friends/heartbeat` لجلب إشعارات الخلفية بدون تغيير حالة المستخدم الأوفلاين إلى أونلاين.
-  - تعريب/ترجمة جميع رسائل مسارات الأصدقاء (`/friends/request`, `/friends/respond`, `/friends/invite`) إلى AR/EN/FR حسب `lang` + نجاح الاختبار الحي.
-- [ ] **Step 2 (Android System Notifications + WorkManager):** إشعارات خارجية حقيقية في شريط النظام (`POST_NOTIFICATIONS` + 3 قنوات + `ReyzoBackgroundNotifWorker`) مع احترام تفضيلات المستخدم.
-- [ ] **Step 3 (Room Privacy Toggle + Bottom Nav Fix + Watch Together 100% i18n):** ربط تبديل الخصوصية بالسيرفر، ضمان عودة شريط التنقل السفلي دائماً، وترجمة كل نوافذ وتنبيهات المشاهدة الجماعية.
-- [ ] **Step 4 (Professional Settings UI Redesign + Notification Preferences + Full App i18n Audit):** إعادة تنسيق شاشة الإعدادات وتصنيفاتها، قسم تخصيص الإشعارات، وترجمة كل النصوص المتبقية في التطبيق.
-- [ ] **Step 5 (Build & Release `REYZO v2.9.2`, `versionCode = 21`).**
+  - ترجمة جميع رسائل مسارات الأصدقاء (`/friends/request`, `/friends/respond`, `/friends/invite`) إلى AR/EN/FR حسب `lang` + نجاح الاختبار الحي.
+- [x] **Step 2 (Android System Notifications + WorkManager):** إضافة `POST_NOTIFICATIONS` + `work-runtime-ktx:2.9.1` وإنشاء `ReyzoNotificationCenter.kt` و`ReyzoBackgroundNotifWorker` (3 قنوات مترجمة: إشعارات الإدارة، دعوات الغرف، طلبات الصداقة) مع منع التكرار بين داخل وخارج التطبيق.
+- [x] **Step 3 (Room Privacy Toggle + Bottom Nav Fix + Watch Together 100% i18n):** ربط تبديل الخصوصية وقفل الدردشة بالسيرفر مع حقل كلمة مرور اختياري في `WatchRoomDialogs.kt` و`WatchRoomActivity.kt`، ضمان عودة شريط التنقل السفلي دائماً عبر `ensureBottomNavState()` في `MainActivity.kt` و`WatchRoomsFragment.kt` و`WatchLobbyManager.kt`، وتوحيد عرض وارتفاع جميع النوافذ المنبثقة.
+- [x] **Step 4 (Professional Settings UI Redesign + Notification Preferences + Full App i18n Audit):** إعادة تنسيق `fragment_profile_settings.xml` و`ProfileSettingsActivity.kt` إلى 5 تصنيفات احترافية + قسم مخصّص لتخصيص الإشعارات الخارجية (مع زر اختبار فوري ورابط إعدادات النظام) + إصدار ديناميكي (`BuildConfig.VERSION_NAME`) + أسهم متكيفة LTR/RTL + إزالة جميع النصوص العربية الثابتة من كافة الشاشات (`FriendsManager`, `Login`, `Register`, `Watch`, `Ads`, `LiveTV`, `Player`, `Library`).
+- [x] **Step 5 (Build & Release `REYZO v2.9.2`, `versionCode = 21`):** بناء ناجح (`BUILD SUCCESSFUL`) ورفع `REYZO-v2.9.2.apk` على `apk-releases` وGitHub Releases (`HTTP 200`).

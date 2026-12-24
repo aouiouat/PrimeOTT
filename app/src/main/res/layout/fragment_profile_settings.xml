@@ -8,17 +8,18 @@
     android:clipToPadding="false"
     android:fillViewport="true"
     android:layoutDirection="locale"
-    android:paddingBottom="110dp">
+    android:overScrollMode="never"
+    android:paddingBottom="116dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:paddingHorizontal="16dp"
-        android:paddingTop="16dp"
-        android:paddingBottom="110dp">
+        android:paddingTop="18dp"
+        android:paddingBottom="116dp">
 
-        <!-- Top Back Button (only in standalone activity) -->
+        <!-- Top Back Button (standalone activity only) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -40,26 +41,26 @@
                 android:visibility="gone" />
         </LinearLayout>
 
-        <!-- 1. Compact Profile Header Row: Avatar + Name/@username + Edit Button -->
+        <!-- 1. Hero Profile Card -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@drawable/wt_bg_glass_card"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:padding="14dp">
+            android:padding="16dp">
 
             <FrameLayout
                 android:id="@+id/flUserProfileAvatar"
-                android:layout_width="64dp"
-                android:layout_height="64dp"
-                android:layout_marginEnd="12dp"
+                android:layout_width="66dp"
+                android:layout_height="66dp"
+                android:layout_marginEnd="14dp"
                 android:clickable="true"
                 android:focusable="true">
 
                 <FrameLayout
-                    android:layout_width="60dp"
-                    android:layout_height="60dp"
+                    android:layout_width="62dp"
+                    android:layout_height="62dp"
                     android:layout_gravity="center"
                     android:background="@drawable/wt_bg_avatar_glow"
                     android:clipToOutline="true">
@@ -82,11 +83,10 @@
                         android:textSize="24sp" />
                 </FrameLayout>
 
-                <!-- Floating Camera Edit Badge -->
                 <FrameLayout
                     android:id="@+id/btnChangeProfilePhoto"
-                    android:layout_width="22dp"
-                    android:layout_height="22dp"
+                    android:layout_width="23dp"
+                    android:layout_height="23dp"
                     android:layout_gravity="bottom|end"
                     android:background="@drawable/wt_bg_circle_crimson">
 
@@ -112,23 +112,22 @@
                     android:ellipsize="end"
                     android:fontFamily="@font/product_sans_bold"
                     android:singleLine="true"
-                    android:text="مستخدم REYZO"
+                    android:text="REYZO"
                     android:textColor="#FFFFFF"
-                    android:textSize="17sp"
+                    android:textSize="17.5sp"
                     android:textStyle="bold" />
 
-                <!-- Tappable @username pill to copy friend ID -->
                 <LinearLayout
                     android:id="@+id/btnCopyFriendHandle"
                     android:layout_width="wrap_content"
                     android:layout_height="26dp"
-                    android:layout_marginTop="4dp"
+                    android:layout_marginTop="5dp"
                     android:background="@drawable/wt_bg_btn_glass"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="9dp">
+                    android:paddingHorizontal="10dp">
 
                     <TextView
                         android:id="@+id/tvProfileEmailOrUsername"
@@ -150,11 +149,10 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Compact Edit Button (replaces Edit Account card) -->
             <LinearLayout
                 android:id="@+id/btnEditProfileInfo"
                 android:layout_width="wrap_content"
-                android:layout_height="34dp"
+                android:layout_height="36dp"
                 android:layout_marginStart="8dp"
                 android:background="@drawable/wt_bg_btn_glass"
                 android:clickable="true"
@@ -184,17 +182,17 @@
         <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnCreatePasswordForEmailAccount"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="42dp"
             android:layout_marginTop="10dp"
             android:background="@drawable/wt_bg_btn_crimson"
             android:fontFamily="@font/product_sans_bold"
             android:text="@string/profile_create_pass_google"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
-            android:textSize="12sp"
+            android:textSize="12.5sp"
             android:visibility="gone" />
 
-        <!-- 2. Single Unified Stats Bar: Favorites, Views, Friends -->
+        <!-- 2. Unified Stats Bar -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -202,7 +200,7 @@
             android:background="@drawable/wt_bg_stat_tile"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingVertical="12dp">
+            android:paddingVertical="13dp">
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -299,15 +297,17 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- 3A. Group 1: Account -->
+        <!-- CATEGORY 1: Social & Watch Together -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:layout_marginBottom="6dp"
+            android:layout_marginTop="18dp"
+            android:layout_marginBottom="7dp"
             android:fontFamily="@font/product_sans_bold"
-            android:text="@string/profile_group_account"
-            android:textColor="#8D99AE"
+            android:letterSpacing="0.03"
+            android:paddingHorizontal="4dp"
+            android:text="@string/settings_cat_social"
+            android:textColor="#94A3B8"
             android:textSize="11.5sp" />
 
         <LinearLayout
@@ -315,13 +315,12 @@
             android:layout_height="wrap_content"
             android:background="@drawable/wt_bg_glass_card"
             android:orientation="vertical"
-            android:paddingVertical="2dp">
+            android:paddingVertical="3dp">
 
-            <!-- Friends (requests) -->
             <LinearLayout
                 android:id="@+id/cardSectionFriends"
                 android:layout_width="match_parent"
-                android:layout_height="52dp"
+                android:layout_height="56dp"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_vertical"
@@ -329,14 +328,14 @@
                 android:paddingHorizontal="14dp">
 
                 <FrameLayout
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
                     android:layout_marginEnd="12dp"
                     android:background="@drawable/wt_bg_circle_glass">
 
                     <ImageView
-                        android:layout_width="16dp"
-                        android:layout_height="16dp"
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
                         android:layout_gravity="center"
                         android:src="@drawable/ic_wt_people"
                         app:tint="#FF4D57" />
@@ -354,36 +353,66 @@
                         android:fontFamily="@font/product_sans_bold"
                         android:text="@string/profile_card_friends"
                         android:textColor="#FFFFFF"
-                        android:textSize="13.5sp" />
+                        android:textSize="14sp" />
 
                     <TextView
                         android:id="@+id/tvFriendsSummaryBadge"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="1dp"
                         android:fontFamily="@font/product_sans_egular"
                         android:text="@string/profile_card_friends_sub"
-                        android:textColor="#7C889B"
-                        android:textSize="10.5sp" />
+                        android:textColor="#8D99AE"
+                        android:textSize="11sp" />
                 </LinearLayout>
 
+                <TextView
+                    android:id="@+id/tvFriendsReqPill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="22dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/wt_bg_btn_crimson"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:gravity="center"
+                    android:minWidth="22dp"
+                    android:paddingHorizontal="7dp"
+                    android:text="0"
+                    android:textColor="#FFFFFF"
+                    android:textSize="10.5sp"
+                    android:visibility="gone" />
+
                 <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
                     android:src="@drawable/ic_auth_chevron_left"
                     app:tint="#6E7B91" />
             </LinearLayout>
+        </LinearLayout>
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginHorizontal="14dp"
-                android:background="#12FFFFFF" />
+        <!-- CATEGORY 2: Notifications & Alerts (Dedicated Section) -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:layout_marginBottom="7dp"
+            android:fontFamily="@font/product_sans_bold"
+            android:letterSpacing="0.03"
+            android:paddingHorizontal="4dp"
+            android:text="@string/settings_cat_notifications"
+            android:textColor="#94A3B8"
+            android:textSize="11.5sp" />
 
-            <!-- Account & Security -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/wt_bg_glass_card"
+            android:orientation="vertical"
+            android:paddingVertical="3dp">
+
             <LinearLayout
-                android:id="@+id/cardSectionAccount"
+                android:id="@+id/cardSectionNotifPrefs"
                 android:layout_width="match_parent"
-                android:layout_height="52dp"
+                android:layout_height="56dp"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_vertical"
@@ -391,17 +420,17 @@
                 android:paddingHorizontal="14dp">
 
                 <FrameLayout
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
                     android:layout_marginEnd="12dp"
                     android:background="@drawable/wt_bg_circle_glass">
 
                     <ImageView
-                        android:layout_width="16dp"
-                        android:layout_height="16dp"
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
                         android:layout_gravity="center"
-                        android:src="@drawable/ic_auth_shield"
-                        app:tint="#93C5FD" />
+                        android:src="@drawable/ic_auth_bell"
+                        app:tint="#34D399" />
                 </FrameLayout>
 
                 <LinearLayout
@@ -411,40 +440,43 @@
                     android:orientation="vertical">
 
                     <TextView
-                        android:id="@+id/tvSectionAccountTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/product_sans_bold"
-                        android:text="@string/profile_sec_account"
+                        android:text="@string/settings_notif_title"
                         android:textColor="#FFFFFF"
-                        android:textSize="13.5sp" />
+                        android:textSize="14sp" />
 
                     <TextView
+                        android:id="@+id/tvSubNotifPrefs"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="1dp"
                         android:fontFamily="@font/product_sans_egular"
-                        android:text="@string/profile_sec_account_sub"
-                        android:textColor="#7C889B"
-                        android:textSize="10.5sp" />
+                        android:text="@string/settings_notif_sheet_sub"
+                        android:textColor="#8D99AE"
+                        android:textSize="11sp" />
                 </LinearLayout>
 
                 <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
                     android:src="@drawable/ic_auth_chevron_left"
                     app:tint="#6E7B91" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- 3B. Group 2: App -->
+        <!-- CATEGORY 3: Playback & Display -->
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:layout_marginBottom="6dp"
+            android:layout_marginBottom="7dp"
             android:fontFamily="@font/product_sans_bold"
-            android:text="@string/profile_settings_header"
-            android:textColor="#8D99AE"
+            android:letterSpacing="0.03"
+            android:paddingHorizontal="4dp"
+            android:text="@string/settings_cat_playback"
+            android:textColor="#94A3B8"
             android:textSize="11.5sp" />
 
         <LinearLayout
@@ -452,13 +484,13 @@
             android:layout_height="wrap_content"
             android:background="@drawable/wt_bg_glass_card"
             android:orientation="vertical"
-            android:paddingVertical="2dp">
+            android:paddingVertical="3dp">
 
-            <!-- 1. Stream Quality -->
+            <!-- Video Quality -->
             <LinearLayout
                 android:id="@+id/cardSectionPlayback"
                 android:layout_width="match_parent"
-                android:layout_height="52dp"
+                android:layout_height="56dp"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_vertical"
@@ -466,14 +498,14 @@
                 android:paddingHorizontal="14dp">
 
                 <FrameLayout
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
                     android:layout_marginEnd="12dp"
                     android:background="@drawable/wt_bg_circle_glass">
 
                     <ImageView
-                        android:layout_width="16dp"
-                        android:layout_height="16dp"
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
                         android:layout_gravity="center"
                         android:src="@drawable/ic_wt_tv"
                         app:tint="#A78BFA" />
@@ -491,21 +523,22 @@
                         android:fontFamily="@font/product_sans_bold"
                         android:text="@string/profile_sec_playback"
                         android:textColor="#FFFFFF"
-                        android:textSize="13.5sp" />
+                        android:textSize="14sp" />
 
                     <TextView
                         android:id="@+id/tvSubPlayback"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="1dp"
                         android:fontFamily="@font/product_sans_egular"
                         android:text="@string/profile_q_auto"
-                        android:textColor="#7C889B"
-                        android:textSize="10.5sp" />
+                        android:textColor="#8D99AE"
+                        android:textSize="11sp" />
                 </LinearLayout>
 
                 <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
                     android:src="@drawable/ic_auth_chevron_left"
                     app:tint="#6E7B91" />
             </LinearLayout>
@@ -516,11 +549,11 @@
                 android:layout_marginHorizontal="14dp"
                 android:background="#12FFFFFF" />
 
-            <!-- 2. Notifications & Sound -->
+            <!-- Audio & Voice Chat -->
             <LinearLayout
                 android:id="@+id/cardSectionAudioNotif"
                 android:layout_width="match_parent"
-                android:layout_height="52dp"
+                android:layout_height="56dp"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_vertical"
@@ -528,17 +561,17 @@
                 android:paddingHorizontal="14dp">
 
                 <FrameLayout
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
                     android:layout_marginEnd="12dp"
                     android:background="@drawable/wt_bg_circle_glass">
 
                     <ImageView
-                        android:layout_width="16dp"
-                        android:layout_height="16dp"
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
                         android:layout_gravity="center"
-                        android:src="@drawable/ic_auth_bell"
-                        app:tint="#34D399" />
+                        android:src="@drawable/ic_wt_speaker_on"
+                        app:tint="#38BDF8" />
                 </FrameLayout>
 
                 <LinearLayout
@@ -551,38 +584,53 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/product_sans_bold"
-                        android:text="@string/profile_sec_audio"
+                        android:text="@string/settings_audio_title"
                         android:textColor="#FFFFFF"
-                        android:textSize="13.5sp" />
+                        android:textSize="14sp" />
 
                     <TextView
                         android:id="@+id/tvSubAudio"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="1dp"
                         android:fontFamily="@font/product_sans_egular"
                         android:text="@string/profile_sec_audio_on"
-                        android:textColor="#7C889B"
-                        android:textSize="10.5sp" />
+                        android:textColor="#8D99AE"
+                        android:textSize="11sp" />
                 </LinearLayout>
 
                 <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
                     android:src="@drawable/ic_auth_chevron_left"
                     app:tint="#6E7B91" />
             </LinearLayout>
+        </LinearLayout>
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:layout_marginHorizontal="14dp"
-                android:background="#12FFFFFF" />
+        <!-- CATEGORY 4: Account & Security -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:layout_marginBottom="7dp"
+            android:fontFamily="@font/product_sans_bold"
+            android:letterSpacing="0.03"
+            android:paddingHorizontal="4dp"
+            android:text="@string/settings_cat_account"
+            android:textColor="#94A3B8"
+            android:textSize="11.5sp" />
 
-            <!-- 3. Language & Cache -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/wt_bg_glass_card"
+            android:orientation="vertical"
+            android:paddingVertical="3dp">
+
             <LinearLayout
-                android:id="@+id/cardSectionLanguageApp"
+                android:id="@+id/cardSectionAccount"
                 android:layout_width="match_parent"
-                android:layout_height="52dp"
+                android:layout_height="56dp"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_vertical"
@@ -590,14 +638,92 @@
                 android:paddingHorizontal="14dp">
 
                 <FrameLayout
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
                     android:layout_marginEnd="12dp"
                     android:background="@drawable/wt_bg_circle_glass">
 
                     <ImageView
-                        android:layout_width="16dp"
-                        android:layout_height="16dp"
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_auth_shield"
+                        app:tint="#60A5FA" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tvSectionAccountTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:text="@string/profile_sec_account"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="1dp"
+                        android:fontFamily="@font/product_sans_egular"
+                        android:text="@string/profile_sec_account_sub"
+                        android:textColor="#8D99AE"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <ImageView
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
+                    android:src="@drawable/ic_auth_chevron_left"
+                    app:tint="#6E7B91" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- CATEGORY 5: App & Support -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:layout_marginBottom="7dp"
+            android:fontFamily="@font/product_sans_bold"
+            android:letterSpacing="0.03"
+            android:paddingHorizontal="4dp"
+            android:text="@string/settings_cat_app"
+            android:textColor="#94A3B8"
+            android:textSize="11.5sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/wt_bg_glass_card"
+            android:orientation="vertical"
+            android:paddingVertical="3dp">
+
+            <!-- Language & Cache -->
+            <LinearLayout
+                android:id="@+id/cardSectionLanguageApp"
+                android:layout_width="match_parent"
+                android:layout_height="56dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="14dp">
+
+                <FrameLayout
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="12dp"
+                    android:background="@drawable/wt_bg_circle_glass">
+
+                    <ImageView
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
                         android:layout_gravity="center"
                         android:src="@drawable/ic_auth_lang"
                         app:tint="#FBBF24" />
@@ -615,21 +741,22 @@
                         android:fontFamily="@font/product_sans_bold"
                         android:text="@string/profile_sec_lang"
                         android:textColor="#FFFFFF"
-                        android:textSize="13.5sp" />
+                        android:textSize="14sp" />
 
                     <TextView
                         android:id="@+id/tvSubLang"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="1dp"
                         android:fontFamily="@font/product_sans_egular"
-                        android:text="العربية"
-                        android:textColor="#7C889B"
-                        android:textSize="10.5sp" />
+                        android:text="English"
+                        android:textColor="#8D99AE"
+                        android:textSize="11sp" />
                 </LinearLayout>
 
                 <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
                     android:src="@drawable/ic_auth_chevron_left"
                     app:tint="#6E7B91" />
             </LinearLayout>
@@ -640,11 +767,11 @@
                 android:layout_marginHorizontal="14dp"
                 android:background="#12FFFFFF" />
 
-            <!-- 4. Support & About -->
+            <!-- Support & About -->
             <LinearLayout
                 android:id="@+id/cardSectionSupport"
                 android:layout_width="match_parent"
-                android:layout_height="52dp"
+                android:layout_height="56dp"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_vertical"
@@ -652,14 +779,14 @@
                 android:paddingHorizontal="14dp">
 
                 <FrameLayout
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
+                    android:layout_width="36dp"
+                    android:layout_height="36dp"
                     android:layout_marginEnd="12dp"
                     android:background="@drawable/wt_bg_circle_glass">
 
                     <ImageView
-                        android:layout_width="16dp"
-                        android:layout_height="16dp"
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
                         android:layout_gravity="center"
                         android:src="@drawable/ic_auth_help"
                         app:tint="#F472B6" />
@@ -677,31 +804,33 @@
                         android:fontFamily="@font/product_sans_bold"
                         android:text="@string/profile_sec_support"
                         android:textColor="#FFFFFF"
-                        android:textSize="13.5sp" />
+                        android:textSize="14sp" />
 
                     <TextView
+                        android:id="@+id/tvSubSupport"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="1dp"
                         android:fontFamily="@font/product_sans_egular"
-                        android:text="REYZO • v2.6.0"
-                        android:textColor="#7C889B"
-                        android:textSize="10.5sp" />
+                        android:text="REYZO"
+                        android:textColor="#8D99AE"
+                        android:textSize="11sp" />
                 </LinearLayout>
 
                 <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
+                    android:layout_width="15dp"
+                    android:layout_height="15dp"
                     android:src="@drawable/ic_auth_chevron_left"
                     app:tint="#6E7B91" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- 4. Outlined Logout Button -->
+        <!-- Logout Button -->
         <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnLogoutFromProfile"
             android:layout_width="match_parent"
-            android:layout_height="46dp"
-            android:layout_marginTop="16dp"
+            android:layout_height="48dp"
+            android:layout_marginTop="20dp"
             android:background="@drawable/wt_bg_btn_outlined_crimson"
             android:fontFamily="@font/product_sans_bold"
             android:text="@string/profile_logout"

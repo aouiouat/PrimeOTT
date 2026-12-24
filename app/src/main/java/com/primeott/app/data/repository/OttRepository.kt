@@ -1159,7 +1159,10 @@ object OttRepository {
         roomId: String,
         deviceId: String,
         action: String,
-        targetDeviceId: String = ""
+        targetDeviceId: String = "",
+        isPrivate: Boolean? = null,
+        isLocked: Boolean? = null,
+        password: String? = null
     ): Boolean = withContext(Dispatchers.IO) {
         try {
             val payload = JSONObject().apply {
@@ -1167,6 +1170,9 @@ object OttRepository {
                 put("device_id", deviceId)
                 put("action", action)
                 if (targetDeviceId.isNotEmpty()) put("target_device_id", targetDeviceId)
+                if (isPrivate != null) put("is_private", isPrivate)
+                if (isLocked != null) put("is_locked", isLocked)
+                if (password != null) put("password", password)
             }
             val (code, _) = fastPostJson("${com.primeott.app.core.AppConfig.SOCIAL_API_URL}/api/watch/manage", payload)
             return@withContext code in 200..299

@@ -770,7 +770,7 @@ class MediaPickerAdapter(
                 setTextColor(Color.WHITE)
                 textSize = 11.5f
                 typeface = fontBold ?: Typeface.DEFAULT_BOLD
-                text = "تشغيل"
+                text = context.getString(R.string.wt_play_short)
                 setPadding(dp(14), dp(6), dp(14), dp(6))
             }
 

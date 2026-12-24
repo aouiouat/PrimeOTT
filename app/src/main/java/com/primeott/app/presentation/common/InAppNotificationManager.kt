@@ -154,6 +154,7 @@ object InAppNotificationManager {
     private fun presentNotificationItem(activity: Activity, item: InAppNotificationItem, onAfter: () -> Unit) {
         if (activity.isFinishing || activity.isDestroyed || dialogOpen) return
         shownNotifIds.add(item.id)
+        ReyzoNotificationCenter.markAdminNotifSeen(activity, item.id)
         val (badge, accentHex, iconRes) = when (item.type) {
             "URGENT" -> Triple(activity.getString(R.string.notif_badge_urgent), "#FF4D57", R.drawable.ic_auth_shield)
             "WARNING" -> Triple(activity.getString(R.string.notif_badge_warning), "#F59E0B", R.drawable.ic_auth_shield)

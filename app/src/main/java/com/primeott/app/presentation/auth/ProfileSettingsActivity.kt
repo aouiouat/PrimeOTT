@@ -219,9 +219,12 @@ object ProfileSettingsBinder {
         val tvStatHistory = rootView.findViewById<TextView>(R.id.tvStatHistoryCount)
         val tvStatFriends = rootView.findViewById<TextView>(R.id.tvStatFriendsCount)
         val tvFriendsBadge = rootView.findViewById<TextView>(R.id.tvFriendsSummaryBadge)
+        val tvFriendsReqPill = rootView.findViewById<TextView>(R.id.tvFriendsReqPill)
+        val tvSubNotifPrefs = rootView.findViewById<TextView>(R.id.tvSubNotifPrefs)
         val tvSubPlayback = rootView.findViewById<TextView>(R.id.tvSubPlayback)
         val tvSubAudio = rootView.findViewById<TextView>(R.id.tvSubAudio)
         val tvSubLang = rootView.findViewById<TextView>(R.id.tvSubLang)
+        val tvSubSupport = rootView.findViewById<TextView>(R.id.tvSubSupport)
 
         fun addSheetHeader(root: LinearLayout, title: String, subtitle: String = "") {
             root.addView(TextView(hostContext).apply {
@@ -298,12 +301,12 @@ object ProfileSettingsBinder {
             val displayName = acc?.optString("fullName")?.takeIf { it.isNotEmpty() }
                 ?: prefs.getString("current_display_name", null)?.takeIf { it.isNotEmpty() }
                 ?: acc?.optString("username")?.takeIf { it.isNotEmpty() }
-                ?: prefs.getString("current_user", "زائر") ?: "زائر"
+                ?: prefs.getString("current_user", null)?.takeIf { it.isNotEmpty() }
+                ?: hostContext.getString(R.string.common_guest_mode)
             val email = acc?.optString("email")?.takeIf { it.isNotEmpty() }
                 ?: prefs.getString("current_email", "") ?: ""
             val avatar = acc?.optString("avatar")?.takeIf { it.isNotEmpty() }
                 ?: displayName.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "P" }
-            val photoUri = acc?.optString("photoUri") ?: prefs.getString("current_photo_uri", "") ?: ""
             val hasPassword = acc?.optBoolean("hasPassword", true) ?: true
 
             tvName?.text = displayName
@@ -337,23 +340,48 @@ object ProfileSettingsBinder {
             }
             tvSubPlayback?.text = qFull
 
+            // Notification Preferences live subtitle
+            val nc = com.primeott.app.presentation.common.ReyzoNotificationCenter
+            tvSubNotifPrefs?.text = when {
+                !nc.isMasterEnabled(hostContext) -> hostContext.getString(R.string.settings_notif_sub_off)
+                !nc.hasSystemPermission(hostContext) -> hostContext.getString(R.string.settings_notif_sub_perm)
+                else -> {
+                    val enabledCats = listOf(
+                        nc.isAdminAlertsEnabled(hostContext),
+                        nc.isRoomInvitesEnabled(hostContext),
+                        nc.isFriendRequestsEnabled(hostContext)
+                    ).count { it }
+                    hostContext.getString(R.string.settings_notif_sub_on, enabledCats)
+                }
+            }
+
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
                 val snap = FriendsManager.fetchFriendsData(hostContext)
                 tvStatFriends?.text = "${snap.friends.size}"
                 val reqCount = snap.incomingRequests.size
                 if (reqCount > 0) {
-                    tvFriendsBadge?.text = "${snap.friends.size} • $reqCount طلبات"
+                    tvFriendsBadge?.text = hostContext.getString(R.string.profile_friends_summary, snap.friends.size, reqCount)
+                    tvFriendsReqPill?.visibility = View.VISIBLE
+                    tvFriendsReqPill?.text = "$reqCount"
+                } else {
+                    tvFriendsBadge?.text = if (snap.friends.isNotEmpty()) {
+                        hostContext.getString(R.string.profile_friends_count_only, snap.friends.size)
+                    } else {
+                        hostContext.getString(R.string.profile_card_friends_sub)
+                    }
+                    tvFriendsReqPill?.visibility = View.GONE
                 }
             }
 
-            val notif = acc?.optBoolean("notifEnabled", true) ?: true
             val voice = acc?.optBoolean("voiceClear", true) ?: true
+            val autoAudio = acc?.optBoolean("autoAudio", true) ?: true
             tvSubAudio?.text = hostContext.getString(
-                if (notif && voice) R.string.profile_sec_audio_on else R.string.profile_sec_audio_custom
+                if (voice && autoAudio) R.string.profile_sec_audio_on else R.string.profile_sec_audio_custom
             )
 
             val lang = SessionManager.getLanguage(hostContext)
             tvSubLang?.text = when (lang) { "fr" -> "Français"; "en" -> "English"; else -> "العربية" }
+            tvSubSupport?.text = hostContext.getString(R.string.profile_version_label, com.primeott.app.BuildConfig.VERSION_NAME)
         }
         refreshProfileHeader()
 
@@ -362,7 +390,7 @@ object ProfileSettingsBinder {
             val handle = FriendsManager.getCurrentUserKey(hostContext)
             val cb = hostContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cb.setPrimaryClip(ClipData.newPlainText("PrimeHandle", handle))
-            Toast.makeText(hostContext, "تم نسخ معرّفك (@$handle) لمشاركته مع أصدقائك", Toast.LENGTH_SHORT).show()
+            Toast.makeText(hostContext, hostContext.getString(R.string.profile_handle_copied, handle), Toast.LENGTH_SHORT).show()
         }
 
         fun showCreateOrChangePasswordSheet(isCreatingFirstTime: Boolean) {
@@ -373,23 +401,23 @@ object ProfileSettingsBinder {
             val (sheet, root) = createStyledSheet(hostContext)
             addSheetHeader(
                 root,
-                if (isCreatingFirstTime) "تعيين كلمة مرور للحساب" else "تغيير كلمة المرور",
-                "ستتمكن من الدخول باستخدام @$currentUsername أو بريدك الإلكتروني"
+                hostContext.getString(if (isCreatingFirstTime) R.string.profile_pass_set_title else R.string.profile_pass_change_title),
+                hostContext.getString(R.string.profile_pass_sub, currentUsername)
             )
-            val etPass1 = makeSheetInput("كلمة المرور الجديدة (6 أحرف على الأقل)", isPassword = true)
-            val etPass2 = makeSheetInput("تأكيد كلمة المرور الجديدة", isPassword = true)
+            val etPass1 = makeSheetInput(hostContext.getString(R.string.profile_pass_new_hint), isPassword = true)
+            val etPass2 = makeSheetInput(hostContext.getString(R.string.profile_pass_confirm_hint), isPassword = true)
             root.addView(etPass1)
             root.addView(etPass2)
 
-            root.addView(makeSheetPrimaryBtn("حفظ كلمة المرور") {
+            root.addView(makeSheetPrimaryBtn(hostContext.getString(R.string.profile_pass_save_btn)) {
                 val p1 = etPass1.text.toString()
                 val p2 = etPass2.text.toString()
                 if (p1.length < 6) {
-                    Toast.makeText(hostContext, "كلمة المرور يجب أن تكون 6 أحرف على الأقل", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(hostContext, hostContext.getString(R.string.auth_forgot_pass_short), Toast.LENGTH_SHORT).show()
                     return@makeSheetPrimaryBtn
                 }
                 if (p1 != p2) {
-                    Toast.makeText(hostContext, "كلمتا المرور غير متطابقتين", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(hostContext, hostContext.getString(R.string.auth_forgot_pass_mismatch), Toast.LENGTH_SHORT).show()
                     return@makeSheetPrimaryBtn
                 }
 
@@ -418,7 +446,7 @@ object ProfileSettingsBinder {
 
                 sheet.dismiss()
                 refreshProfileHeader()
-                Toast.makeText(hostContext, "تم حفظ كلمة المرور بنجاح", Toast.LENGTH_SHORT).show()
+                Toast.makeText(hostContext, hostContext.getString(R.string.profile_pass_saved), Toast.LENGTH_SHORT).show()
             })
             sheet.show()
         }
@@ -428,14 +456,14 @@ object ProfileSettingsBinder {
         // Change Photo Sheet
         val openPhotoSheet = View.OnClickListener {
             val (sheet, root) = createStyledSheet(hostContext)
-            addSheetHeader(root, "الصورة الشخصية", "اختر صورة من هاتفك أو أعد تعيين الحرف الرمزي")
-            root.addView(makeSheetOption("اختيار صورة من المعرض") {
+            addSheetHeader(root, hostContext.getString(R.string.profile_avatar_title), hostContext.getString(R.string.profile_avatar_sub))
+            root.addView(makeSheetOption(hostContext.getString(R.string.profile_avatar_pick)) {
                 sheet.dismiss()
                 val pick = Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
                 if (photoPickLauncher != null) photoPickLauncher.launch(pick)
                 else hostActivity?.startActivityForResult(pick, 7701)
             })
-            root.addView(makeSheetOption("حذف الصورة واستخدام الحرف الافتراضي", textColor = Color.parseColor("#FF8A80")) {
+            root.addView(makeSheetOption(hostContext.getString(R.string.profile_avatar_remove), textColor = Color.parseColor("#FF8A80")) {
                 sheet.dismiss()
                 AvatarStorageHelper.clearAvatar(hostContext, FriendsManager.getCurrentUserKey(hostContext))
                 updateCurrentAccountInStorage(hostContext) { accObj ->
@@ -449,7 +477,7 @@ object ProfileSettingsBinder {
         rootView.findViewById<View>(R.id.flUserProfileAvatar)?.setOnClickListener(openPhotoSheet)
         rootView.findViewById<View>(R.id.btnChangeProfilePhoto)?.setOnClickListener(openPhotoSheet)
 
-        // 1A. Edit Display Name Sheet (changeable anytime independently)
+        // 1A. Edit Display Name Sheet
         val openEditDisplayNameSheet = {
             val acc = getCurrentAccountObject(prefs)
             val currentDisplay = acc?.optString("fullName")?.takeIf { it.isNotEmpty() }
@@ -468,7 +496,7 @@ object ProfileSettingsBinder {
             root.addView(makeSheetPrimaryBtn(hostContext.getString(R.string.common_save)) {
                 val newDisplay = etDisplay.text.toString().trim()
                 if (newDisplay.length < 2) {
-                    Toast.makeText(hostContext, "الاسم يجب أن لا يقل عن حرفين", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(hostContext, hostContext.getString(R.string.profile_name_too_short), Toast.LENGTH_SHORT).show()
                     return@makeSheetPrimaryBtn
                 }
                 updateCurrentAccountInStorage(hostContext) { accObj ->
@@ -527,7 +555,7 @@ object ProfileSettingsBinder {
                         val em = o.optString("email", "")
                         val un = o.optString("username", "")
                         if (!em.equals(currentEmail, ignoreCase = true) && un.equals(newHandle, ignoreCase = true)) {
-                            Toast.makeText(hostContext, "اسم المستخدم هذا محجوز لحساب آخر", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(hostContext, hostContext.getString(R.string.profile_username_taken), Toast.LENGTH_SHORT).show()
                             return@makeSheetPrimaryBtn
                         }
                     }
@@ -568,12 +596,123 @@ object ProfileSettingsBinder {
             root.addView(makeSheetOption(hostContext.getString(R.string.profile_edit_username)) {
                 sheet.dismiss(); openEditUsernameSheet()
             })
-            root.addView(makeSheetOption("تغيير الصورة الشخصية") {
+            root.addView(makeSheetOption(hostContext.getString(R.string.profile_avatar_title)) {
                 sheet.dismiss(); openPhotoSheet.onClick(it)
             })
             sheet.show()
         }
         rootView.findViewById<View>(R.id.btnEditProfileInfo)?.setOnClickListener(openEditProfileHub)
+
+        // Dedicated External Notification Preferences Sheet
+        rootView.findViewById<View>(R.id.cardSectionNotifPrefs)?.setOnClickListener {
+            val nc = com.primeott.app.presentation.common.ReyzoNotificationCenter
+            var master = nc.isMasterEnabled(hostContext)
+            var admin = nc.isAdminAlertsEnabled(hostContext)
+            var invites = nc.isRoomInvitesEnabled(hostContext)
+            var friends = nc.isFriendRequestsEnabled(hostContext)
+            var sound = nc.isSoundEnabled(hostContext)
+            var vibrate = nc.isVibrateEnabled(hostContext)
+
+            val (sheet, root) = createStyledSheet(hostContext)
+            addSheetHeader(
+                root,
+                hostContext.getString(R.string.settings_notif_title),
+                hostContext.getString(R.string.settings_notif_sheet_sub)
+            )
+
+            fun addNotifToggle(title: String, initial: Boolean, onChange: (Boolean) -> Unit): Switch {
+                var swRef: Switch? = null
+                val row = LinearLayout(hostContext).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setBackgroundResource(R.drawable.wt_bg_glass_card)
+                    setPadding(dp(16), dp(11), dp(16), dp(11))
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = dp(8)
+                    }
+                    addView(TextView(hostContext).apply {
+                        text = title
+                        setTextColor(Color.WHITE)
+                        textSize = 13.5f
+                        typeface = fontRegular ?: Typeface.DEFAULT
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    })
+                    val sw = Switch(hostContext).apply {
+                        isChecked = initial
+                        setOnCheckedChangeListener { _, isChecked -> onChange(isChecked) }
+                    }
+                    swRef = sw
+                    addView(sw)
+                }
+                root.addView(row)
+                return swRef!!
+            }
+
+            addNotifToggle(hostContext.getString(R.string.settings_notif_master), master) { enabled ->
+                master = enabled
+                nc.setMasterEnabled(hostContext, enabled)
+                if (enabled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU && !nc.hasSystemPermission(hostContext)) {
+                    hostActivity?.let {
+                        androidx.core.app.ActivityCompat.requestPermissions(
+                            it,
+                            arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                            912
+                        )
+                    }
+                }
+                refreshProfileHeader()
+            }
+            addNotifToggle(hostContext.getString(R.string.settings_notif_admin), admin) {
+                admin = it; nc.setAdminAlertsEnabled(hostContext, it); refreshProfileHeader()
+            }
+            addNotifToggle(hostContext.getString(R.string.settings_notif_invites), invites) {
+                invites = it; nc.setRoomInvitesEnabled(hostContext, it); refreshProfileHeader()
+            }
+            addNotifToggle(hostContext.getString(R.string.settings_notif_friends), friends) {
+                friends = it; nc.setFriendRequestsEnabled(hostContext, it); refreshProfileHeader()
+            }
+            addNotifToggle(hostContext.getString(R.string.settings_notif_sound), sound) {
+                sound = it; nc.setSoundEnabled(hostContext, it)
+            }
+            addNotifToggle(hostContext.getString(R.string.settings_notif_vibrate), vibrate) {
+                vibrate = it; nc.setVibrateEnabled(hostContext, it)
+            }
+
+            root.addView(makeSheetPrimaryBtn(hostContext.getString(R.string.settings_notif_test_btn)) {
+                if (nc.postTestNotification(hostContext)) {
+                    Toast.makeText(hostContext, hostContext.getString(R.string.settings_notif_test_sent), Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(hostContext, hostContext.getString(R.string.settings_notif_perm_needed), Toast.LENGTH_LONG).show()
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU && hostActivity != null) {
+                        androidx.core.app.ActivityCompat.requestPermissions(
+                            hostActivity,
+                            arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                            912
+                        )
+                    }
+                }
+            })
+
+            root.addView(makeSheetOption(hostContext.getString(R.string.settings_notif_system_btn), textColor = Color.parseColor("#93C5FD")) {
+                runCatching {
+                    val intent = Intent().apply {
+                        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                            action = android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS
+                            putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, hostContext.packageName)
+                        } else {
+                            action = android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
+                            data = Uri.parse("package:${hostContext.packageName}")
+                        }
+                    }
+                    hostContext.startActivity(intent)
+                }
+            }.apply {
+                (layoutParams as? LinearLayout.LayoutParams)?.topMargin = dp(8)
+            })
+
+            sheet.setOnDismissListener { refreshProfileHeader() }
+            sheet.show()
+        }
 
         // 1. Account & Security Sheet
         rootView.findViewById<View>(R.id.cardSectionAccount)?.setOnClickListener {
@@ -583,11 +722,15 @@ object ProfileSettingsBinder {
             addSheetHeader(root, hostContext.getString(R.string.profile_sec_account))
             root.addView(makeSheetOption(hostContext.getString(R.string.profile_edit_display_name)) { sheet.dismiss(); openEditDisplayNameSheet() })
             root.addView(makeSheetOption(hostContext.getString(R.string.profile_edit_username)) { sheet.dismiss(); openEditUsernameSheet() })
-            root.addView(makeSheetOption("تغيير الصورة الشخصية") { sheet.dismiss(); openPhotoSheet.onClick(it) })
-            root.addView(makeSheetOption(if (hasPass) "تغيير كلمة المرور" else "تعيين كلمة مرور للحساب") {
-                sheet.dismiss()
-                showCreateOrChangePasswordSheet(isCreatingFirstTime = !hasPass)
-            })
+            root.addView(makeSheetOption(hostContext.getString(R.string.profile_avatar_title)) { sheet.dismiss(); openPhotoSheet.onClick(it) })
+            root.addView(
+                makeSheetOption(
+                    hostContext.getString(if (hasPass) R.string.profile_pass_change_title else R.string.profile_pass_set_title)
+                ) {
+                    sheet.dismiss()
+                    showCreateOrChangePasswordSheet(isCreatingFirstTime = !hasPass)
+                }
+            )
             sheet.show()
         }
 
@@ -596,19 +739,19 @@ object ProfileSettingsBinder {
             val acc = getCurrentAccountObject(prefs)
             val savedQ = acc?.optInt("prefQualityIdx", 0) ?: 0
             val qualities = listOf(
-                "تلقائي ذكي (Auto FHD / HD)",
-                "جودة عالية جداً (1080p Full HD)",
-                "جودة متوسطة (720p HD)",
-                "توفير البيانات (480p)"
+                hostContext.getString(R.string.profile_q_auto),
+                hostContext.getString(R.string.profile_q_1080),
+                hostContext.getString(R.string.profile_q_720),
+                hostContext.getString(R.string.profile_q_480)
             )
             val (sheet, root) = createStyledSheet(hostContext)
-            addSheetHeader(root, "جودة البث والعرض", "اختر الجودة المفضلة لتشغيل الأفلام والقنوات")
+            addSheetHeader(root, hostContext.getString(R.string.profile_quality_title), hostContext.getString(R.string.profile_quality_sub))
             qualities.forEachIndexed { idx, label ->
                 root.addView(makeSheetOption(label, isActive = idx == savedQ) {
                     updateCurrentAccountInStorage(hostContext) { it.put("prefQualityIdx", idx) }
                     sheet.dismiss()
                     refreshProfileHeader()
-                    Toast.makeText(hostContext, "تم ضبط الجودة: $label", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(hostContext, hostContext.getString(R.string.profile_quality_saved, label), Toast.LENGTH_SHORT).show()
                 })
             }
             sheet.show()
@@ -618,15 +761,18 @@ object ProfileSettingsBinder {
             FriendsBottomSheet.show(hostContext)
         }
 
-        // 3. Audio & Notifications Sheet
+        // 3. Audio & Voice Chat Sheet
         rootView.findViewById<View>(R.id.cardSectionAudioNotif)?.setOnClickListener {
             val acc = getCurrentAccountObject(prefs)
-            var notif = acc?.optBoolean("notifEnabled", true) ?: true
             var voice = acc?.optBoolean("voiceClear", true) ?: true
             var autoAudio = acc?.optBoolean("autoAudio", true) ?: true
 
             val (sheet, root) = createStyledSheet(hostContext)
-            addSheetHeader(root, "الإشعارات والصوت")
+            addSheetHeader(
+                root,
+                hostContext.getString(R.string.settings_audio_title),
+                hostContext.getString(R.string.settings_audio_sheet_sub)
+            )
 
             fun addSwitchRow(title: String, initial: Boolean, onChange: (Boolean) -> Unit) {
                 val row = LinearLayout(hostContext).apply {
@@ -652,19 +798,17 @@ object ProfileSettingsBinder {
                 root.addView(row)
             }
 
-            addSwitchRow("تفعيل إشعارات التطبيق ودعوات الغرف", notif) { notif = it }
-            addSwitchRow("تحسين نقاء الصوت في Watch Together", voice) { voice = it }
-            addSwitchRow("تشغيل الصوت تلقائياً عند فتح البث", autoAudio) { autoAudio = it }
+            addSwitchRow(hostContext.getString(R.string.settings_audio_voice_clear), voice) { voice = it }
+            addSwitchRow(hostContext.getString(R.string.settings_audio_autoplay), autoAudio) { autoAudio = it }
 
-            root.addView(makeSheetPrimaryBtn("حفظ التفضيلات") {
+            root.addView(makeSheetPrimaryBtn(hostContext.getString(R.string.settings_save_prefs)) {
                 updateCurrentAccountInStorage(hostContext) { accObj ->
-                    accObj.put("notifEnabled", notif)
                     accObj.put("voiceClear", voice)
                     accObj.put("autoAudio", autoAudio)
                 }
                 sheet.dismiss()
                 refreshProfileHeader()
-                Toast.makeText(hostContext, "تم حفظ إعدادات الصوت والإشعارات", Toast.LENGTH_SHORT).show()
+                Toast.makeText(hostContext, hostContext.getString(R.string.settings_saved_toast), Toast.LENGTH_SHORT).show()
             })
             sheet.show()
         }
@@ -686,6 +830,7 @@ object ProfileSettingsBinder {
                         restartToMain = true,
                         hostActivity = hostActivity
                     )
+                    com.primeott.app.presentation.common.ReyzoNotificationCenter.ensureChannels(hostContext)
                 })
             }
             root.addView(makeSheetOption(hostContext.getString(R.string.profile_clear_cache), textColor = Color.parseColor("#93C5FD")) {
@@ -699,12 +844,16 @@ object ProfileSettingsBinder {
         // 5. Support & About Sheet
         rootView.findViewById<View>(R.id.cardSectionSupport)?.setOnClickListener {
             val (sheet, root) = createStyledSheet(hostContext)
-            addSheetHeader(root, hostContext.getString(R.string.profile_sec_support), "REYZO • v2.6.0")
-            root.addView(makeSheetOption("مراسلة الدعم عبر تيليجرام (@REYZO_Support)") {
+            addSheetHeader(
+                root,
+                hostContext.getString(R.string.profile_sec_support),
+                hostContext.getString(R.string.profile_version_label, com.primeott.app.BuildConfig.VERSION_NAME)
+            )
+            root.addView(makeSheetOption(hostContext.getString(R.string.profile_support_telegram)) {
                 sheet.dismiss()
                 runCatching { hostContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/REYZO_Support"))) }
             })
-            root.addView(makeSheetOption("إغلاق") { sheet.dismiss() })
+            root.addView(makeSheetOption(hostContext.getString(R.string.common_close)) { sheet.dismiss() })
             sheet.show()
         }
 
@@ -799,7 +948,7 @@ object ProfileSettingsBinder {
         val userKey = FriendsManager.getCurrentUserKey(context)
         val savedFile = AvatarStorageHelper.compressSaveAndUpload(context, userKey, uri)
         if (savedFile == null) {
-            Toast.makeText(context, "تعذّر حفظ الصورة، جرّب صورة أخرى", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.friends_err_op_failed), Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -813,7 +962,7 @@ object ProfileSettingsBinder {
             AvatarStorageHelper.loadAvatarInto(context, userKey, iv, tv, "R")
         }
         val kb = (savedFile.length() / 1024L).coerceAtLeast(1L)
-        Toast.makeText(context, "تم حفظ الصورة الشخصية بنجاح (${kb}KB)", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, context.getString(R.string.settings_saved_toast), Toast.LENGTH_SHORT).show()
     }
 }
 

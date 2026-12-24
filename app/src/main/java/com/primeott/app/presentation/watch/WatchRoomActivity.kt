@@ -338,7 +338,7 @@ class WatchTogetherController(
                 voiceChatManager?.setHostForceMuted(true)
                 participantsMap[localUserId]?.isMuted = true
                 updateMicButtonUI(isMuted = true)
-                Toast.makeText(hostContext, "قام المضيف بكتم الميكروفون للجميع", Toast.LENGTH_SHORT).show()
+                Toast.makeText(hostContext, hostContext.getString(R.string.wt_host_muted_all), Toast.LENGTH_SHORT).show()
             },
             onRoomClosedByHost = { reason ->
                 if (currentRoom != null) {
@@ -445,7 +445,7 @@ class WatchTogetherController(
                         room.playbackPositionMs = targetPos
                         triggerPlaybackSyncBroadcast()
                     } else {
-                        Toast.makeText(hostContext, "تقديم الفيديو متاح للمضيف فقط", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(hostContext, hostContext.getString(R.string.wt_host_only_seek), Toast.LENGTH_SHORT).show()
                     }
                 }
             },
@@ -585,7 +585,7 @@ class WatchTogetherController(
         tv.text = if (names.size == 1) {
             "✍️ " + hostContext.getString(R.string.wt_typing_single, names.first())
         } else {
-            "✍️ " + hostContext.getString(R.string.wt_typing_multi, names.take(3).joinToString("، "))
+            "✍️ " + hostContext.getString(R.string.wt_typing_multi, names.take(3).joinToString(", "))
         }
     }
 
@@ -600,7 +600,7 @@ class WatchTogetherController(
                 else -> {
                     val names = activeSpeakers.map {
                         if (it.userId == localUserId) hostContext.getString(R.string.wt_chat_you) else it.userName
-                    }.distinct().take(3).joinToString("، ")
+                    }.distinct().take(3).joinToString(", ")
                     hostContext.getString(R.string.wt_speaking_multi, names)
                 }
             }
@@ -745,7 +745,7 @@ class WatchTogetherController(
     private fun switchServerInRoom(index: Int, target: StreamSource) {
         val room = currentRoom ?: return
         if (room.hostId != localUserId) {
-            Toast.makeText(hostContext, "تغيير السيرفر متاح للمضيف فقط", Toast.LENGTH_SHORT).show()
+            Toast.makeText(hostContext, hostContext.getString(R.string.wt_host_only_server), Toast.LENGTH_SHORT).show()
             return
         }
         streamSniffer.currentProviderIndex = index
@@ -764,7 +764,7 @@ class WatchTogetherController(
     private fun seekRoomPlayerByDeltaMs(deltaMs: Long) {
         val room = currentRoom ?: return
         if (room.hostId != localUserId) {
-            Toast.makeText(hostContext, "التحكم في الوقت متاح للمضيف فقط", Toast.LENGTH_SHORT).show()
+            Toast.makeText(hostContext, hostContext.getString(R.string.wt_host_only_seek), Toast.LENGTH_SHORT).show()
             return
         }
         val exo = playerEngine.player ?: return
@@ -782,7 +782,7 @@ class WatchTogetherController(
         val room = currentRoom ?: return
         val isHost = room.hostId == localUserId
         if (!isHost) {
-            Toast.makeText(hostContext, "تغيير المحتوى متاح للمضيف فقط", Toast.LENGTH_SHORT).show()
+            Toast.makeText(hostContext, hostContext.getString(R.string.wt_host_only_media), Toast.LENGTH_SHORT).show()
             return
         }
         dialogsManager.showMediaPickerSheet(
@@ -842,12 +842,12 @@ class WatchTogetherController(
             }
         } else if (room.streamId.isNotBlank() && room.streamId != "0") {
             playerUI.setBuffering(true)
-            playerUI.updateServerPillText("جاري الجلب...")
+            playerUI.updateServerPillText(hostContext.getString(R.string.wt_fetching_stream))
             streamSniffer.extractAndPlayMovie(
                 MediaStreamOption(
                     id = room.streamId,
                     title = room.streamTitle,
-                    subtitle = "فيلم",
+                    subtitle = hostContext.getString(R.string.wt_badge_movie),
                     streamUrl = "",
                     isMovie = true
                 )
@@ -1040,7 +1040,7 @@ class WatchTogetherController(
                     MediaStreamOption(
                         id = vod.id,
                         title = vod.title,
-                        subtitle = "فيلم (${vod.year}) • ★ ${vod.rating}",
+                        subtitle = hostContext.getString(R.string.wt_media_movie_sub, vod.year, vod.rating),
                         streamUrl = "",
                         posterUrl = vod.posterUrl,
                         rating = vod.rating.ifBlank { "7.5" },
@@ -1058,7 +1058,7 @@ class WatchTogetherController(
                     MediaStreamOption(
                         id = ch.id,
                         title = ch.name,
-                        subtitle = "قناة بث مباشر",
+                        subtitle = hostContext.getString(R.string.wt_media_live_sub),
                         streamUrl = url,
                         isMovie = false
                     )
@@ -1070,7 +1070,7 @@ class WatchTogetherController(
     private fun selectMediaForRoom(media: MediaStreamOption) {
         val room = currentRoom ?: return
         if (room.hostId != localUserId) {
-            Toast.makeText(hostContext, "تغيير المحتوى متاح للمضيف فقط", Toast.LENGTH_SHORT).show()
+            Toast.makeText(hostContext, hostContext.getString(R.string.wt_host_only_media), Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -1132,7 +1132,7 @@ class WatchTogetherController(
     private fun toggleSyncPlayPauseAction() {
         val room = currentRoom ?: return
         if (room.hostId != localUserId) {
-            Toast.makeText(hostContext, "التحكم في البث متاح للمضيف فقط", Toast.LENGTH_SHORT).show()
+            Toast.makeText(hostContext, hostContext.getString(R.string.wt_host_only_playback), Toast.LENGTH_SHORT).show()
             return
         }
         val exo = playerEngine.player ?: return
@@ -1178,7 +1178,7 @@ class WatchTogetherController(
                         OttRepository.manageWatchRoom(room.roomId, localUserId, "MUTE_ALL")
                     }
                     syncClient.broadcastRoomEvent(room.roomCode, "MUTE_ALL", JSONObject())
-                    appendSystemChat("قام المضيف بكتم الميكروفون للجميع")
+                    appendSystemChat(hostContext.getString(R.string.wt_host_muted_all))
                 }
             )
         }
@@ -1186,15 +1186,61 @@ class WatchTogetherController(
         btnHostControlsOpen.setOnClickListener {
             val room = currentRoom ?: return@setOnClickListener
             if (room.hostId != localUserId) return@setOnClickListener
-            val wsState = if (syncClient.isWebSocketConnected) "اتصال فوري" else "اتصال احتياطي"
-            val summary = "#${room.roomCode} • ${participantsMap.size} متصل • $statTotalMessages رسالة • $wsState"
+            val wsState = hostContext.getString(
+                if (syncClient.isWebSocketConnected) R.string.wt_conn_realtime else R.string.wt_conn_fallback
+            )
+            val summary = hostContext.getString(
+                R.string.wt_host_stats_summary,
+                room.roomCode,
+                participantsMap.size,
+                statTotalMessages,
+                wsState
+            )
             dialogsManager.showHostControlsCenterDialog(
                 room = room,
                 statsSummary = summary,
                 onRoomUpdated = { updateRoomHeaderAndPermissionsUI() },
+                onChatLockChanged = { locked ->
+                    controllerScope.launch {
+                        OttRepository.manageWatchRoom(
+                            roomId = room.roomId,
+                            deviceId = localUserId,
+                            action = "SET_CHAT_LOCK",
+                            isLocked = locked
+                        )
+                    }
+                },
+                onPrivacyChanged = { isPriv, pass ->
+                    controllerScope.launch {
+                        val ok = OttRepository.manageWatchRoom(
+                            roomId = room.roomId,
+                            deviceId = localUserId,
+                            action = "SET_PRIVACY",
+                            isPrivate = isPriv,
+                            password = pass
+                        )
+                        if (ok) {
+                            room.isPrivate = isPriv
+                            updateRoomHeaderAndPermissionsUI()
+                            Toast.makeText(
+                                hostContext,
+                                hostContext.getString(
+                                    if (isPriv) R.string.wt_privacy_now_private else R.string.wt_privacy_now_public
+                                ),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            Toast.makeText(
+                                hostContext,
+                                hostContext.getString(R.string.wt_privacy_update_failed),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                },
                 onExtendTime = {
                     room.expiresAt += 3600_000L
-                    appendSystemChat("تم تمديد وقت الغرفة ساعة إضافية")
+                    appendSystemChat(hostContext.getString(R.string.wt_room_extended))
                 },
                 onCloseRoom = { leaveCurrentRoom(closePermanently = true) }
             )
@@ -1206,7 +1252,7 @@ class WatchTogetherController(
             val room = currentRoom ?: return@setOnClickListener
             if (room.hostId == localUserId) {
                 triggerPlaybackSyncBroadcast()
-                Toast.makeText(hostContext, "تمت مزامنة المشغل لدى الجميع", Toast.LENGTH_SHORT).show()
+                Toast.makeText(hostContext, hostContext.getString(R.string.wt_synced_all), Toast.LENGTH_SHORT).show()
             } else {
                 syncClient.performCloudflareRoomSync(
                     room = room,
@@ -1216,7 +1262,7 @@ class WatchTogetherController(
                     lastSyncedMessageId = lastSyncedMessageId,
                     isMicMuted = voiceChatManager?.isMuted() ?: true
                 )
-                Toast.makeText(hostContext, "جاري المزامنة مع المضيف...", Toast.LENGTH_SHORT).show()
+                Toast.makeText(hostContext, hostContext.getString(R.string.wt_syncing_host), Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -1304,7 +1350,7 @@ class WatchTogetherController(
     private fun sendChatMessage() {
         val room = currentRoom ?: return
         if (room.isChatLocked && room.hostId != localUserId) {
-            Toast.makeText(hostContext, "الدردشة مقفلة من طرف المضيف", Toast.LENGTH_SHORT).show()
+            Toast.makeText(hostContext, hostContext.getString(R.string.wt_chat_locked_msg), Toast.LENGTH_SHORT).show()
             return
         }
         val text = etChatMessageInput.text.toString().trim()
@@ -1358,7 +1404,7 @@ class WatchTogetherController(
     }
 
     private fun appendSystemChat(text: String) {
-        val sysMsg = ChatMessageModel("SYS-" + System.nanoTime(), "SYSTEM", "النظام", "SYSTEM", text, isSystemEvent = true)
+        val sysMsg = ChatMessageModel("SYS-" + System.nanoTime(), "SYSTEM", hostContext.getString(R.string.wt_system_sender), "SYSTEM", text, isSystemEvent = true)
         chatHistory.add(sysMsg)
         chatAdapter.notifyItemInserted(chatHistory.size - 1)
         rvChatMessages.scrollToPosition(chatHistory.size - 1)
@@ -1415,7 +1461,7 @@ class WatchTogetherController(
         }
         vm.startVoiceChat()
         if (vm.isForceMutedByHost()) {
-            Toast.makeText(hostContext, "قام المضيف بكتم الميكروفون", Toast.LENGTH_SHORT).show()
+            Toast.makeText(hostContext, hostContext.getString(R.string.wt_host_muted_you), Toast.LENGTH_SHORT).show()
             return
         }
         val newMuted = !vm.isMuted()
@@ -1509,7 +1555,7 @@ class WatchTogetherController(
                     MediaStreamOption(
                         id = srvRoom.streamId,
                         title = room.streamTitle,
-                        subtitle = "فيلم",
+                        subtitle = hostContext.getString(R.string.wt_badge_movie),
                         streamUrl = "",
                         isMovie = true
                     )
@@ -1618,6 +1664,11 @@ class WatchTogetherController(
         layoutActiveRoomContainer.visibility = View.GONE
         (hostActivity as? com.primeott.app.MainActivity)?.setBottomNavVisible(true)
         lobbyManager.showLobby()
+        mainHandler.post {
+            if (!isDestroyed && currentRoom == null) {
+                (hostActivity as? com.primeott.app.MainActivity)?.setBottomNavVisible(true)
+            }
+        }
     }
 
     fun handleIntent(intent: Intent?) {

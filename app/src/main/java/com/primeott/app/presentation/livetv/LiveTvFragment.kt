@@ -210,7 +210,7 @@ class LiveTvFragment : Fragment() {
             binding.btnLockPlayer.text = if (isPlayerLocked) "🔒" else "🔓"
             Toast.makeText(
                 requireContext(),
-                if (isPlayerLocked) "🔒 تم قفل التحكم" else "🔓 تم فتح التحكم",
+                if (isPlayerLocked) getString(R.string.live_controls_locked) else getString(R.string.live_controls_unlocked),
                 Toast.LENGTH_SHORT
             ).show()
         }

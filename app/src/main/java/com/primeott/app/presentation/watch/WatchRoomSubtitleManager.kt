@@ -226,7 +226,7 @@ class WatchRoomSubtitleManager(
             tracksContainer.removeAllViews()
             if (availableSubtitles.isEmpty()) {
                 val emptyTv = TextView(hostContext).apply {
-                    text = "لا توجد ترجمات خارجية متاحة حالياً"
+                    text = hostContext.getString(R.string.wt_no_subtitles_avail)
                     setTextColor(Color.parseColor("#94A3B8"))
                     textSize = 12.5f
                     gravity = Gravity.CENTER

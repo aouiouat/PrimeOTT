@@ -1,5 +1,7 @@
 package com.primeott.app.presentation.watch
 
+import com.primeott.app.R
+
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
@@ -125,7 +127,7 @@ class WatchRoomStreamSniffer(
 
         onSubtitlesTrigger(cleanTmdbId)
         onBufferingChanged(true)
-        onStatusUpdate("  جاري الاتصال...")
+        onStatusUpdate("  " + hostContext.getString(R.string.wt_connecting_stream))
 
         var fastDispatched = false
 
@@ -162,7 +164,7 @@ class WatchRoomStreamSniffer(
                 if (!fastDispatched) {
                     isExtractingNewMovie = false
                     onBufferingChanged(false)
-                    Toast.makeText(hostContext, "⚠️ لا توجد سيرفرات مفعلة لهذا الفيلم حالياً", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(hostContext, hostContext.getString(R.string.wt_no_servers_movie), Toast.LENGTH_SHORT).show()
                 }
                 return@launch
             }

@@ -27,7 +27,7 @@ class VoiceChatManager(
     private val context: Context,
     private val roomId: String,
     private val userId: String,
-    private val userName: String = "مشاهد",
+    private val userName: String = "Viewer",
     private val isWebSocketActive: () -> Boolean = { false },
     private val onLocalSpeakingChanged: ((Boolean, Int) -> Unit)? = null
 ) {

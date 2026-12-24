@@ -22,8 +22,8 @@ android {
         applicationId = "com.primeott.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 20
-        versionName = "2.9.1"
+        versionCode = 21
+        versionName = "2.9.2"
 
         buildConfigField("String", "API_BASE_URL", "\"${secret("API_BASE_URL", "https://prime-ott-panel.prime-ott-stream.workers.dev")}\"")
         buildConfigField("String", "SOCIAL_API_URL", "\"${secret("SOCIAL_API_URL", "https://reyzo-api.reyzo-app.workers.dev")}\"")
@@ -105,6 +105,9 @@ dependencies {
     implementation("androidx.credentials:credentials:1.3.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+
+    // WorkManager for reliable external notifications outside the app
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 }
 
 // فرض إصدارات مستقرة ومتوافقة لمنع أي مكتبة حديثة من رفع المتطلبات

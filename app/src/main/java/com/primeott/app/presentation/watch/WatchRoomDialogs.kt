@@ -41,12 +41,15 @@ class WatchRoomDialogs(
     private fun dp(v: Int) = WatchRoomUtils.dp(hostContext, v)
 
     private fun createStyledSheet(): Pair<BottomSheetDialog, LinearLayout> {
+        val screenW = hostContext.resources.displayMetrics.widthPixels
         val sheet = BottomSheetDialog(hostContext)
         val root = LinearLayout(hostContext).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = com.primeott.app.presentation.common.LocaleHelper.layoutDirection(hostContext)
             setBackgroundResource(R.drawable.wt_bg_sheet)
             setPadding(dp(20), dp(12), dp(20), dp(24))
+            minimumWidth = screenW
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
         // Drag handle pill
         val handle = View(hostContext).apply {
@@ -59,11 +62,20 @@ class WatchRoomDialogs(
         root.addView(handle)
 
         sheet.setContentView(root)
+        sheet.behavior.apply {
+            skipCollapsed = true
+            state = BottomSheetBehavior.STATE_EXPANDED
+        }
         sheet.setOnShowListener {
             val bottomSheet = sheet.findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)
-            bottomSheet?.setBackgroundColor(Color.TRANSPARENT)
             if (bottomSheet != null) {
-                BottomSheetBehavior.from(bottomSheet).state = BottomSheetBehavior.STATE_EXPANDED
+                bottomSheet.setBackgroundColor(Color.TRANSPARENT)
+                bottomSheet.layoutParams = bottomSheet.layoutParams.apply { width = ViewGroup.LayoutParams.MATCH_PARENT }
+                bottomSheet.requestLayout()
+                BottomSheetBehavior.from(bottomSheet).apply {
+                    skipCollapsed = true
+                    state = BottomSheetBehavior.STATE_EXPANDED
+                }
             }
         }
         return sheet to root
@@ -329,7 +341,7 @@ class WatchRoomDialogs(
                                 MediaStreamOption(
                                     id = vod.id,
                                     title = vod.title,
-                                    subtitle = "فيلم (${vod.year}) • ★ ${vod.rating}",
+                                    subtitle = hostContext.getString(R.string.wt_media_movie_sub, vod.year, vod.rating),
                                     streamUrl = "",
                                     posterUrl = vod.posterUrl,
                                     rating = vod.rating.ifBlank { "7.5" },
@@ -369,7 +381,7 @@ class WatchRoomDialogs(
             setPadding(0, 0, 0, dp(14))
         }
         header.addView(TextView(hostContext).apply {
-            text = "المشاركون (${participants.size})"
+            text = hostContext.getString(R.string.wt_participants_title, participants.size)
             setTextColor(Color.WHITE)
             textSize = 18f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
@@ -377,7 +389,7 @@ class WatchRoomDialogs(
         })
         if (isMeHost) {
             header.addView(TextView(hostContext).apply {
-                text = "كتم الجميع"
+                text = hostContext.getString(R.string.wt_mute_all_btn)
                 setTextColor(Color.parseColor("#FF8A80"))
                 textSize = 12f
                 typeface = fontBold ?: Typeface.DEFAULT_BOLD
@@ -417,15 +429,24 @@ class WatchRoomDialogs(
         onKickParticipant: () -> Unit
     ) {
         val (sheet, root) = createStyledSheet()
-        root.addView(makeSheetTitle(target.userName, if (target.role == "HOST") "مضيف الغرفة" else "مشاهد في الغرفة"))
+        root.addView(
+            makeSheetTitle(
+                target.userName,
+                hostContext.getString(if (target.role == "HOST") R.string.wt_role_host_label else R.string.wt_role_viewer_label)
+            )
+        )
 
-        root.addView(makeSecondaryButton(if (isLocallyMuted) "إلغاء كتم صوته عندي" else "كتم صوته عندي") {
-            sheet.dismiss()
-            onToggleLocalMute()
-        })
+        root.addView(
+            makeSecondaryButton(
+                hostContext.getString(if (isLocallyMuted) R.string.wt_unmute_local else R.string.wt_mute_local)
+            ) {
+                sheet.dismiss()
+                onToggleLocalMute()
+            }
+        )
 
         if (isMeHost && target.role != "HOST") {
-            root.addView(makePrimaryButton("طرد من الغرفة") {
+            root.addView(makePrimaryButton(hostContext.getString(R.string.wt_kick_from_room)) {
                 sheet.dismiss()
                 onKickParticipant()
             })
@@ -437,11 +458,13 @@ class WatchRoomDialogs(
         room: WatchRoomModel,
         statsSummary: String,
         onRoomUpdated: () -> Unit,
+        onChatLockChanged: (Boolean) -> Unit = {},
+        onPrivacyChanged: (Boolean, String) -> Unit = { _, _ -> },
         onExtendTime: () -> Unit,
         onCloseRoom: () -> Unit
     ) {
         val (sheet, root) = createStyledSheet()
-        root.addView(makeSheetTitle("إعدادات المضيف", statsSummary))
+        root.addView(makeSheetTitle(hostContext.getString(R.string.wt_host_settings_title), statsSummary))
 
         val makeSwitchRow = { label: String, checked: Boolean, onChanged: (Boolean) -> Unit ->
             LinearLayout(hostContext).apply {
@@ -466,21 +489,57 @@ class WatchRoomDialogs(
             }
         }
 
-        root.addView(makeSwitchRow("قفل الدردشة للضيوف", room.isChatLocked) {
-            room.isChatLocked = it
+        root.addView(makeSwitchRow(hostContext.getString(R.string.wt_host_lock_chat), room.isChatLocked) { locked ->
+            room.isChatLocked = locked
             onRoomUpdated()
-        })
-        root.addView(makeSwitchRow("جعل الغرفة خاصة", room.isPrivate) {
-            room.isPrivate = it
-            onRoomUpdated()
+            onChatLockChanged(locked)
         })
 
-        root.addView(makeSecondaryButton("تمديد وقت الغرفة (+1 ساعة)") {
+        // Inline optional password row when room is Private
+        val passRow = LinearLayout(hostContext).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = if (room.isPrivate) View.VISIBLE else View.GONE
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(10)
+            }
+        }
+        val etPrivatePass = makeInput(hostContext.getString(R.string.wt_host_private_pass_hint), isPassword = true).apply {
+            layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(8) }
+        }
+        val btnApplyPass = TextView(hostContext).apply {
+            text = hostContext.getString(R.string.common_save)
+            setTextColor(Color.WHITE)
+            textSize = 12.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_btn_crimson)
+            setPadding(dp(14), 0, dp(14), 0)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44))
+            setOnClickListener {
+                val p = etPrivatePass.text.toString().trim()
+                room.isPrivate = true
+                onRoomUpdated()
+                onPrivacyChanged(true, p)
+            }
+        }
+        passRow.addView(etPrivatePass)
+        passRow.addView(btnApplyPass)
+
+        root.addView(makeSwitchRow(hostContext.getString(R.string.wt_host_make_private), room.isPrivate) { isPriv ->
+            room.isPrivate = isPriv
+            passRow.visibility = if (isPriv) View.VISIBLE else View.GONE
+            onRoomUpdated()
+            onPrivacyChanged(isPriv, if (isPriv) etPrivatePass.text.toString().trim() else "")
+        })
+        root.addView(passRow)
+
+        root.addView(makeSecondaryButton(hostContext.getString(R.string.wt_host_extend_time)) {
             sheet.dismiss()
             onExtendTime()
         })
 
-        root.addView(makePrimaryButton("إغلاق الغرفة نهائياً") {
+        root.addView(makePrimaryButton(hostContext.getString(R.string.wt_host_close_forever)) {
             sheet.dismiss()
             onCloseRoom()
         })
@@ -490,10 +549,15 @@ class WatchRoomDialogs(
 
     fun promptServerRoomPassword(code: String, onPasswordEntered: (String, String) -> Unit) {
         val (sheet, root) = createStyledSheet()
-        root.addView(makeSheetTitle("غرفة خاصة #$code", "أدخل كلمة المرور للانضمام"))
-        val et = makeInput("كلمة المرور", isPassword = true)
+        root.addView(
+            makeSheetTitle(
+                hostContext.getString(R.string.wt_private_room_title, code),
+                hostContext.getString(R.string.wt_private_room_sub)
+            )
+        )
+        val et = makeInput(hostContext.getString(R.string.wt_host_private_pass_hint), isPassword = true)
         root.addView(et)
-        root.addView(makePrimaryButton("دخول الغرفة") {
+        root.addView(makePrimaryButton(hostContext.getString(R.string.wt_enter_room_btn)) {
             val pass = et.text.toString().trim()
             if (pass.isNotEmpty()) {
                 sheet.dismiss()

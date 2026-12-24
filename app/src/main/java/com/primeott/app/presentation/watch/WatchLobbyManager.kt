@@ -95,14 +95,14 @@ class WatchLobbyManager(
         }
 
         rootView.findViewById<View>(R.id.btnRefreshRooms).setOnClickListener {
-            Toast.makeText(hostContext, "جاري تحديث الغرف النشطة...", Toast.LENGTH_SHORT).show()
+            Toast.makeText(hostContext, hostContext.getString(R.string.wt_refreshing_rooms), Toast.LENGTH_SHORT).show()
             fetchActiveRoomsDirectory(cleanOldSelfRooms = false)
         }
 
         rootView.findViewById<View>(R.id.btnJoinByCodeSubmit).setOnClickListener {
             val raw = etJoinByCodeInput.text.toString().trim()
             if (raw.isEmpty()) {
-                Toast.makeText(hostContext, "أدخل كود الغرفة أولاً", Toast.LENGTH_SHORT).show()
+                Toast.makeText(hostContext, hostContext.getString(R.string.wt_enter_code_first), Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
             joinRoomByCodeOrLink(raw)
@@ -162,6 +162,7 @@ class WatchLobbyManager(
 
     fun showLobby() {
         layoutLobbyContainer.visibility = View.VISIBLE
+        (hostActivity as? com.primeott.app.MainActivity)?.setBottomNavVisible(true)
         startLobbyAutoRefresh(immediate = true)
     }
 
@@ -291,7 +292,7 @@ class WatchLobbyManager(
                     joinRoomByCodeOrLink(code, pass)
                 }
             } else {
-                Toast.makeText(hostContext, "لم يتم العثور على الغرفة", Toast.LENGTH_LONG).show()
+                Toast.makeText(hostContext, hostContext.getString(R.string.wt_room_not_found), Toast.LENGTH_LONG).show()
             }
         }
     }

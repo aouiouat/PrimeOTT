@@ -15,7 +15,7 @@ import androidx.fragment.app.Fragment
 import com.primeott.app.R
 
 /**
- * LibraryFragment - يدمج شاشتي الأفلام والمسلسلات (VodFragment) داخل تبويب "المكتبة" مع الإبقاء على الشاشتين كاملتين.
+ * LibraryFragment - يدمج شاشتي الأفلام والمسلسلات (VodFragment) داخل تبويب getString(R.string.nav_library_title) مع الإبقاء على الشاشتين كاملتين.
  */
 class LibraryFragment : Fragment() {
 

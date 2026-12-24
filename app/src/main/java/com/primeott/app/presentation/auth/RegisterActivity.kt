@@ -115,12 +115,12 @@ class RegisterActivity : AppCompatActivity() {
 
         val openAvatarMenu = View.OnClickListener {
             val options = arrayOf(
-                "🖼️ اختيار صورة من المعرض (Choose from Gallery)",
+                getString(R.string.profile_avatar_pick),
                 "👑 اختيار أفاتار افتراضي (Choose Default Avatar)",
-                "🗑️ إزالة الصورة (Remove Picture)"
+                getString(R.string.profile_avatar_remove)
             )
             AlertDialog.Builder(this)
-                .setTitle("الصورة الشخصية • Profile Picture")
+                .setTitle(getString(R.string.profile_avatar_title))
                 .setItems(options) { _, which ->
                     when (which) {
                         0 -> {
@@ -153,7 +153,7 @@ class RegisterActivity : AppCompatActivity() {
 
         btnCreateAccountSubmit.setOnClickListener {
             if (!isInternetAvailable()) {
-                showSystemMessage("No Internet Connection • لا يوجد اتصال بالإنترنت", isError = true)
+                showSystemMessage(getString(R.string.common_no_internet), isError = true)
                 return@setOnClickListener
             }
 
@@ -164,32 +164,32 @@ class RegisterActivity : AppCompatActivity() {
             val confirmPassword = etConfirmPassword.text.toString()
 
             if (fullName.isEmpty() || username.isEmpty() || email.isEmpty()) {
-                showSystemMessage("Something Went Wrong • يرجى ملء الاسم، اسم المستخدم، والبريد الإلكتروني", isError = true)
+                showSystemMessage(getString(R.string.auth_reg_fill_fields), isError = true)
                 return@setOnClickListener
             }
 
             if (username.length < 3) {
-                showSystemMessage("يرجى اختيار اسم مستخدم لا يقل عن 3 أحرف", isError = true)
+                showSystemMessage(getString(R.string.auth_reg_user_short), isError = true)
                 return@setOnClickListener
             }
 
             if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-                showSystemMessage("يرجى إدخال بريد إلكتروني صحيح (example@mail.com)", isError = true)
+                showSystemMessage(getString(R.string.auth_reg_email_invalid), isError = true)
                 return@setOnClickListener
             }
 
             if (password.isEmpty()) {
-                showSystemMessage("Password Is Required • كلمة المرور مطلوبة", isError = true)
+                showSystemMessage(getString(R.string.auth_err_enter_pass), isError = true)
                 return@setOnClickListener
             }
 
             if (password != confirmPassword) {
-                showSystemMessage("Passwords Do Not Match • كلمتا المرور غير متطابقتين", isError = true)
+                showSystemMessage(getString(R.string.auth_forgot_pass_mismatch), isError = true)
                 return@setOnClickListener
             }
 
             if (!cbAgreeTerms.isChecked) {
-                showSystemMessage("Please Accept Terms & Conditions • يرجى الموافقة على الشروط والأحكام", isError = true)
+                showSystemMessage(getString(R.string.auth_reg_accept_terms), isError = true)
                 return@setOnClickListener
             }
 
@@ -199,17 +199,17 @@ class RegisterActivity : AppCompatActivity() {
             for (i in 0 until usersArr.length()) {
                 val u = usersArr.getJSONObject(i)
                 if (u.optString("username").equals(username, ignoreCase = true)) {
-                    showSystemMessage("Username Already Exists • اسم المستخدم مسجل مسبقاً", isError = true)
+                    showSystemMessage(getString(R.string.auth_reg_user_exists), isError = true)
                     return@setOnClickListener
                 }
                 if (u.optString("email").equals(email, ignoreCase = true)) {
-                    showSystemMessage("Email Already Registered • البريد الإلكتروني مسجل مسبقاً", isError = true)
+                    showSystemMessage(getString(R.string.auth_reg_email_exists), isError = true)
                     return@setOnClickListener
                 }
             }
 
             btnCreateAccountSubmit.isEnabled = false
-            btnCreateAccountSubmit.text = "⏳ جاري إنشاء الحساب..."
+            btnCreateAccountSubmit.text = getString(R.string.auth_reg_creating)
 
             val avatarVal = selectedDefaultAvatar ?: "👑"
             val photoUriVal = selectedImageUri?.toString() ?: ""

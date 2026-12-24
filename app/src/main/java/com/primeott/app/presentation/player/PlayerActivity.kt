@@ -137,7 +137,7 @@ class PlayerActivity : AppCompatActivity() {
                 binding.btnPlayPause.text = "⏸"
             },
             onPlaybackExhausted = {
-                Toast.makeText(this, "⚠️ تعذر تشغيل المصدر، جرب سيرفراً آخر من القائمة", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.player_source_failed), Toast.LENGTH_SHORT).show()
             }
         )
 
@@ -266,7 +266,7 @@ class PlayerActivity : AppCompatActivity() {
 
         binding.btnAudioTrack.setOnClickListener {
             resetAutoHideTimer()
-            Toast.makeText(this, "🔊 المسار الصوتي الافتراضي نشط", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.player_default_audio), Toast.LENGTH_SHORT).show()
         }
 
         binding.btnWatchPartyFull.setOnClickListener {
@@ -348,7 +348,7 @@ class PlayerActivity : AppCompatActivity() {
         }
         val ch = channel ?: return
         val currentUrl = sourcesList.getOrNull(currentSourceIndex)?.url ?: return
-        Toast.makeText(this, "⏳ جاري إنشاء غرفة Watch Together...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, getString(R.string.player_creating_room), Toast.LENGTH_SHORT).show()
         val displayName = com.primeott.app.presentation.friends.FriendsManager.getCurrentDisplayName(this)
             .ifBlank { SessionManager.getUserName(this) }
         val userHandle = com.primeott.app.presentation.friends.FriendsManager.getCurrentUserKey(this)

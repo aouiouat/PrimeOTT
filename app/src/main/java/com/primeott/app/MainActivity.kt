@@ -407,6 +407,7 @@ class MainActivity : AppCompatActivity() {
                 val fresh = pulse.invites.firstOrNull { !shownInviteIds.contains(it.inviteId) }
                 if (fresh != null) {
                     shownInviteIds.add(fresh.inviteId)
+                    com.primeott.app.presentation.common.ReyzoNotificationCenter.markInviteSeen(this@MainActivity, fresh.inviteId)
                     showIncomingRoomInvitePopup(fresh)
                 } else {
                     com.primeott.app.presentation.common.InAppNotificationManager.showFromPulse(
@@ -416,6 +417,24 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             presenceHandler.postDelayed(this, 6_000L)
+        }
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return
+        val prefs = getSharedPreferences("reyzo_notif_prefs", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("asked_os_notif_perm", false)) return
+        if (androidx.core.content.ContextCompat.checkSelfPermission(
+                this,
+                android.Manifest.permission.POST_NOTIFICATIONS
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            prefs.edit().putBoolean("asked_os_notif_perm", true).apply()
+            androidx.core.app.ActivityCompat.requestPermissions(
+                this,
+                arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                912
+            )
         }
     }
 
@@ -432,6 +451,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        requestNotificationPermissionIfNeeded()
+        ensureBottomNavState()
         startFriendsPresenceLoop(immediateDelayMs = 400L)
     }
 
@@ -439,6 +460,7 @@ class MainActivity : AppCompatActivity() {
         stopFriendsPresenceLoop()
         if (!isChangingConfigurations) {
             com.primeott.app.presentation.friends.FriendsManager.sendOfflineAsync(this)
+            com.primeott.app.presentation.common.ReyzoNotificationCenter.scheduleQuickBackgroundCheck(this, delaySeconds = 35L)
         }
         super.onStop()
     }
@@ -657,7 +679,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     fun setBottomNavVisible(visible: Boolean) {
-        binding.floatingBottomBar.visibility = if (visible) View.VISIBLE else View.GONE
+        if (visible) {
+            binding.floatingBottomBar.visibility = View.VISIBLE
+            binding.floatingBottomBar.alpha = 1f
+            binding.floatingBottomBar.translationY = 0f
+            binding.floatingBottomBar.bringToFront()
+            binding.floatingBottomBar.requestLayout()
+        } else {
+            binding.floatingBottomBar.visibility = View.GONE
+        }
+    }
+
+    private fun ensureBottomNavState() {
+        val roomsFrag = supportFragmentManager.findFragmentByTag("ROOMS") as? WatchRoomsFragment
+        val inEmbeddedRoom = activeTag == "ROOMS" && roomsFrag?.isInActiveRoom() == true
+        setBottomNavVisible(!inEmbeddedRoom)
     }
 
     /**
@@ -708,6 +744,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun handleIncomingDeepLink(intent: Intent?) {
+        if (intent?.getBooleanExtra(com.primeott.app.presentation.common.ReyzoNotificationCenter.EXTRA_OPEN_FRIENDS, false) == true) {
+            intent.removeExtra(com.primeott.app.presentation.common.ReyzoNotificationCenter.EXTRA_OPEN_FRIENDS)
+            binding.root.post {
+                if (!isFinishing && !isDestroyed) {
+                    com.primeott.app.presentation.friends.FriendsBottomSheet.show(this)
+                }
+            }
+            return
+        }
         val data = intent?.data ?: return
         val codeFromQuery = data.getQueryParameter("code")
         val codeFromPath = if (data.path?.startsWith("/join/") == true) {
@@ -723,7 +768,10 @@ class MainActivity : AppCompatActivity() {
 
     @OptIn(UnstableApi::class)
     private fun switchToTab(tag: String, animate: Boolean = true) {
-        if (activeTag == tag && supportFragmentManager.findFragmentByTag(tag) != null) return
+        if (activeTag == tag && supportFragmentManager.findFragmentByTag(tag) != null) {
+            ensureBottomNavState()
+            return
+        }
 
         val oldIndex = tabOrder.indexOf(activeTag)
         val newIndex = tabOrder.indexOf(tag)
@@ -784,6 +832,7 @@ class MainActivity : AppCompatActivity() {
         animateAmbientThemeTo(tabThemeColor)
 
         updateBottomBarIcons(tag, animate, tabDistance)
+        ensureBottomNavState()
     }
 
     private fun updateBottomBarIcons(tag: String, animate: Boolean, tabDistance: Int) {

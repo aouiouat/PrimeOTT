@@ -29,10 +29,15 @@ class WatchRoomsFragment : Fragment() {
         ).also { it.init() }
     }
 
+    fun isInActiveRoom(): Boolean = controller?.currentRoom != null
+
     override fun onResume() {
         super.onResume()
         if (!isHidden) {
             controller?.onLobbyVisibilityChanged(true)
+            if (!isInActiveRoom()) {
+                (activity as? com.primeott.app.MainActivity)?.setBottomNavVisible(true)
+            }
         }
     }
 
@@ -44,6 +49,9 @@ class WatchRoomsFragment : Fragment() {
     override fun onHiddenChanged(hidden: Boolean) {
         super.onHiddenChanged(hidden)
         controller?.onLobbyVisibilityChanged(!hidden)
+        if (!hidden && !isInActiveRoom()) {
+            (activity as? com.primeott.app.MainActivity)?.setBottomNavVisible(true)
+        }
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -52,6 +60,7 @@ class WatchRoomsFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        (activity as? com.primeott.app.MainActivity)?.setBottomNavVisible(true)
         controller?.release()
         controller = null
         super.onDestroyView()

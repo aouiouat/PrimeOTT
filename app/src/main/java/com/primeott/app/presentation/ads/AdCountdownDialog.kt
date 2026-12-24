@@ -51,14 +51,16 @@ class AdCountdownDialog(
         binding.btnSkipAd.isEnabled = false
         timer = object : CountDownTimer(durationMs, 1_000) {
             override fun onTick(millisUntilFinished: Long) {
+                if (!isAdded) return
                 val sec = (millisUntilFinished / 1000) + 1
-                binding.btnSkipAd.text = "تخطي الإعلان بعد ($sec ث)"
+                binding.btnSkipAd.text = context?.getString(R.string.ad_skip_in, sec) ?: ""
             }
 
             override fun onFinish() {
+                if (!isAdded) return
                 binding.btnSkipAd.apply {
                     isEnabled = true
-                    text = "إغلاق الإعلان وتشغيل البث ✕"
+                    text = context?.getString(R.string.ad_close_play) ?: ""
                     setBackgroundColor(0xFFE50914.toInt())
                 }
             }

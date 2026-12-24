@@ -212,9 +212,9 @@ object FriendsManager {
     suspend fun sendFriendRequest(context: Context, targetIdentifier: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         val cleanTarget = targetIdentifier.trim().lowercase(Locale.US)
         val me = getCurrentUserKey(context)
-        if (cleanTarget.isEmpty()) return@withContext false to "أدخل اسم المستخدم أو البريد الإلكتروني"
+        if (cleanTarget.isEmpty()) return@withContext false to context.getString(com.primeott.app.R.string.friends_err_enter_target)
         if (cleanTarget == me || cleanTarget == getCurrentEmail(context)) {
-            return@withContext false to "لا يمكنك إضافة نفسك كصديق"
+            return@withContext false to context.getString(com.primeott.app.R.string.friends_err_self)
         }
         try {
             val payload = JSONObject().apply {
@@ -222,6 +222,7 @@ object FriendsManager {
                 put("fromDisplayName", getCurrentDisplayName(context))
                 put("fromEmail", getCurrentEmail(context))
                 put("target", cleanTarget)
+                put("lang", SessionManager.getLanguage(context))
             }
             val req = Request.Builder()
                 .url("$baseUrl/friends/request")
@@ -231,13 +232,13 @@ object FriendsManager {
                 val raw = res.body?.string().orEmpty()
                 val json = runCatching { JSONObject(raw) }.getOrNull()
                 if (res.isSuccessful && json?.optBoolean("success", false) == true) {
-                    return@withContext true to (json.optString("message").ifEmpty { "تم إرسال طلب الصداقة بنجاح" })
+                    return@withContext true to (json.optString("message").ifEmpty { context.getString(com.primeott.app.R.string.friends_ok_req_sent) })
                 }
-                val msg = json?.optString("message").orEmpty().ifEmpty { "تعذّر إرسال الطلب (تأكد من تحديث السيرفر)" }
+                val msg = json?.optString("message").orEmpty().ifEmpty { context.getString(com.primeott.app.R.string.friends_err_req_failed) }
                 false to msg
             }
         } catch (_: Exception) {
-            false to "تعذّر الاتصال بالخادم"
+            false to context.getString(com.primeott.app.R.string.friends_err_network)
         }
     }
 
@@ -248,6 +249,7 @@ object FriendsManager {
                 put("displayName", getCurrentDisplayName(context))
                 put("fromUsername", fromUsername.trim().lowercase(Locale.US))
                 put("accept", accept)
+                put("lang", SessionManager.getLanguage(context))
             }
             val req = Request.Builder()
                 .url("$baseUrl/friends/respond")
@@ -257,11 +259,11 @@ object FriendsManager {
                 val raw = res.body?.string().orEmpty()
                 val json = runCatching { JSONObject(raw) }.getOrNull()
                 val ok = res.isSuccessful && json?.optBoolean("success", false) == true
-                val defaultMsg = if (accept) "تم قبول طلب الصداقة" else "تم رفض الطلب"
-                ok to (json?.optString("message").orEmpty().ifEmpty { if (ok) defaultMsg else "فشلت العملية" })
+                val defaultMsg = context.getString(if (accept) com.primeott.app.R.string.friends_ok_accepted else com.primeott.app.R.string.friends_ok_declined)
+                ok to (json?.optString("message").orEmpty().ifEmpty { if (ok) defaultMsg else context.getString(com.primeott.app.R.string.friends_err_op_failed) })
             }
         } catch (_: Exception) {
-            false to "تعذّر الاتصال بالخادم"
+            false to context.getString(com.primeott.app.R.string.friends_err_network)
         }
     }
 
@@ -296,6 +298,7 @@ object FriendsManager {
                 put("roomCode", roomCode.uppercase(Locale.US))
                 put("roomName", roomName)
                 put("streamTitle", streamTitle)
+                put("lang", SessionManager.getLanguage(context))
             }
             val req = Request.Builder()
                 .url("$baseUrl/friends/invite")
@@ -305,10 +308,12 @@ object FriendsManager {
                 val raw = res.body?.string().orEmpty()
                 val json = runCatching { JSONObject(raw) }.getOrNull()
                 val ok = res.isSuccessful && json?.optBoolean("success", false) == true
-                ok to (json?.optString("message").orEmpty().ifEmpty { if (ok) "تم إرسال الدعوة بنجاح" else "تعذّر إرسال الدعوة" })
+                ok to (json?.optString("message").orEmpty().ifEmpty {
+                    context.getString(if (ok) com.primeott.app.R.string.friends_ok_invite_sent else com.primeott.app.R.string.friends_err_invite_failed)
+                })
             }
         } catch (_: Exception) {
-            false to "تعذّر الاتصال بالخادم"
+            false to context.getString(com.primeott.app.R.string.friends_err_network)
         }
     }
 

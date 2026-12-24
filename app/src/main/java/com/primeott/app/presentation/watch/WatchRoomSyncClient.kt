@@ -208,7 +208,7 @@ class WatchRoomSyncClient(
             if (type == "PONG" || type == "PING") return
 
             val senderId = env.optString("senderId")
-            val senderName = env.optString("senderName", "مشاهد")
+            val senderName = env.optString("senderName", "Viewer")
             val sentAt = env.optLong("sentAt", 0L)
             val data = env.optJSONObject("data") ?: JSONObject()
 

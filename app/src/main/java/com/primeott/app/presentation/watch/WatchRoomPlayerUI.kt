@@ -1,5 +1,7 @@
 package com.primeott.app.presentation.watch
 
+import com.primeott.app.R
+
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Dialog
@@ -395,7 +397,7 @@ class WatchRoomPlayerUI(
             2 -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
             else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
         }
-        Toast.makeText(hostContext, "📐 تم تغيير أبعاد العرض", Toast.LENGTH_SHORT).show()
+        Toast.makeText(hostContext, hostContext.getString(R.string.wt_aspect_changed), Toast.LENGTH_SHORT).show()
     }
 
     fun setBuffering(buffering: Boolean) {
@@ -666,7 +668,7 @@ class WatchRoomPlayerUI(
     private fun showServersPopup() {
         val providers = getProviderTargets().ifEmpty { playerEngine.getSources() }
         if (providers.isEmpty()) {
-            Toast.makeText(hostContext, "السيرفر الحالي شغال", Toast.LENGTH_SHORT).show()
+            Toast.makeText(hostContext, hostContext.getString(R.string.wt_server_active), Toast.LENGTH_SHORT).show()
             return
         }
 

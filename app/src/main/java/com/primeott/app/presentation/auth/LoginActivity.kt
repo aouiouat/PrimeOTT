@@ -138,7 +138,7 @@ class LoginActivity : AppCompatActivity() {
         // تسجيل الدخول بواسطة (اسم المستخدم + كلمة المرور) أو (الإيميل + كلمة المرور)
         btnLoginSubmit.setOnClickListener {
             if (!isInternetAvailable()) {
-                showSystemMessage("لا يوجد اتصال بالإنترنت", isError = true)
+                showSystemMessage(getString(R.string.common_no_internet), isError = true)
                 return@setOnClickListener
             }
 
@@ -146,12 +146,12 @@ class LoginActivity : AppCompatActivity() {
             val passwordInput = etPassword.text.toString()
 
             if (loginInput.isEmpty()) {
-                showSystemMessage("يرجى إدخال اسم المستخدم أو البريد الإلكتروني", isError = true)
+                showSystemMessage(getString(R.string.auth_err_enter_user), isError = true)
                 return@setOnClickListener
             }
 
             if (passwordInput.isEmpty()) {
-                showSystemMessage("يرجى إدخال كلمة المرور", isError = true)
+                showSystemMessage(getString(R.string.auth_err_enter_pass), isError = true)
                 return@setOnClickListener
             }
 
@@ -202,7 +202,7 @@ class LoginActivity : AppCompatActivity() {
                             val json = runCatching { JSONObject(bodyStr) }.getOrNull()
                             if (resp.code == 403 && json != null && (json.optBoolean("banned", false) || json.optString("errorType") == "BANNED")) {
                                 val reason = json.optString("banReason", "")
-                                bannedErrorMsg = if (reason.isNotBlank()) "🚫 تم حظر حسابك: $reason" else "🚫 تم حظر حسابك من قِبل الإدارة"
+                                bannedErrorMsg = if (reason.isNotBlank()) getString(R.string.gate_banned_reason_msg, reason) else getString(R.string.gate_banned_default_msg)
                             } else if (resp.isSuccessful && json != null && json.optBoolean("success", false)) {
                                 cloudVerified = true
                                 cloudUserObj = json.optJSONObject("user")
@@ -231,15 +231,15 @@ class LoginActivity : AppCompatActivity() {
                     }
 
                     if (googleOnlyNoPass) {
-                        showSystemMessage("ℹ️ هذا الحساب مسجل عبر Google ولم تُعيّن له كلمة مرور بعد. ادخل عبر زر Google ثم أنشئ كلمة مرور من البروفايل.", isError = true)
+                        showSystemMessage(getString(R.string.auth_err_google_no_pass), isError = true)
                         return@post
                     }
 
                     if (matchedAccount == null && !cloudVerified) {
                         if (accountFound) {
-                            showSystemMessage("❌ كلمة المرور غير صحيحة!", isError = true)
+                            showSystemMessage(getString(R.string.auth_err_wrong_pass), isError = true)
                         } else {
-                            showSystemMessage("❌ هذا الحساب غير مسجل! أنشئ حساباً جديداً أو سجل عبر Google.", isError = true)
+                            showSystemMessage(getString(R.string.auth_err_not_found), isError = true)
                         }
                         return@post
                     }
@@ -330,14 +330,14 @@ class LoginActivity : AppCompatActivity() {
         tvContactSupport.setOnClickListener {
             showInfoBottomSheet(
                 getString(R.string.auth_support),
-                "تواصل معنا عبر تيليجرام: @REYZO_Support\nالبريد الإلكتروني: support@reyzo.app"
+                getString(R.string.auth_support_info)
             )
         }
 
         tvPrivacyPolicy.setOnClickListener {
             showInfoBottomSheet(
                 getString(R.string.auth_privacy),
-                "جميع بيانات حسابك ومشاهداتك في REYZO محمية بالكامل ولا تتم مشاركتها مع أي طرف ثالث."
+                getString(R.string.auth_privacy_info)
             )
         }
     }
@@ -851,7 +851,7 @@ class LoginActivity : AppCompatActivity() {
                     val json = runCatching { JSONObject(bodyStr) }.getOrNull()
                     if (resp.code == 403 && json != null && (json.optBoolean("banned", false) || json.optString("errorType") == "BANNED")) {
                         val reason = json.optString("banReason", "")
-                        bannedErrorMsg = if (reason.isNotBlank()) "🚫 تم حظر حسابك: $reason" else "🚫 تم حظر حسابك من قِبل الإدارة"
+                        bannedErrorMsg = if (reason.isNotBlank()) getString(R.string.gate_banned_reason_msg, reason) else getString(R.string.gate_banned_default_msg)
                     } else if (resp.isSuccessful && json != null && json.optBoolean("success", false)) {
                         cloudUserObj = json.optJSONObject("user")
                         val jwt = json.optString("token", "")
