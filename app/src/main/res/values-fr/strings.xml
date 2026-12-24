@@ -207,7 +207,6 @@
     <string name="wt_chat_you">Vous</string>
     <string name="wt_typing_single">%1$s est en train d\'écrire...</string>
     <string name="wt_typing_multi">%1$s écrivent...</string>
-    <string name="wt_speaking_you">Vous parlez...</string>
     <string name="wt_speaking_single">Parle : %1$s</string>
     <string name="wt_speaking_multi">Parlent : %1$s</string>
     <string name="wt_guest_lock_title">Watch Together réservé aux membres</string>
@@ -236,4 +235,5 @@
     <string name="auth_google_no_account">Aucun compte Google trouvé sur cet appareil. Ajoutez un compte Google dans les paramètres.</string>
     <string name="auth_google_missing_client_id">GOOGLE_WEB_CLIENT_ID n\'est pas encore configuré dans secrets.properties.</string>
     <string name="auth_google_error">Échec de la connexion Google : %1$s</string>
+    <string name="common_no_internet">Aucune connexion Internet</string>
 </resources>

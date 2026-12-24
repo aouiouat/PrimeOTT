@@ -207,7 +207,6 @@
     <string name="wt_chat_you">You</string>
     <string name="wt_typing_single">%1$s is typing...</string>
     <string name="wt_typing_multi">%1$s are typing...</string>
-    <string name="wt_speaking_you">You are speaking...</string>
     <string name="wt_speaking_single">Speaking: %1$s</string>
     <string name="wt_speaking_multi">Speaking: %1$s</string>
     <string name="wt_guest_lock_title">Watch Together is for Members Only</string>
@@ -236,4 +235,5 @@
     <string name="auth_google_no_account">No Google account found on this device. Please add a Google account in Settings first.</string>
     <string name="auth_google_missing_client_id">GOOGLE_WEB_CLIENT_ID is not configured in secrets.properties yet.</string>
     <string name="auth_google_error">Google Sign-In failed: %1$s</string>
+    <string name="common_no_internet">No internet connection</string>
 </resources>

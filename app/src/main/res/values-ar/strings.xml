@@ -207,7 +207,6 @@
     <string name="wt_chat_you">أنت</string>
     <string name="wt_typing_single">%1$s يكتب الآن...</string>
     <string name="wt_typing_multi">%1$s يكتبون الآن...</string>
-    <string name="wt_speaking_you">أنت تتكلم الآن...</string>
     <string name="wt_speaking_single">يتكلم الآن: %1$s</string>
     <string name="wt_speaking_multi">يتكلمون الآن: %1$s</string>
     <string name="wt_guest_lock_title">المشاهدة الجماعية للأعضاء فقط</string>
@@ -236,4 +235,5 @@
     <string name="auth_google_no_account">لا يوجد حساب Google مسجّل على هذا الجهاز، يرجى إضافة حساب Google من إعدادات الهاتف أولاً.</string>
     <string name="auth_google_missing_client_id">لم يتم إعداد GOOGLE_WEB_CLIENT_ID في ملف secrets.properties بعد.</string>
     <string name="auth_google_error">تعذّر تسجيل الدخول عبر Google: %1$s</string>
+    <string name="common_no_internet">لا يوجد اتصال بالإنترنت</string>
 </resources>
