@@ -76,10 +76,10 @@
 - **Panel Catalog Worker (kept temporarily for `/api/app/config`, `/api/v2/*`):** `https://prime-ott-panel.prime-ott-stream.workers.dev`
 - [x] **Step 1:** تفعيل Subdomain (`reyzo-app.workers.dev`) وإنشاء قاعدة البيانات `reyzo-db` على Cloudflare D1.
 - [x] **Step 2:** إنشاء الخادم الموحد `reyzo-api/` (`wrangler.toml`, `schema.sql`, `src/index.js`) بدون KV (PBKDF2 + HS256 JWT + Google ID Token + Brevo OTP + Presence في ذاكرة DO + الغرف والصوت WebSocket).
-- [ ] **Step 3:** تطبيق `schema.sql` على D1، نشر `reyzo-api`، وضبط الأسرار (`JWT_SECRET`, `GOOGLE_WEB_CLIENT_ID`, `BREVO_API_KEY`, `EMAIL_FROM`).
+- [x] **Step 3:** تطبيق `schema.sql` على D1 (`5 tables` في `WEUR`)، نشر `reyzo-api` على `https://reyzo-api.reyzo-app.workers.dev`، وضبط الأسرار (`JWT_SECRET`, `GOOGLE_WEB_CLIENT_ID`, `BREVO_API_KEY`, `EMAIL_FROM`).
 - [ ] **Step 4:** تحديث تطبيق الأندرويد ليربط المصادقة والبروفايل والأصدقاء والغرف والصور واستعادة كلمة السر بـ `reyzo-api` (مع إرسال JWT) والإبقاء على `prime-ott-panel` للكتالوج فقط + إعداد `GOOGLE_WEB_CLIENT_ID` في `secrets.properties`.
 - [ ] **Step 5:** فحص مسارات `reyzo-api` الحية، رفع الإصدار إلى `v2.8.0` (`versionCode = 18`)، بناء الـ APK ورفعه على GitHub Releases.
 
 ### Next Step
-تطبيق `reyzo-api/schema.sql` على `reyzo-db`، نشر `reyzo-api`، وضبط الأسرار السحابية عبر Wrangler.
+تحديث تطبيق الأندرويد (`app/build.gradle.kts`, `AppConfig.kt`, `AndroidManifest.xml`, `LoginActivity.kt`, `RegisterActivity.kt`, `ProfileSettingsActivity.kt`, `FriendsManager.kt`, `AvatarStorageHelper.kt`, `OttRepository.kt`, `VoiceSyncHelper.kt`) للربط بـ `https://reyzo-api.reyzo-app.workers.dev` مع حفظ وإرسال JWT Token وإبقاء `prime-ott-panel` للكتالوج فقط.
 
