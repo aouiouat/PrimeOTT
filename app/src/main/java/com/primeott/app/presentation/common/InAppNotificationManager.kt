@@ -1,19 +1,22 @@
 package com.primeott.app.presentation.common
 
 import android.app.Activity
+import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-import com.google.android.material.bottomsheet.BottomSheetDialog
+import androidx.core.content.res.ResourcesCompat
 import com.primeott.app.R
 import com.primeott.app.core.AppConfig
 import com.primeott.app.data.remote.SessionManager
@@ -26,6 +29,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
 
@@ -40,7 +44,7 @@ data class InAppNotificationItem(
 
 /**
  * InAppNotificationManager — جلب وعرض الإشعارات الفورية والإعلانات العامة من لوحة تحكم REYZO
- * مع إرسال إيصال القراءة (/api/notifications/read) تلقائياً حتى لا تتكرر ويُحسب عدد القراءات بدقة.
+ * مع دعم اللغات الثلاث (AR/EN/FR) والعرض اللحظي عبر النبضة الحية وإيصال القراءة (/api/notifications/read).
  */
 object InAppNotificationManager {
 
@@ -53,18 +57,42 @@ object InAppNotificationManager {
         return if (u.isNotEmpty()) u else SessionManager.getDeviceId(context)
     }
 
+    fun parseNotificationsArray(arr: JSONArray?): List<InAppNotificationItem> {
+        if (arr == null) return emptyList()
+        val list = ArrayList<InAppNotificationItem>(arr.length())
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optInt("id", 0)
+            val title = o.optString("title", "").trim()
+            val body = o.optString("body", "").trim()
+            if (id > 0 && title.isNotEmpty() && body.isNotEmpty()) {
+                list.add(
+                    InAppNotificationItem(
+                        id = id,
+                        title = title,
+                        body = body,
+                        type = o.optString("type", "INFO").uppercase(),
+                        actionUrl = o.optString("actionUrl", "").trim(),
+                        createdAt = o.optLong("createdAt", 0L)
+                    )
+                )
+            }
+        }
+        return list
+    }
+
     suspend fun fetchUnread(context: Context): List<InAppNotificationItem> = withContext(Dispatchers.IO) {
-        val list = ArrayList<InAppNotificationItem>()
         try {
             val base = AppConfig.REYZO_API_URL.trimEnd('/')
             val user = URLEncoder.encode(resolveUserKey(context), "UTF-8")
             val email = URLEncoder.encode(FriendsManager.getCurrentEmail(context), "UTF-8")
             val dev = URLEncoder.encode(SessionManager.getDeviceId(context), "UTF-8")
+            val lang = URLEncoder.encode(SessionManager.getLanguage(context), "UTF-8")
             val jwt = context.getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
                 .getString("auth_jwt_token", "").orEmpty()
 
             val reqBuilder = Request.Builder()
-                .url("$base/api/notifications/inbox?user=$user&email=$email&device_id=$dev")
+                .url("$base/api/notifications/inbox?user=$user&email=$email&device_id=$dev&lang=$lang")
                 .get()
             if (jwt.isNotBlank()) {
                 reqBuilder.header("Authorization", "Bearer $jwt")
@@ -75,28 +103,11 @@ object InAppNotificationManager {
                 val raw = res.body?.string().orEmpty()
                 if (!raw.trim().startsWith("{")) return@withContext emptyList()
                 val root = JSONObject(raw)
-                val arr = root.optJSONArray("notifications") ?: return@withContext emptyList()
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val id = o.optInt("id", 0)
-                    val title = o.optString("title", "").trim()
-                    val body = o.optString("body", "").trim()
-                    if (id > 0 && title.isNotEmpty() && body.isNotEmpty()) {
-                        list.add(
-                            InAppNotificationItem(
-                                id = id,
-                                title = title,
-                                body = body,
-                                type = o.optString("type", "INFO").uppercase(),
-                                actionUrl = o.optString("actionUrl", "").trim(),
-                                createdAt = o.optLong("createdAt", 0L)
-                            )
-                        )
-                    }
-                }
+                parseNotificationsArray(root.optJSONArray("notifications"))
             }
-        } catch (_: Exception) {}
-        list
+        } catch (_: Exception) {
+            emptyList()
+        }
     }
 
     fun markAsReadAsync(context: Context, notificationId: Int) {
@@ -119,59 +130,81 @@ object InAppNotificationManager {
         }
     }
 
-    fun checkAndShowNext(activity: Activity) {
-        if (activity.isFinishing || activity.isDestroyed || dialogOpen) return
-
-        // 1. Check Global Announcement text from Remote App Config (shown once per unique message)
+    private fun tryShowAnnouncement(activity: Activity, onDone: () -> Unit): Boolean {
         val announcement = SessionManager.ANNOUNCEMENT_TEXT.trim()
-        if (announcement.isNotEmpty()) {
-            val prefs = activity.getSharedPreferences("prime_ott_secure_prefs", Context.MODE_PRIVATE)
-            val lastSeen = prefs.getString("last_seen_announcement", "").orEmpty()
-            if (announcement != lastSeen) {
-                prefs.edit().putString("last_seen_announcement", announcement).apply()
-                showSheet(
-                    activity = activity,
-                    badgeText = "📢 إعلان عام من REYZO",
-                    badgeColorHex = "#F59E0B",
-                    title = "إعلان هام",
-                    body = announcement,
-                    actionUrl = "",
-                    onDismissed = { checkAndShowNext(activity) }
-                )
-                return
-            }
+        if (announcement.isEmpty()) return false
+        val prefs = activity.getSharedPreferences("prime_ott_secure_prefs", Context.MODE_PRIVATE)
+        val lastSeen = prefs.getString("last_seen_announcement", "").orEmpty()
+        if (announcement == lastSeen) return false
+
+        prefs.edit().putString("last_seen_announcement", announcement).apply()
+        showCenteredDialog(
+            activity = activity,
+            iconRes = R.drawable.ic_auth_bell,
+            accentHex = "#F59E0B",
+            badgeText = activity.getString(R.string.notif_badge_announcement),
+            title = activity.getString(R.string.notif_announcement_title),
+            body = announcement,
+            actionUrl = "",
+            onDismissed = onDone
+        )
+        return true
+    }
+
+    private fun presentNotificationItem(activity: Activity, item: InAppNotificationItem, onAfter: () -> Unit) {
+        if (activity.isFinishing || activity.isDestroyed || dialogOpen) return
+        shownNotifIds.add(item.id)
+        val (badge, accentHex, iconRes) = when (item.type) {
+            "URGENT" -> Triple(activity.getString(R.string.notif_badge_urgent), "#FF4D57", R.drawable.ic_auth_shield)
+            "WARNING" -> Triple(activity.getString(R.string.notif_badge_warning), "#F59E0B", R.drawable.ic_auth_shield)
+            "PROMO" -> Triple(activity.getString(R.string.notif_badge_promo), "#10B981", R.drawable.ic_star_gold)
+            else -> Triple(activity.getString(R.string.notif_badge_info), "#38BDF8", R.drawable.ic_auth_bell)
         }
-
-        // 2. Fetch unread admin notifications from /api/notifications/inbox
-        CoroutineScope(Dispatchers.Main).launch {
-            val items = fetchUnread(activity)
-            val next = items.firstOrNull { !shownNotifIds.contains(it.id) } ?: return@launch
-            if (activity.isFinishing || activity.isDestroyed || dialogOpen) return@launch
-            shownNotifIds.add(next.id)
-
-            val (badge, colorHex) = when (next.type) {
-                "URGENT" -> "🚨 تنبيه عاجل" to "#FF4D57"
-                "WARNING" -> "⚠️ تنبيه" to "#F59E0B"
-                "PROMO" -> "🎁 عرض خاص" to "#10B981"
-                else -> "ℹ️ إشعار من REYZO" to "#38BDF8"
+        showCenteredDialog(
+            activity = activity,
+            iconRes = iconRes,
+            accentHex = accentHex,
+            badgeText = badge,
+            title = item.title,
+            body = item.body,
+            actionUrl = item.actionUrl,
+            onDismissed = {
+                markAsReadAsync(activity, item.id)
+                onAfter()
             }
+        )
+    }
 
-            showSheet(
-                activity = activity,
-                badgeText = badge,
-                badgeColorHex = colorHex,
-                title = next.title,
-                body = next.body,
-                actionUrl = next.actionUrl,
-                onDismissed = { markAsReadAsync(activity, next.id) }
-            )
+    /**
+     * Immediate real-time display using notifications already returned by the 6s live pulse.
+     */
+    fun showFromPulse(activity: Activity, pulseNotifications: List<InAppNotificationItem>) {
+        if (activity.isFinishing || activity.isDestroyed || dialogOpen) return
+        if (tryShowAnnouncement(activity) { showFromPulse(activity, pulseNotifications) }) return
+        val next = pulseNotifications.firstOrNull { !shownNotifIds.contains(it.id) } ?: return
+        presentNotificationItem(activity, next) {
+            showFromPulse(activity, pulseNotifications)
         }
     }
 
-    private fun showSheet(
+    fun checkAndShowNext(activity: Activity) {
+        if (activity.isFinishing || activity.isDestroyed || dialogOpen) return
+        if (tryShowAnnouncement(activity) { checkAndShowNext(activity) }) return
+
+        CoroutineScope(Dispatchers.Main).launch {
+            val items = fetchUnread(activity)
+            val next = items.firstOrNull { !shownNotifIds.contains(it.id) } ?: return@launch
+            presentNotificationItem(activity, next) {
+                checkAndShowNext(activity)
+            }
+        }
+    }
+
+    private fun showCenteredDialog(
         activity: Activity,
+        iconRes: Int,
+        accentHex: String,
         badgeText: String,
-        badgeColorHex: String,
         title: String,
         body: String,
         actionUrl: String,
@@ -181,7 +214,16 @@ object InAppNotificationManager {
         dialogOpen = true
         val d = activity.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
-        val sheet = BottomSheetDialog(activity)
+        val fontBold = runCatching { ResourcesCompat.getFont(activity, R.font.product_sans_bold) }.getOrNull()
+        val fontReg = runCatching { ResourcesCompat.getFont(activity, R.font.product_sans_egular) }.getOrNull()
+        val accentColor = Color.parseColor(accentHex)
+
+        val dialog = Dialog(activity)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.setCancelable(true)
+        dialog.setCanceledOnTouchOutside(true)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
         var handled = false
         fun finishOnce() {
             if (!handled) {
@@ -191,29 +233,43 @@ object InAppNotificationManager {
             }
         }
 
-        val root = LinearLayout(activity).apply {
+        val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = LocaleHelper.layoutDirection(activity)
-            setBackgroundResource(R.drawable.wt_bg_sheet)
-            setPadding(dp(22), dp(14), dp(22), dp(26))
+            setBackgroundResource(R.drawable.wt_bg_dialog_card)
+            setPadding(dp(24), dp(26), dp(24), dp(22))
             gravity = Gravity.CENTER_HORIZONTAL
-            minimumWidth = activity.resources.displayMetrics.widthPixels
         }
 
-        // Drag handle
-        root.addView(View(activity).apply {
-            setBackgroundResource(R.drawable.wt_bg_chat_system)
-            layoutParams = LinearLayout.LayoutParams(dp(42), dp(4)).apply { bottomMargin = dp(16) }
+        // Circular Tinted Icon Badge (clean vector icon, no raw emoji)
+        val iconCircle = FrameLayout(activity).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.argb(42, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)))
+                setStroke(dp(1), Color.argb(115, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)))
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(58), dp(58)).apply { bottomMargin = dp(14) }
+        }
+        iconCircle.addView(ImageView(activity).apply {
+            setImageResource(iconRes)
+            setColorFilter(accentColor)
+            layoutParams = FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER)
         })
+        card.addView(iconCircle)
 
-        // Colored Badge Pill
-        root.addView(TextView(activity).apply {
+        // Category Pill
+        card.addView(TextView(activity).apply {
             text = badgeText
-            setTextColor(Color.parseColor(badgeColorHex))
-            textSize = 12f
-            setTypeface(typeface, Typeface.BOLD)
-            setBackgroundResource(R.drawable.wt_bg_glass_card)
-            setPadding(dp(14), dp(6), dp(14), dp(6))
+            setTextColor(accentColor)
+            textSize = 11.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(999).toFloat()
+                setColor(Color.argb(32, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)))
+                setStroke(dp(1), Color.argb(85, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)))
+            }
+            setPadding(dp(14), dp(5), dp(14), dp(5))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -221,11 +277,11 @@ object InAppNotificationManager {
         })
 
         // Title
-        root.addView(TextView(activity).apply {
+        card.addView(TextView(activity).apply {
             text = title
             setTextColor(Color.WHITE)
             textSize = 18.5f
-            setTypeface(typeface, Typeface.BOLD)
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -234,25 +290,27 @@ object InAppNotificationManager {
         })
 
         // Body
-        root.addView(TextView(activity).apply {
+        card.addView(TextView(activity).apply {
             text = body
             setTextColor(Color.parseColor("#CBD5E1"))
             textSize = 14f
+            typeface = fontReg ?: Typeface.DEFAULT
+            setLineSpacing(dp(3).toFloat(), 1.0f)
             gravity = Gravity.CENTER
-            setPadding(dp(4), 0, dp(4), dp(20))
+            setPadding(dp(4), 0, dp(4), dp(22))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         })
 
-        // Optional Action URL CTA
-        if (actionUrl.startsWith("http://") || actionUrl.startsWith("https://")) {
-            root.addView(TextView(activity).apply {
-                text = "فتح الرابط"
+        val hasActionUrl = actionUrl.startsWith("http://") || actionUrl.startsWith("https://")
+        if (hasActionUrl) {
+            card.addView(TextView(activity).apply {
+                text = activity.getString(R.string.notif_open_link)
                 setTextColor(Color.WHITE)
                 textSize = 14.5f
-                setTypeface(typeface, Typeface.BOLD)
+                typeface = fontBold ?: Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 setBackgroundResource(R.drawable.wt_bg_btn_crimson)
                 layoutParams = LinearLayout.LayoutParams(
@@ -262,40 +320,31 @@ object InAppNotificationManager {
                     runCatching {
                         activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(actionUrl)))
                     }
-                    sheet.dismiss()
+                    dialog.dismiss()
                 }
             })
         }
 
         // Dismiss Button
-        root.addView(TextView(activity).apply {
+        card.addView(TextView(activity).apply {
             text = activity.getString(R.string.common_close)
-            setTextColor(if (actionUrl.isBlank()) Color.WHITE else Color.parseColor("#94A3B8"))
+            setTextColor(if (!hasActionUrl) Color.WHITE else Color.parseColor("#CBD5E1"))
             textSize = 14f
-            setTypeface(typeface, Typeface.BOLD)
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            if (actionUrl.isBlank()) {
-                setBackgroundResource(R.drawable.wt_bg_btn_crimson)
-            }
+            setBackgroundResource(if (!hasActionUrl) R.drawable.wt_bg_btn_crimson else R.drawable.wt_bg_btn_glass)
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
             )
-            setOnClickListener { sheet.dismiss() }
+            setOnClickListener { dialog.dismiss() }
         })
 
-        sheet.setContentView(root)
-        sheet.setOnDismissListener { finishOnce() }
-        sheet.setOnShowListener {
-            val bs = sheet.findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)
-            bs?.setBackgroundColor(Color.TRANSPARENT)
-            bs?.let {
-                it.layoutParams = it.layoutParams.apply { width = ViewGroup.LayoutParams.MATCH_PARENT }
-                BottomSheetBehavior.from(it).apply {
-                    skipCollapsed = true
-                    state = BottomSheetBehavior.STATE_EXPANDED
-                }
-            }
-        }
-        sheet.show()
+        dialog.setContentView(card)
+        dialog.window?.setLayout(
+            (activity.resources.displayMetrics.widthPixels * 0.88).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        dialog.setOnDismissListener { finishOnce() }
+        dialog.show()
     }
 }

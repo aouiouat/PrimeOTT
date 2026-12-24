@@ -29,6 +29,23 @@ class WatchRoomsFragment : Fragment() {
         ).also { it.init() }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (!isHidden) {
+            controller?.onLobbyVisibilityChanged(true)
+        }
+    }
+
+    override fun onPause() {
+        controller?.onLobbyVisibilityChanged(false)
+        super.onPause()
+    }
+
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        controller?.onLobbyVisibilityChanged(!hidden)
+    }
+
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         controller?.onOrientationChanged(newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)

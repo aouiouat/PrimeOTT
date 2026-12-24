@@ -42,6 +42,8 @@ class ActiveRoomsAdapter(
         val tvTitle: TextView,
         val tvCode: TextView,
         val ivPrivacy: ImageView,
+        val tvBadgePrivacy: TextView,
+        val tvBadgeMedia: TextView,
         val tvStream: TextView,
         val tvAvatar: TextView,
         val ivAvatar: ImageView,
@@ -49,6 +51,15 @@ class ActiveRoomsAdapter(
         val tvOnline: TextView,
         val btnJoin: TextView
     ) : RecyclerView.ViewHolder(root)
+
+    private fun makePillBg(fillColorHex: String, strokeColorHex: String): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(999).toFloat()
+            setColor(Color.parseColor(fillColorHex))
+            setStroke(dp(1), Color.parseColor(strokeColorHex))
+        }
+    }
 
     fun submitList(newItems: List<WatchRoomModel>) {
         val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
@@ -60,6 +71,7 @@ class ActiveRoomsAdapter(
                     items[oldPos].onlineCount == newItems[newPos].onlineCount &&
                     items[oldPos].streamTitle == newItems[newPos].streamTitle &&
                     items[oldPos].isPrivate == newItems[newPos].isPrivate &&
+                    items[oldPos].isMovie == newItems[newPos].isMovie &&
                     items[oldPos].hostAvatarBase64 == newItems[newPos].hostAvatarBase64
         })
         items.clear()
@@ -119,6 +131,33 @@ class ActiveRoomsAdapter(
         topRow.addView(tvTitle)
         topRow.addView(ivPrivacy)
         topRow.addView(tvCode)
+
+        // Category badges row: Public/Private + Movie/Live TV
+        val badgesRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8), 0, 0)
+        }
+        val tvBadgePrivacy = TextView(context).apply {
+            textSize = 10.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            setPadding(dp(9), dp(3), dp(9), dp(3))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(6) }
+        }
+        val tvBadgeMedia = TextView(context).apply {
+            textSize = 10.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            setPadding(dp(9), dp(3), dp(9), dp(3))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        badgesRow.addView(tvBadgePrivacy)
+        badgesRow.addView(tvBadgeMedia)
 
         // Middle: Currently playing stream
         val tvStream = TextView(context).apply {
@@ -198,10 +237,11 @@ class ActiveRoomsAdapter(
         bottomRow.addView(btnJoin)
 
         card.addView(topRow)
+        card.addView(badgesRow)
         card.addView(tvStream)
         card.addView(bottomRow)
 
-        return VH(card, tvTitle, tvCode, ivPrivacy, tvStream, tvAvatar, ivAvatar, tvHost, tvOnline, btnJoin)
+        return VH(card, tvTitle, tvCode, ivPrivacy, tvBadgePrivacy, tvBadgeMedia, tvStream, tvAvatar, ivAvatar, tvHost, tvOnline, btnJoin)
     }
 
     override fun onBindViewHolder(holder: VH, position: Int) {
@@ -210,6 +250,27 @@ class ActiveRoomsAdapter(
         holder.tvCode.text = "#${r.roomCode}"
         holder.ivPrivacy.setImageResource(if (r.isPrivate) R.drawable.ic_wt_lock else R.drawable.ic_wt_globe)
         holder.ivPrivacy.setColorFilter(Color.parseColor(if (r.isPrivate) "#FFD54F" else "#60A5FA"))
+
+        if (r.isPrivate) {
+            holder.tvBadgePrivacy.text = context.getString(R.string.wt_badge_private)
+            holder.tvBadgePrivacy.setTextColor(Color.parseColor("#FDE68A"))
+            holder.tvBadgePrivacy.background = makePillBg("#29F59E0B", "#55F59E0B")
+        } else {
+            holder.tvBadgePrivacy.text = context.getString(R.string.wt_badge_public)
+            holder.tvBadgePrivacy.setTextColor(Color.parseColor("#93C5FD"))
+            holder.tvBadgePrivacy.background = makePillBg("#243B82F6", "#553B82F6")
+        }
+
+        if (r.isMovie) {
+            holder.tvBadgeMedia.text = context.getString(R.string.wt_badge_movie)
+            holder.tvBadgeMedia.setTextColor(Color.parseColor("#FCA5A5"))
+            holder.tvBadgeMedia.background = makePillBg("#26EF4444", "#55EF4444")
+        } else {
+            holder.tvBadgeMedia.text = context.getString(R.string.wt_badge_channel)
+            holder.tvBadgeMedia.setTextColor(Color.parseColor("#6EE7B7"))
+            holder.tvBadgeMedia.background = makePillBg("#2610B981", "#5510B981")
+        }
+
         holder.tvStream.text = r.streamTitle.ifBlank { context.getString(R.string.wt_choose_media_prompt) }
         val initChar = r.hostName.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "R" }
         com.primeott.app.presentation.auth.AvatarStorageHelper.loadBase64OrRemoteAvatar(
@@ -390,10 +451,10 @@ class ChatAdapter(
             val isMe = m.senderId == localUserId
 
             if (isMe) {
-                val youLabel = context.getString(R.string.wt_chat_you)
-                holder.tvSender.text = if (isHost) "$youLabel ($resolvedName) • $hostLabel" else "$youLabel ($resolvedName)"
-                holder.tvSender.setTextColor(Color.parseColor("#FFE4E6"))
+                holder.tvSender.visibility = View.GONE
+                holder.tvSender.text = ""
             } else {
+                holder.tvSender.visibility = View.VISIBLE
                 holder.tvSender.text = if (isHost) "$resolvedName • $hostLabel" else resolvedName
                 holder.tvSender.setTextColor(Color.parseColor(if (isHost) "#FFD54F" else "#7DD3FC"))
                 if (holder.ivAvatar != null && holder.tvAvatar != null) {

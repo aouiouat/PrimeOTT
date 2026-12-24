@@ -762,6 +762,7 @@ object ProfileSettingsBinder {
                 }
                 setOnClickListener {
                     sheet.dismiss()
+                    com.primeott.app.presentation.friends.FriendsManager.sendOfflineAsync(hostContext)
                     prefs.edit()
                         .putBoolean("session_active", false)
                         .putBoolean("is_guest", false)

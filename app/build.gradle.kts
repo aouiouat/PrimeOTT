@@ -22,8 +22,8 @@ android {
         applicationId = "com.primeott.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 19
-        versionName = "2.9.0"
+        versionCode = 20
+        versionName = "2.9.1"
 
         buildConfigField("String", "API_BASE_URL", "\"${secret("API_BASE_URL", "https://prime-ott-panel.prime-ott-stream.workers.dev")}\"")
         buildConfigField("String", "SOCIAL_API_URL", "\"${secret("SOCIAL_API_URL", "https://reyzo-api.reyzo-app.workers.dev")}\"")

@@ -769,9 +769,10 @@ object OttRepository {
         return cues
     }
 
-    suspend fun syncWithCloudflare() = withContext(Dispatchers.IO) {
+    suspend fun syncWithCloudflare(lang: String = SessionManager.CURRENT_APP_LANG) = withContext(Dispatchers.IO) {
         try {
-            val primaryUrl = "${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}/api/app/config"
+            val cleanLang = lang.trim().lowercase(Locale.US).take(2).ifBlank { "ar" }
+            val primaryUrl = "${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}/api/app/config?lang=$cleanLang"
             val fallbackUrl = "${SessionManager.CLOUDFLARE_API_URL.trimEnd('/')}/api/app/config"
             val jsonStr = runCatching { fastGet(primaryUrl) }.getOrDefault("").let { res ->
                 if (res.trim().startsWith("{") && res.contains("\"status\":\"success\"")) res
@@ -798,32 +799,8 @@ object OttRepository {
                     SessionManager.BANNER_STREAM_ID = rc.optString("banner_stream_id", "6171")
                 }
 
-                // Remote Maintenance Mode
-                root.optJSONObject("maintenance")?.let { m ->
-                    SessionManager.MAINTENANCE_MODE = m.optBoolean("enabled", false)
-                    SessionManager.MAINTENANCE_MESSAGE = m.optString("message", "")
-                }
-
-                // Remote Force Update
-                root.optJSONObject("update")?.let { u ->
-                    SessionManager.FORCE_UPDATE = u.optBoolean("force", false)
-                    SessionManager.MIN_VERSION_CODE = u.optInt("min_version_code", 1)
-                    SessionManager.REMOTE_UPDATE_VERSION = SessionManager.MIN_VERSION_CODE
-                    SessionManager.LATEST_VERSION_NAME = u.optString("latest_version_name", "")
-                    SessionManager.REMOTE_UPDATE_URL = u.optString("url", "")
-                    SessionManager.REMOTE_UPDATE_MSG = u.optString("message", "")
-                }
-
-                // Global Announcement
-                SessionManager.ANNOUNCEMENT_TEXT = root.optString("announcement_text", "")
-
-                // Feature Flags
-                root.optJSONObject("feature_flags")?.let { ff ->
-                    SessionManager.WATCH_TOGETHER_ENABLED = ff.optBoolean("watch_together_enabled", true)
-                    SessionManager.REGISTRATION_ENABLED = ff.optBoolean("registration_enabled", true)
-                    SessionManager.GUEST_MODE_ENABLED = ff.optBoolean("guest_mode_enabled", true)
-                    SessionManager.GOOGLE_SIGNIN_ENABLED = ff.optBoolean("google_signin_enabled", true)
-                }
+                // Remote Maintenance, Force Update, Announcement & Feature Flags
+                SessionManager.applyLiveConfigJson(root)
 
                 val matchesArr = root.optJSONArray("matches")
                 if (matchesArr != null) {

@@ -95,11 +95,12 @@ class MainActivity : AppCompatActivity() {
         }
 
         OttRepository.initFavorites(this)
+        com.primeott.app.data.remote.SessionManager.getLanguage(this)
         com.primeott.app.data.remote.SessionManager.CURRENT_USER_ROLE =
             royalAuthPrefs.getString("current_role", "USER") ?: "USER"
 
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
-            OttRepository.syncWithCloudflare()
+            OttRepository.syncWithCloudflare(com.primeott.app.data.remote.SessionManager.getLanguage(this@MainActivity))
             enforceRemoteGates()
             if (!remoteGateDialogShown) {
                 com.primeott.app.presentation.common.InAppNotificationManager.checkAndShowNext(this@MainActivity)
@@ -118,7 +119,7 @@ class MainActivity : AppCompatActivity() {
             if (!sm.WATCH_TOGETHER_ENABLED && !sm.isCurrentUserAdmin(this)) {
                 android.widget.Toast.makeText(
                     this,
-                    "المشاهدة الجماعية متوقفة مؤقتاً من قِبل الإدارة",
+                    getString(R.string.flag_watch_together_disabled),
                     android.widget.Toast.LENGTH_SHORT
                 ).show()
                 return@setOnClickListener
@@ -142,86 +143,125 @@ class MainActivity : AppCompatActivity() {
     }
 
     private var remoteGateDialogShown = false
+    private var activeGateDialog: android.app.Dialog? = null
+    private var activeGateType: String = ""
+
+    private fun dismissActiveGateDialog() {
+        runCatching { activeGateDialog?.dismiss() }
+        activeGateDialog = null
+        activeGateType = ""
+        remoteGateDialogShown = false
+    }
 
     private fun enforceRemoteGates() {
-        if (isFinishing || isDestroyed || remoteGateDialogShown) return
+        if (isFinishing || isDestroyed) return
         val sm = com.primeott.app.data.remote.SessionManager
 
-        // 1. Account Banned Gate (highest priority)
-        if (sm.ACCOUNT_BANNED) {
-            remoteGateDialogShown = true
-            val reason = sm.ACCOUNT_BAN_REASON
-            val msg = if (reason.isNotBlank()) "تم حظر حسابك من قِبل الإدارة.\n\nالسبب: $reason"
-            else "تم حظر حسابك من قِبل إدارة REYZO."
-            showRemoteGateDialog(
-                title = "🚫 الحساب محظور",
-                message = msg,
-                primaryLabel = "تسجيل الخروج",
-                secondaryLabel = null,
-                onPrimary = {
-                    sm.ACCOUNT_BANNED = false
-                    sm.ACCOUNT_BAN_REASON = ""
-                    getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE).edit()
-                        .putBoolean("session_active", false)
-                        .remove("auth_jwt_token")
-                        .apply()
-                    startActivity(Intent(this, LoginActivity::class.java).apply {
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-                    })
-                    finish()
-                },
-                onSecondary = null
-            )
+        val desiredGate = when {
+            sm.ACCOUNT_BANNED -> "BANNED"
+            sm.MAINTENANCE_MODE && !sm.isCurrentUserAdmin(this) -> "MAINTENANCE"
+            sm.FORCE_UPDATE && BuildConfig.VERSION_CODE < sm.MIN_VERSION_CODE -> "UPDATE"
+            else -> ""
+        }
+
+        // Auto-dismiss live if Admin turned off Maintenance or Force Update!
+        if (desiredGate.isEmpty()) {
+            if (remoteGateDialogShown) {
+                dismissActiveGateDialog()
+            }
             return
         }
 
-        // 2. Maintenance Mode Gate (Admins bypass automatically)
-        if (sm.MAINTENANCE_MODE && !sm.isCurrentUserAdmin(this)) {
-            remoteGateDialogShown = true
-            val msg = sm.MAINTENANCE_MESSAGE.ifBlank {
-                "التطبيق في وضع الصيانة حالياً لتقديم تجربة أفضل. سنعود قريباً!"
-            }
-            showRemoteGateDialog(
-                title = "🛠 وضع الصيانة",
-                message = msg,
-                primaryLabel = "إعادة المحاولة",
-                secondaryLabel = "إغلاق التطبيق",
-                onPrimary = {
-                    remoteGateDialogShown = false
-                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
-                        OttRepository.syncWithCloudflare()
-                        enforceRemoteGates()
-                    }
-                },
-                onSecondary = { finishAffinity() }
-            )
+        // Already showing the same gate
+        if (remoteGateDialogShown && activeGateType == desiredGate && activeGateDialog?.isShowing == true) {
             return
         }
 
-        // 3. Force Update Gate
-        if (sm.FORCE_UPDATE && BuildConfig.VERSION_CODE < sm.MIN_VERSION_CODE) {
-            remoteGateDialogShown = true
-            val verLabel = sm.LATEST_VERSION_NAME.ifBlank { "الجديد" }
-            val msg = sm.REMOTE_UPDATE_MSG.ifBlank {
-                "يتوفر إصدار جديد من REYZO ($verLabel). يرجى التحديث للمتابعة."
+        // Replace lower-priority gate if escalated (e.g. BANNED while MAINTENANCE is shown)
+        if (remoteGateDialogShown) {
+            dismissActiveGateDialog()
+        }
+
+        when (desiredGate) {
+            "BANNED" -> {
+                remoteGateDialogShown = true
+                activeGateType = "BANNED"
+                val reason = sm.ACCOUNT_BAN_REASON.trim()
+                val msg = if (reason.isNotBlank()) getString(R.string.gate_banned_reason_msg, reason)
+                else getString(R.string.gate_banned_default_msg)
+                showRemoteGateDialog(
+                    iconRes = R.drawable.ic_auth_shield,
+                    accentHex = "#FF4D57",
+                    title = getString(R.string.gate_banned_title),
+                    message = msg,
+                    primaryLabel = getString(R.string.gate_logout),
+                    secondaryLabel = null,
+                    onPrimary = {
+                        sm.ACCOUNT_BANNED = false
+                        sm.ACCOUNT_BAN_REASON = ""
+                        com.primeott.app.presentation.friends.FriendsManager.sendOfflineAsync(this)
+                        getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE).edit()
+                            .putBoolean("session_active", false)
+                            .remove("auth_jwt_token")
+                            .apply()
+                        startActivity(Intent(this, LoginActivity::class.java).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        })
+                        finish()
+                    },
+                    onSecondary = null
+                )
             }
-            val updateUrl = sm.REMOTE_UPDATE_URL.ifBlank {
-                "https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/latest"
+            "MAINTENANCE" -> {
+                remoteGateDialogShown = true
+                activeGateType = "MAINTENANCE"
+                val msg = sm.MAINTENANCE_MESSAGE.ifBlank {
+                    getString(R.string.gate_maintenance_default_msg)
+                }
+                showRemoteGateDialog(
+                    iconRes = R.drawable.ic_wt_settings,
+                    accentHex = "#F59E0B",
+                    title = getString(R.string.gate_maintenance_title),
+                    message = msg,
+                    primaryLabel = getString(R.string.gate_retry),
+                    secondaryLabel = getString(R.string.gate_close_app),
+                    onPrimary = {
+                        dismissActiveGateDialog()
+                        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                            OttRepository.syncWithCloudflare(sm.getLanguage(this@MainActivity))
+                            enforceRemoteGates()
+                        }
+                    },
+                    onSecondary = { finishAffinity() }
+                )
             }
-            showRemoteGateDialog(
-                title = "⬆️ تحديث إجباري ($verLabel)",
-                message = msg,
-                primaryLabel = "تحديث الآن",
-                secondaryLabel = "إغلاق",
-                onPrimary = {
-                    runCatching {
-                        startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(updateUrl)))
-                    }
-                    remoteGateDialogShown = false
-                    mainHandlerPostGateRecheck()
-                },
-                onSecondary = { finishAffinity() }
-            )
+            "UPDATE" -> {
+                remoteGateDialogShown = true
+                activeGateType = "UPDATE"
+                val verLabel = sm.LATEST_VERSION_NAME.ifBlank { "v2.9+" }
+                val msg = sm.REMOTE_UPDATE_MSG.ifBlank {
+                    getString(R.string.gate_update_default_msg, verLabel)
+                }
+                val updateUrl = sm.REMOTE_UPDATE_URL.ifBlank {
+                    "https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/latest"
+                }
+                showRemoteGateDialog(
+                    iconRes = R.drawable.ic_download_cloud,
+                    accentHex = "#38BDF8",
+                    title = getString(R.string.gate_update_title, verLabel),
+                    message = msg,
+                    primaryLabel = getString(R.string.gate_update_now),
+                    secondaryLabel = getString(R.string.gate_close_app),
+                    onPrimary = {
+                        runCatching {
+                            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(updateUrl)))
+                        }
+                        dismissActiveGateDialog()
+                        mainHandlerPostGateRecheck()
+                    },
+                    onSecondary = { finishAffinity() }
+                )
+            }
         }
     }
 
@@ -230,6 +270,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showRemoteGateDialog(
+        iconRes: Int,
+        accentHex: String,
         title: String,
         message: String,
         primaryLabel: String,
@@ -239,7 +281,12 @@ class MainActivity : AppCompatActivity() {
     ) {
         val d = resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
+        val fontBold = runCatching { androidx.core.content.res.ResourcesCompat.getFont(this, R.font.product_sans_bold) }.getOrNull()
+        val fontReg = runCatching { androidx.core.content.res.ResourcesCompat.getFont(this, R.font.product_sans_egular) }.getOrNull()
+        val accentColor = Color.parseColor(accentHex)
+
         val dialog = android.app.Dialog(this)
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
         dialog.setCancelable(false)
         dialog.setCanceledOnTouchOutside(false)
         dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
@@ -247,36 +294,67 @@ class MainActivity : AppCompatActivity() {
         val card = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             layoutDirection = com.primeott.app.presentation.common.LocaleHelper.layoutDirection(this@MainActivity)
-            setBackgroundResource(R.drawable.wt_bg_sheet)
-            setPadding(dp(24), dp(24), dp(24), dp(22))
+            setBackgroundResource(R.drawable.wt_bg_dialog_card)
+            setPadding(dp(24), dp(28), dp(24), dp(22))
             gravity = android.view.Gravity.CENTER_HORIZONTAL
         }
 
+        // Symmetrical Glowing Circular Vector Icon Badge
+        val iconCircle = android.widget.FrameLayout(this).apply {
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(Color.argb(42, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)))
+                setStroke(dp(1), Color.argb(115, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor)))
+            }
+            layoutParams = android.widget.LinearLayout.LayoutParams(dp(62), dp(62)).apply {
+                bottomMargin = dp(16)
+            }
+        }
+        iconCircle.addView(android.widget.ImageView(this).apply {
+            setImageResource(iconRes)
+            setColorFilter(accentColor)
+            layoutParams = android.widget.FrameLayout.LayoutParams(dp(28), dp(28), android.view.Gravity.CENTER)
+        })
+        card.addView(iconCircle)
+
+        // Title
         card.addView(android.widget.TextView(this).apply {
             text = title
             setTextColor(Color.WHITE)
-            textSize = 19f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            textSize = 19.5f
+            typeface = fontBold ?: android.graphics.Typeface.DEFAULT_BOLD
             gravity = android.view.Gravity.CENTER
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
         })
 
+        // Message
         card.addView(android.widget.TextView(this).apply {
             text = message
             setTextColor(Color.parseColor("#CBD5E1"))
             textSize = 14f
+            typeface = fontReg ?: android.graphics.Typeface.DEFAULT
+            setLineSpacing(dp(3).toFloat(), 1.0f)
             gravity = android.view.Gravity.CENTER
-            setPadding(0, dp(12), 0, dp(20))
+            setPadding(dp(4), dp(12), dp(4), dp(22))
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
         })
 
+        // Primary Action Button
         card.addView(android.widget.TextView(this).apply {
             text = primaryLabel
             setTextColor(Color.WHITE)
             textSize = 14.5f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            typeface = fontBold ?: android.graphics.Typeface.DEFAULT_BOLD
             gravity = android.view.Gravity.CENTER
             setBackgroundResource(R.drawable.wt_bg_btn_crimson)
             layoutParams = android.widget.LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
             )
             setOnClickListener {
                 dialog.dismiss()
@@ -284,16 +362,18 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
+        // Secondary Action Button (styled glass pill)
         if (!secondaryLabel.isNullOrBlank() && onSecondary != null) {
             card.addView(android.widget.TextView(this).apply {
                 text = secondaryLabel
-                setTextColor(Color.parseColor("#94A3B8"))
+                setTextColor(Color.parseColor("#CBD5E1"))
                 textSize = 13.5f
+                typeface = fontBold ?: android.graphics.Typeface.DEFAULT_BOLD
                 gravity = android.view.Gravity.CENTER
-                setPadding(0, dp(12), 0, dp(4))
+                setBackgroundResource(R.drawable.wt_bg_btn_glass)
                 layoutParams = android.widget.LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                )
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
+                ).apply { topMargin = dp(10) }
                 setOnClickListener {
                     dialog.dismiss()
                     onSecondary()
@@ -303,38 +383,64 @@ class MainActivity : AppCompatActivity() {
 
         dialog.setContentView(card)
         dialog.window?.setLayout(
-            (resources.displayMetrics.widthPixels * 0.90).toInt(),
+            (resources.displayMetrics.widthPixels * 0.88).toInt(),
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
+        activeGateDialog = dialog
         dialog.show()
     }
 
     private val shownInviteIds = HashSet<String>()
     private val presenceHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var isPulseRunning = false
     private val presenceRunnable = object : Runnable {
         override fun run() {
-            if (isFinishing || isDestroyed) return
+            if (!isPulseRunning || isFinishing || isDestroyed) return
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
-                val invites = com.primeott.app.presentation.friends.FriendsManager.sendHeartbeat(this@MainActivity)
-                if (com.primeott.app.data.remote.SessionManager.ACCOUNT_BANNED) {
-                    enforceRemoteGates()
-                    return@launch
-                }
-                val fresh = invites.firstOrNull { !shownInviteIds.contains(it.inviteId) }
-                if (fresh != null && !isFinishing && !isDestroyed) {
+                val pulse = com.primeott.app.presentation.friends.FriendsManager.sendLivePulse(this@MainActivity)
+                if (isFinishing || isDestroyed) return@launch
+
+                // Live enforcement of Ban, Maintenance Mode (including auto-dismiss!), and Force Update
+                enforceRemoteGates()
+                if (remoteGateDialogShown) return@launch
+
+                val fresh = pulse.invites.firstOrNull { !shownInviteIds.contains(it.inviteId) }
+                if (fresh != null) {
                     shownInviteIds.add(fresh.inviteId)
                     showIncomingRoomInvitePopup(fresh)
-                } else if (!remoteGateDialogShown && !isFinishing && !isDestroyed) {
-                    com.primeott.app.presentation.common.InAppNotificationManager.checkAndShowNext(this@MainActivity)
+                } else {
+                    com.primeott.app.presentation.common.InAppNotificationManager.showFromPulse(
+                        this@MainActivity,
+                        pulse.notifications
+                    )
                 }
             }
-            presenceHandler.postDelayed(this, 20_000L)
+            presenceHandler.postDelayed(this, 6_000L)
         }
     }
 
-    private fun startFriendsPresenceLoop() {
+    private fun startFriendsPresenceLoop(immediateDelayMs: Long = 1_500L) {
+        isPulseRunning = true
         presenceHandler.removeCallbacks(presenceRunnable)
-        presenceHandler.postDelayed(presenceRunnable, 2_000L)
+        presenceHandler.postDelayed(presenceRunnable, immediateDelayMs)
+    }
+
+    private fun stopFriendsPresenceLoop() {
+        isPulseRunning = false
+        presenceHandler.removeCallbacks(presenceRunnable)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        startFriendsPresenceLoop(immediateDelayMs = 400L)
+    }
+
+    override fun onStop() {
+        stopFriendsPresenceLoop()
+        if (!isChangingConfigurations) {
+            com.primeott.app.presentation.friends.FriendsManager.sendOfflineAsync(this)
+        }
+        super.onStop()
     }
 
     private fun showIncomingRoomInvitePopup(inv: com.primeott.app.presentation.friends.RoomInviteEntry) {
@@ -541,7 +647,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        presenceHandler.removeCallbacks(presenceRunnable)
+        stopFriendsPresenceLoop()
+        dismissActiveGateDialog()
         super.onDestroy()
     }
 

@@ -130,14 +130,21 @@
 
 ---
 
-## REYZO v2.9.1 — Real-Time Sync, Full i18n Alerts, Active Rooms & UI Polish (IN PROGRESS)
+## REYZO v2.9.1 — Real-Time Sync, Full i18n Alerts, Active Rooms & UI Polish COMPLETED ✅
 - **Branch:** `cleanup/restructure`
+- **Current Version:** `v2.9.1` (`versionCode = 20`)
+- **Admin Panel URL (Cloudflare Pages):** https://reyzo-admin.pages.dev
+- **Unified API URL (Cloudflare Workers):** https://reyzo-api.reyzo-app.workers.dev (`version: 2.9.1`)
+- **APK Size:** `9.7 MB` (`GOOGLE_WEB_CLIENT_ID` & `SOCIAL_API_URL` verified baked in)
+- **APK SHA-256:** `af51ab95da34350fb18017b74e490785f3a2489ec9629640c5698d1e18df1cde`
+- **Direct APK Link:** https://github.com/makhloufadel2002-dotcom/PrimeOTT/raw/v2.9.1/REYZO-v2.9.1.apk
+- **GitHub Release:** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/tag/v2.9.1
 - [x] **Step 1 (Backend `reyzo-api` + D1 Migration `003_i18n_messages.sql` + Admin Panel `reyzo-admin`):**
   - إضافة دعم اللغات الثلاث (`ar` / `en` / `fr`) في `app_config` و`notifications.i18n_json` (ترحيل `003_i18n_messages.sql` منفّذ على `reyzo-db`).
   - توحيد نبضة `POST /friends/heartbeat` (تدعم المستخدمين والزوار) لتعيد `invites + notifications + liveConfig` مترجمة فوراً حسب لغة التطبيق بدون إعادة تشغيل.
   - إضافة `POST /friends/offline` لإنهاء حالة «متصل الآن» فوراً وتقليص نافذة Presence إلى `22s`.
   - إصلاح اختفاء الغرف النشطة في لوحة التحكم واللوبي: إزالة الحذف الفوري للغرفة عند انقطاع WebSocket مؤقتاً، رفع مهلة عدم النشاط إلى `180s`، وحفظ تحديث `content_type` (`VOD`/`LIVE`) في `/api/watch/sync`.
   - ترقية `reyzo-admin` (`https://reyzo-admin.pages.dev`): تحديث تلقائي حي كل `4s`، شارات `LIVE TV / MOVIE` في جدول الغرف النشطة، وحقول ترجمة EN/FR للإشعارات وإعدادات التطبيق.
-- [ ] **Step 2 (Android Kotlin — Watch Together):** إزالة اسم المستخدم/«أنت» فوق رسائلي الصادرة، تفعيل المزامنة الحية لدخول/خروج المشاركين (`USER_JOINED`/`USER_LEFT`)، إصلاح ظهور الغرف المفتوحة وتحديث اللوبي كل `4s` مع شارات التصنيف (عامة/خاصة + فيلم/قناة).
-- [ ] **Step 3 (Android Kotlin — Real-Time Presence, Config Pulse & Localized Dialogs):** نبضة موحدة كل `6s` في `MainActivity` + `sendOffline` عند الخروج، تحديث حي لقائمة الأصدقاء كل `3s`، وإعادة تصميم نوافذ الصيانة/التحديث/الحظر/الإشعارات بتصميم متوازن (`wt_bg_dialog_card`) ومترجم بالكامل (`AR`/`EN`/`FR`).
-- [ ] **Step 4 (Live Verification & APK v2.9.1 Release):** اختبار حي شامل وبناء ورفع `REYZO-v2.9.1.apk` (`versionCode = 20`).
+- [x] **Step 2 (Android Kotlin — Watch Together):** إزالة اسم المستخدم/«أنت» فوق رسائلي الصادرة (`WatchRoomAdapters.kt`)، تفعيل المزامنة الحية لدخول/خروج المشاركين (`USER_JOINED`/`USER_LEFT` في `WatchRoomSyncClient.kt` و`WatchRoomActivity.kt`)، إصلاح ظهور الغرف المفتوحة وتحديث اللوبي كل `4s` مع شارات التصنيف (عامة/خاصة + فيلم/قناة مباشرة) في `WatchLobbyManager.kt` و`WatchRoomsFragment.kt`.
+- [x] **Step 3 (Android Kotlin — Real-Time Presence, Config Pulse & Localized Dialogs):** نبضة موحدة كل `6s` في `MainActivity.kt` مع إغلاق فوري لشاشة الصيانة عند تعطيلها وإرسال `POST /friends/offline` عند الخروج أو تسجيل الخروج، تحديث حي لقائمة الأصدقاء كل `3s` (`FriendsBottomSheet.kt`)، وإعادة تصميم نوافذ الصيانة/التحديث/الحظر/الإشعارات بتصميم متوازن (`wt_bg_dialog_card.xml`) ومترجم بالكامل (`AR`/`EN`/`FR`) في `MainActivity.kt` و`InAppNotificationManager.kt` و`LoginActivity.kt`.
+- [x] **Step 4 (Live Verification & APK v2.9.1 Release):** نجاح الاختبارات الحية لـ `reyzo-api` (AR/EN/FR + Guest/User Pulse + Instant Offline + Active Rooms & LIVE/VOD Switch)، وبناء ورفع `REYZO-v2.9.1.apk` (`versionCode = 20`) على `apk-releases` وGitHub Releases (`HTTP 200`).

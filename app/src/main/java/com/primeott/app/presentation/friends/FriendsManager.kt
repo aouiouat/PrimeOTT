@@ -5,6 +5,7 @@ import com.primeott.app.core.AppConfig
 import com.primeott.app.data.remote.SessionManager
 import com.primeott.app.data.repository.OttRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
@@ -84,16 +85,27 @@ object FriendsManager {
         return prefs.getString("current_account_email", "")?.trim()?.lowercase(Locale.US).orEmpty()
     }
 
-    suspend fun sendHeartbeat(
+    data class LivePulseResult(
+        val invites: List<RoomInviteEntry> = emptyList(),
+        val notifications: List<com.primeott.app.presentation.common.InAppNotificationItem> = emptyList()
+    )
+
+    suspend fun sendLivePulse(
         context: Context,
         activeRoomCode: String = "",
         activeRoomTitle: String = ""
-    ): List<RoomInviteEntry> = withContext(Dispatchers.IO) {
+    ): LivePulseResult = withContext(Dispatchers.IO) {
         try {
+            val authPrefs = context.getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
+            val isGuest = authPrefs.getBoolean("is_guest", false)
+            val lang = SessionManager.getLanguage(context)
             val payload = JSONObject().apply {
-                put("username", getCurrentUserKey(context))
+                put("username", if (isGuest) "" else getCurrentUserKey(context))
                 put("displayName", getCurrentDisplayName(context))
-                put("email", getCurrentEmail(context))
+                put("email", if (isGuest) "" else getCurrentEmail(context))
+                put("deviceId", SessionManager.getDeviceId(context))
+                put("isGuest", isGuest)
+                put("lang", lang)
                 put("activeRoomCode", activeRoomCode)
                 put("activeRoomTitle", activeRoomTitle)
             }
@@ -102,24 +114,55 @@ object FriendsManager {
                 .post(payload.toString().toRequestBody(jsonMedia))
                 .build()
             OttRepository.okHttpClient.newCall(req).execute().use { res ->
-                val raw = res.body?.string() ?: return@withContext emptyList()
-                val json = runCatching { JSONObject(raw) }.getOrNull() ?: return@withContext emptyList()
+                val raw = res.body?.string() ?: return@withContext LivePulseResult()
+                val json = runCatching { JSONObject(raw) }.getOrNull() ?: return@withContext LivePulseResult()
                 if (res.code == 403 && json.optBoolean("banned", false)) {
                     SessionManager.ACCOUNT_BANNED = true
                     SessionManager.ACCOUNT_BAN_REASON = json.optString("banReason", "")
-                    return@withContext emptyList()
+                    return@withContext LivePulseResult()
                 }
-                if (!res.isSuccessful) return@withContext emptyList()
+                if (!res.isSuccessful) return@withContext LivePulseResult()
                 val role = json.optString("role", "")
                 if (role.isNotBlank()) {
                     SessionManager.CURRENT_USER_ROLE = role
-                    context.getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
-                        .edit().putString("current_role", role).apply()
+                    authPrefs.edit().putString("current_role", role).apply()
                 }
-                parseInvites(json.optJSONArray("invites"))
+                SessionManager.applyLiveConfigJson(json.optJSONObject("liveConfig"))
+                val invites = parseInvites(json.optJSONArray("invites"))
+                val notifications = com.primeott.app.presentation.common.InAppNotificationManager
+                    .parseNotificationsArray(json.optJSONArray("notifications"))
+                LivePulseResult(invites = invites, notifications = notifications)
             }
         } catch (_: Exception) {
-            emptyList()
+            LivePulseResult()
+        }
+    }
+
+    suspend fun sendHeartbeat(
+        context: Context,
+        activeRoomCode: String = "",
+        activeRoomTitle: String = ""
+    ): List<RoomInviteEntry> = sendLivePulse(context, activeRoomCode, activeRoomTitle).invites
+
+    fun sendOfflineAsync(context: Context) {
+        val appCtx = context.applicationContext
+        val authPrefs = appCtx.getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
+        if (authPrefs.getBoolean("is_guest", false)) return
+        val uKey = getCurrentUserKey(appCtx)
+        val email = getCurrentEmail(appCtx)
+        if (uKey.isBlank() && email.isBlank()) return
+        kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val payload = JSONObject().apply {
+                    put("username", uKey)
+                    put("email", email)
+                }
+                val req = Request.Builder()
+                    .url("$baseUrl/friends/offline")
+                    .post(payload.toString().toRequestBody(jsonMedia))
+                    .build()
+                OttRepository.okHttpClient.newCall(req).execute().close()
+            } catch (_: Exception) {}
         }
     }
 

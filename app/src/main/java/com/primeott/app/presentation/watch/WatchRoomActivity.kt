@@ -62,7 +62,7 @@ class WatchTogetherController(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val httpClient = OttRepository.okHttpClient
 
-    private var workerBaseUrl = SessionManager.CLOUDFLARE_API_URL
+    private var workerBaseUrl = com.primeott.app.core.AppConfig.REYZO_API_URL
     private lateinit var localUserId: String
     private lateinit var localUserName: String
     private lateinit var authToken: String
@@ -137,15 +137,15 @@ class WatchTogetherController(
         }
     }
 
-    // مزامنة HTTP التكيفية: كل 8 ثوانٍ إذا كان WebSocket متصلاً، وكل ثانيتين إذا انقطع
+    // مزامنة HTTP التكيفية: كل 5 ثوانٍ إذا كان WebSocket متصلاً، وكل ثانيتين إذا انقطع
     private val syncAndHeartbeatRunnable = object : Runnable {
         override fun run() {
             if (isDestroyed) return
             val room = currentRoom
-            if (room != null && !streamSniffer.isExtractingNewMovie) {
+            if (room != null) {
                 syncClient.performCloudflareRoomSync(
                     room = room,
-                    isHost = room.hostId == localUserId,
+                    isHost = room.hostId == localUserId && !streamSniffer.isExtractingNewMovie,
                     isPlaying = playerEngine.isPlaying(),
                     currentPosMs = playerEngine.player?.currentPosition ?: room.playbackPositionMs,
                     lastSyncedMessageId = lastSyncedMessageId,
@@ -160,7 +160,7 @@ class WatchTogetherController(
                 }
             }
             val nextDelay = if (this@WatchTogetherController::syncClient.isInitialized && syncClient.isWebSocketConnected) {
-                8000L
+                5000L
             } else {
                 2000L
             }
@@ -194,8 +194,17 @@ class WatchTogetherController(
             return
         }
         loadRealAppCatalog()
-        lobbyManager.fetchActiveRoomsDirectory(cleanOldSelfRooms = true)
+        lobbyManager.startLobbyAutoRefresh(immediate = true)
         mainHandler.post(syncAndHeartbeatRunnable)
+    }
+
+    fun onLobbyVisibilityChanged(visible: Boolean) {
+        if (isDestroyed || isGuestLocked || !this::lobbyManager.isInitialized) return
+        if (visible && currentRoom == null) {
+            lobbyManager.startLobbyAutoRefresh(immediate = true)
+        } else {
+            lobbyManager.stopLobbyAutoRefresh()
+        }
     }
 
     private fun initIdentityAndPreferences() {
@@ -205,7 +214,7 @@ class WatchTogetherController(
                 "${hostContext.getString(R.string.wt_default_viewer)}_${localUserId.takeLast(4)}"
             } else it
         }
-        workerBaseUrl = SessionManager.CLOUDFLARE_API_URL
+        workerBaseUrl = com.primeott.app.core.AppConfig.REYZO_API_URL
         VoiceSyncHelper.baseUrl = workerBaseUrl
         authToken = WatchRoomUtils.sha256("$localUserId:$localUserName:PRIME_OTT_SECRET").take(32)
 
@@ -314,13 +323,16 @@ class WatchTogetherController(
                 if (room != null) {
                     syncClient.performCloudflareRoomSync(
                         room = room,
-                        isHost = room.hostId == localUserId,
+                        isHost = room.hostId == localUserId && !streamSniffer.isExtractingNewMovie,
                         isPlaying = playerEngine.isPlaying(),
                         currentPosMs = playerEngine.player?.currentPosition ?: 0L,
                         lastSyncedMessageId = lastSyncedMessageId,
                         isMicMuted = voiceChatManager?.isMuted() ?: true
                     )
                 }
+            },
+            onPeerPresenceEvent = { peerId, peerName, isJoined ->
+                handleRealtimePeerPresence(peerId, peerName, isJoined)
             },
             onForceMuteReceived = {
                 voiceChatManager?.setHostForceMuted(true)
@@ -330,7 +342,11 @@ class WatchTogetherController(
             },
             onRoomClosedByHost = { reason ->
                 if (currentRoom != null) {
-                    val closeMsg = if (reason.isNotBlank()) reason else "تم إغلاق الغرفة من طرف المضيف"
+                    val closeMsg = if (reason.isNotBlank()) {
+                        "${hostContext.getString(R.string.wt_room_closed_by_admin)}: $reason"
+                    } else {
+                        hostContext.getString(R.string.wt_room_closed_by_host)
+                    }
                     Toast.makeText(hostContext, closeMsg, Toast.LENGTH_LONG).show()
                     leaveCurrentRoom(closePermanently = false)
                 }
@@ -465,6 +481,50 @@ class WatchTogetherController(
     }
 
     private val speakerClearRunnables = ConcurrentHashMap<String, Runnable>()
+    private val lastPeerPresenceEventAt = ConcurrentHashMap<String, Long>()
+
+    private fun handleRealtimePeerPresence(peerId: String, peerName: String, isJoined: Boolean) {
+        val room = currentRoom ?: return
+        if (peerId.isBlank() || peerId == localUserId || blockedUserIds.contains(peerId)) return
+        val now = System.currentTimeMillis()
+        val dedupeKey = "$peerId:$isJoined"
+        val prevAt = lastPeerPresenceEventAt[dedupeKey] ?: 0L
+        if (now - prevAt < 4000L) return
+        lastPeerPresenceEventAt[dedupeKey] = now
+
+        val displayName = participantsMap[peerId]?.userName?.takeIf { it.isNotBlank() }
+            ?: peerName.ifBlank { hostContext.getString(R.string.wt_default_viewer) }
+
+        if (isJoined) {
+            val existed = participantsMap.containsKey(peerId)
+            if (!existed) {
+                participantsMap[peerId] = ParticipantModel(
+                    userId = peerId,
+                    userName = displayName,
+                    role = if (peerId == room.hostId) "HOST" else "PARTICIPANT",
+                    isMuted = true
+                )
+            }
+            room.onlineCount = participantsMap.size.coerceAtLeast(1)
+            statPeakViewers = statPeakViewers.coerceAtLeast(room.onlineCount)
+            updateRoomHeaderAndPermissionsUI()
+            if (!existed) {
+                appendSystemChat(hostContext.getString(R.string.wt_user_joined_room, displayName))
+            }
+        } else {
+            val removed = participantsMap.remove(peerId)
+            activeTypers.remove(peerId)
+            typerClearRunnables.remove(peerId)?.let { mainHandler.removeCallbacks(it) }
+            speakerClearRunnables.remove(peerId)?.let { mainHandler.removeCallbacks(it) }
+            room.onlineCount = participantsMap.size.coerceAtLeast(1)
+            updateTypingIndicatorUI()
+            updateSpeakingBannerText()
+            updateRoomHeaderAndPermissionsUI()
+            if (removed != null) {
+                appendSystemChat(hostContext.getString(R.string.wt_user_left_room, removed.userName.ifBlank { displayName }))
+            }
+        }
+    }
 
     private fun handleRemoteSpeakerIndicator(speakerId: String, speakerName: String, isSpeaking: Boolean) {
         val existing = participantsMap[speakerId]
@@ -1418,6 +1478,9 @@ class WatchTogetherController(
         }
 
         if (room.hostId != localUserId && !streamSniffer.isExtractingNewMovie) {
+            if (srvRoom.contentType.isNotBlank()) {
+                room.isMovie = !srvRoom.contentType.equals("LIVE", ignoreCase = true)
+            }
             val (srvCleanUrl, srvRef) = WatchRoomStreamSniffer.unpackUrlAndReferer(srvRoom.streamUrl)
             room.isPlaying = srvRoom.isPlaying
             room.playbackPositionMs = srvRoom.playbackPositionMs
@@ -1591,6 +1654,10 @@ class WatchTogetherController(
             ?: intent.getStringExtra(WatchRoomActivity.EXTRA_ROOM_ID)
             ?: ""
         val isDirectMovie = intent.getBooleanExtra("direct_movie_launch", false)
+        val isLiveChannel = !isDirectMovie && (
+            !intent.getStringExtra(WatchRoomActivity.EXTRA_CHANNEL_NAME).isNullOrBlank() ||
+                intent.getBooleanExtra("is_live_channel", false)
+            )
         val isHostFlag = intent.getBooleanExtra(WatchRoomActivity.EXTRA_IS_HOST, true)
 
         if (isDirectMovie || passedUrl.isNotEmpty() || passedStreamId.isNotEmpty()) {
@@ -1598,6 +1665,7 @@ class WatchTogetherController(
             val rName = passedRoomName.ifEmpty { hostContext.getString(R.string.wt_default_room_name, localUserName) }
             val isDirectValid = passedUrl.isNotEmpty() && streamSniffer.isLikelyDirectStreamUrl(passedUrl)
             val myHandle = com.primeott.app.presentation.friends.FriendsManager.getCurrentUserKey(hostContext)
+            val resolvedContentType = if (isLiveChannel) "LIVE" else "VOD"
 
             controllerScope.launch {
                 val finalCode = if (passedCode.isNotEmpty()) {
@@ -1607,11 +1675,11 @@ class WatchTogetherController(
                         deviceId = localUserId,
                         userName = localUserName,
                         roomName = rName,
-                        roomIcon = "🎬",
+                        roomIcon = if (isLiveChannel) "📺" else "🎬",
                         isPrivate = false,
                         password = "",
                         allowGuestsControl = true,
-                        contentType = "VOD",
+                        contentType = resolvedContentType,
                         streamId = passedStreamId.ifEmpty { "0" },
                         contentTitle = titleToUse,
                         contentPoster = "",
@@ -1635,8 +1703,8 @@ class WatchTogetherController(
                     streamReferer = passedReferer,
                     streamUserAgent = passedUa,
                     streamTitle = titleToUse,
-                    category = "مشاهدة جماعية",
-                    isMovie = true,
+                    category = if (isLiveChannel) "LIVE" else "VOD",
+                    isMovie = !isLiveChannel,
                     isPlaying = isDirectValid
                 )
 
@@ -1672,6 +1740,9 @@ class WatchTogetherController(
 
     fun release() {
         isDestroyed = true
+        if (this::lobbyManager.isInitialized) {
+            lobbyManager.stopLobbyAutoRefresh()
+        }
         val room = currentRoom
         if (room != null && room.hostId == localUserId) {
             syncClient.broadcastRoomEvent(room.roomCode, "ROOM_CLOSED", JSONObject())
@@ -1701,7 +1772,7 @@ class WatchRoomActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         val sm = com.primeott.app.data.remote.SessionManager
         if (!sm.WATCH_TOGETHER_ENABLED && !sm.isCurrentUserAdmin(this)) {
-            Toast.makeText(this, "المشاهدة الجماعية متوقفة مؤقتاً من قِبل الإدارة", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.flag_watch_together_disabled), Toast.LENGTH_LONG).show()
             finish()
             return
         }
@@ -1711,6 +1782,16 @@ class WatchRoomActivity : AppCompatActivity() {
             it.init()
             it.handleIntent(intent)
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        controller?.onLobbyVisibilityChanged(true)
+    }
+
+    override fun onPause() {
+        controller?.onLobbyVisibilityChanged(false)
+        super.onPause()
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {

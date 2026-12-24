@@ -132,31 +132,54 @@ class WatchLobbyManager(
         chipFilterChannels.setOnClickListener(filterClick)
     }
 
+    private val lobbyHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var isLobbyAutoRefreshing = false
+    private val lobbyRefreshRunnable = object : Runnable {
+        override fun run() {
+            if (!isLobbyAutoRefreshing) return
+            if (!isInActiveRoom() && this@WatchLobbyManager::layoutLobbyContainer.isInitialized && layoutLobbyContainer.visibility == View.VISIBLE) {
+                fetchActiveRoomsDirectory(cleanOldSelfRooms = false)
+            }
+            lobbyHandler.postDelayed(this, 4000L)
+        }
+    }
+
+    fun startLobbyAutoRefresh(immediate: Boolean = true) {
+        isLobbyAutoRefreshing = true
+        lobbyHandler.removeCallbacks(lobbyRefreshRunnable)
+        if (immediate) {
+            fetchActiveRoomsDirectory(cleanOldSelfRooms = false)
+            lobbyHandler.postDelayed(lobbyRefreshRunnable, 4000L)
+        } else {
+            lobbyHandler.postDelayed(lobbyRefreshRunnable, 4000L)
+        }
+    }
+
+    fun stopLobbyAutoRefresh() {
+        isLobbyAutoRefreshing = false
+        lobbyHandler.removeCallbacks(lobbyRefreshRunnable)
+    }
+
     fun showLobby() {
         layoutLobbyContainer.visibility = View.VISIBLE
+        startLobbyAutoRefresh(immediate = true)
     }
 
     fun hideLobby() {
+        stopLobbyAutoRefresh()
         layoutLobbyContainer.visibility = View.GONE
     }
 
-    fun fetchActiveRoomsDirectory(cleanOldSelfRooms: Boolean = false) {
+    fun fetchActiveRoomsDirectory(@Suppress("UNUSED_PARAMETER") cleanOldSelfRooms: Boolean = false) {
         scope.launch {
             val rooms = OttRepository.fetchActiveWatchRooms()
             activeRoomsList.clear()
 
             for (r in rooms) {
                 val rId = r.roomId.ifEmpty { r.roomCode }
-                val isMyAbandonedRoom = cleanOldSelfRooms &&
-                    !isInActiveRoom() &&
-                    (r.hostName == localUserName || r.hostName == "Prime User") &&
-                    r.participantCount <= 1
+                if (rId.isBlank()) continue
 
-                if (isMyAbandonedRoom || r.participantCount <= 0) {
-                    launch { OttRepository.manageWatchRoom(rId, localUserId, "CLOSE_ROOM") }
-                    continue
-                }
-
+                val isMovieRoom = !r.contentType.equals("LIVE", ignoreCase = true)
                 activeRoomsList.add(
                     WatchRoomModel(
                         roomId = rId,
@@ -169,7 +192,7 @@ class WatchLobbyManager(
                         status = "LIVE",
                         streamUrl = "",
                         streamTitle = r.contentTitle.ifEmpty { hostContext.getString(R.string.wt_choose_media_prompt) },
-                        isMovie = r.contentType == "VOD",
+                        isMovie = isMovieRoom,
                         hostHandle = r.hostHandle,
                         hostAvatarBase64 = r.hostAvatarBase64
                     )
@@ -257,8 +280,8 @@ class WatchLobbyManager(
                     streamId = r.streamId,
                     streamUrl = parsedUrl,
                     streamReferer = parsedRef,
-                    streamTitle = r.contentTitle.ifEmpty { "بث مشترك" },
-                    isMovie = r.contentType == "VOD",
+                    streamTitle = r.contentTitle.ifEmpty { hostContext.getString(R.string.wt_choose_media_prompt) },
+                    isMovie = !r.contentType.equals("LIVE", ignoreCase = true),
                     isPlaying = r.isPlaying,
                     playbackPositionMs = r.playbackPositionMs
                 )

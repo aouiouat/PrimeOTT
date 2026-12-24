@@ -688,5 +688,19 @@ object FriendsBottomSheet {
         sheet.setOnDismissListener { scope.cancel() }
         sheet.show()
         reloadData()
+
+        // Real-time presence & invites live refresh every 3s while Friends sheet is open
+        scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(3000L)
+                if (!sheet.isShowing) break
+                val freshSnap = FriendsManager.fetchFriendsData(context)
+                if (freshSnap != latestSnapshot) {
+                    latestSnapshot = freshSnap
+                    progressBar.visibility = View.GONE
+                    renderList()
+                }
+            }
+        }
     }
 }

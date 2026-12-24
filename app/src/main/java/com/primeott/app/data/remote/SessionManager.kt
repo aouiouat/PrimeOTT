@@ -53,6 +53,32 @@ object SessionManager {
     var ACCOUNT_BANNED = false
     var ACCOUNT_BAN_REASON = ""
     var CURRENT_USER_ROLE = "USER"
+    var CURRENT_APP_LANG = "ar"
+
+    fun applyLiveConfigJson(root: JSONObject?) {
+        if (root == null) return
+        root.optJSONObject("maintenance")?.let { m ->
+            MAINTENANCE_MODE = m.optBoolean("enabled", false)
+            MAINTENANCE_MESSAGE = m.optString("message", "")
+        }
+        root.optJSONObject("update")?.let { u ->
+            FORCE_UPDATE = u.optBoolean("force", false)
+            MIN_VERSION_CODE = u.optInt("min_version_code", 1)
+            REMOTE_UPDATE_VERSION = MIN_VERSION_CODE
+            LATEST_VERSION_NAME = u.optString("latest_version_name", "")
+            REMOTE_UPDATE_URL = u.optString("url", "")
+            REMOTE_UPDATE_MSG = u.optString("message", "")
+        }
+        if (root.has("announcement_text")) {
+            ANNOUNCEMENT_TEXT = root.optString("announcement_text", "")
+        }
+        root.optJSONObject("feature_flags")?.let { ff ->
+            WATCH_TOGETHER_ENABLED = ff.optBoolean("watch_together_enabled", true)
+            REGISTRATION_ENABLED = ff.optBoolean("registration_enabled", true)
+            GUEST_MODE_ENABLED = ff.optBoolean("guest_mode_enabled", true)
+            GOOGLE_SIGNIN_ENABLED = ff.optBoolean("google_signin_enabled", true)
+        }
+    }
 
     fun isCurrentUserAdmin(context: Context): Boolean {
         val role = CURRENT_USER_ROLE.ifBlank {
@@ -74,10 +100,14 @@ object SessionManager {
         prefs(context).edit().putBoolean(KEY_ONBOARDED, done).apply()
     }
 
-    fun getLanguage(context: Context): String =
-        prefs(context).getString(KEY_LANG, "ar") ?: "ar"
+    fun getLanguage(context: Context): String {
+        val lang = prefs(context).getString(KEY_LANG, "ar") ?: "ar"
+        CURRENT_APP_LANG = lang
+        return lang
+    }
 
     fun setLanguage(context: Context, langCode: String) {
+        CURRENT_APP_LANG = langCode
         prefs(context).edit().putString(KEY_LANG, langCode).apply()
     }
 

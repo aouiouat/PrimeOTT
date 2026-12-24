@@ -33,6 +33,7 @@ class WatchRoomSyncClient(
     private val onRemoteTypingChanged: (String, String, Boolean) -> Unit = { _, _, _ -> },
     private val onBinaryVoiceReceived: (String, ByteArray) -> Unit = { _, _ -> },
     private val onImmediateSyncRequested: () -> Unit = {},
+    private val onPeerPresenceEvent: (String, String, Boolean) -> Unit = { _, _, _ -> },
     private val onForceMuteReceived: () -> Unit = {},
     private val onRoomClosedByHost: (String) -> Unit = {},
     private val onConnectionStateChanged: (Boolean) -> Unit = {}
@@ -241,6 +242,11 @@ class WatchRoomSyncClient(
                     onRemoteTypingChanged(senderId, senderName, typing)
                 }
                 "USER_JOINED", "USER_LEFT" -> {
+                    val peerId = data.optString("userId", senderId)
+                    val peerName = data.optString("userName", senderName)
+                    if (peerId.isNotBlank() && peerId != localUserId) {
+                        onPeerPresenceEvent(peerId, peerName, type == "USER_JOINED")
+                    }
                     onImmediateSyncRequested()
                 }
                 "MUTE_ALL" -> {
@@ -266,6 +272,7 @@ class WatchRoomSyncClient(
             put("stream_id", room.streamId)
             put("stream_url", packedStream)
             put("content_title", room.streamTitle)
+            put("content_type", if (room.isMovie) "VOD" else "LIVE")
             put("is_playing", isPlaying)
             put("playback_position_ms", currentPosMs)
             put("position_ms", currentPosMs)
@@ -299,6 +306,7 @@ class WatchRoomSyncClient(
                     put("stream_id", room.streamId)
                     put("stream_url", WatchRoomStreamSniffer.packUrlAndReferer(room.streamUrl, room.streamReferer))
                     put("content_title", room.streamTitle)
+                    put("content_type", if (room.isMovie) "VOD" else "LIVE")
                     put("is_playing", isPlaying)
                     put("playback_position_ms", currentPosMs)
                     put("position_ms", currentPosMs)

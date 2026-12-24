@@ -122,7 +122,9 @@ class LoginActivity : AppCompatActivity() {
 
         // مزامنة إعدادات التطبيق عن بُعد لتطبيق Feature Flags (الزائر / Google / التسجيل)
         lifecycleScope.launch {
-            com.primeott.app.data.repository.OttRepository.syncWithCloudflare()
+            com.primeott.app.data.repository.OttRepository.syncWithCloudflare(
+                com.primeott.app.data.remote.SessionManager.getLanguage(this@LoginActivity)
+            )
             if (!isFinishing && !isDestroyed) {
                 btnContinueAsGuest.visibility =
                     if (com.primeott.app.data.remote.SessionManager.GUEST_MODE_ENABLED) View.VISIBLE else View.GONE
@@ -287,7 +289,7 @@ class LoginActivity : AppCompatActivity() {
         // زر المتابعة باستخدام Google عبر Android Credential Manager الحديث
         btnGoogleSignIn.setOnClickListener {
             if (!com.primeott.app.data.remote.SessionManager.GOOGLE_SIGNIN_ENABLED) {
-                showSystemMessage("تسجيل الدخول عبر Google متوقف مؤقتاً من قِبل الإدارة", isError = true)
+                showSystemMessage(getString(R.string.flag_google_disabled), isError = true)
                 return@setOnClickListener
             }
             launchGoogleCredentialManagerSignIn()
@@ -295,7 +297,7 @@ class LoginActivity : AppCompatActivity() {
 
         btnContinueAsGuest.setOnClickListener {
             if (!com.primeott.app.data.remote.SessionManager.GUEST_MODE_ENABLED) {
-                showSystemMessage("وضع الزائر متوقف مؤقتاً من قِبل الإدارة", isError = true)
+                showSystemMessage(getString(R.string.flag_guest_disabled), isError = true)
                 return@setOnClickListener
             }
             com.primeott.app.data.remote.SessionManager.CURRENT_USER_ROLE = "USER"
@@ -315,7 +317,7 @@ class LoginActivity : AppCompatActivity() {
 
         btnOpenCreateAccount.setOnClickListener {
             if (!com.primeott.app.data.remote.SessionManager.REGISTRATION_ENABLED) {
-                showSystemMessage("التسجيل الجديد متوقف مؤقتاً من قِبل الإدارة", isError = true)
+                showSystemMessage(getString(R.string.flag_registration_disabled), isError = true)
                 return@setOnClickListener
             }
             startActivity(Intent(this, RegisterActivity::class.java))
