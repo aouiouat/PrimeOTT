@@ -420,4 +420,9 @@
     <string name="updater_check_now">Vérifier les mises à jour</string>
     <string name="updater_checking">Vérification des mises à jour...</string>
     <string name="updater_up_to_date">Vous utilisez déjà la dernière version de REYZO (%1$s)</string>
+    <string name="player_reconnecting_title">Connexion interrompue</string>
+    <string name="player_reconnecting_attempt">Reconnexion automatique (%1$d/%2$d)...</string>
+    <string name="player_reconnect_failed_title">Impossible de lire le flux</string>
+    <string name="player_reconnect_failed_sub">Vérifiez votre connexion puis appuyez sur Réessayer</string>
+    <string name="player_retry_btn">Réessayer</string>
 </resources>

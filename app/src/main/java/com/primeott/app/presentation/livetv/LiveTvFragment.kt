@@ -154,11 +154,34 @@ class LiveTvFragment : Fragment() {
 
         initDedicatedLivePlayerEngine()
         setupTapGestureAndControls()
+        applyResponsiveLivePlayerHeight()
         loadInitialPackagesAndChannels()
+    }
+
+    private fun applyResponsiveLivePlayerHeight() {
+        val b = _binding ?: return
+        if (isInlineFullscreen) return
+        val ctx = context ?: return
+        val lp = b.inlinePlayerContainer.layoutParams ?: return
+        val targetH = com.primeott.app.presentation.common.DeviceDisplayUtils.adaptivePlayerHeightPx(ctx, 215)
+        if (lp.height != targetH) {
+            lp.height = targetH
+            b.inlinePlayerContainer.layoutParams = lp
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyResponsiveLivePlayerHeight()
     }
 
     @OptIn(UnstableApi::class)
     private fun initDedicatedLivePlayerEngine() {
+        val reconnectOverlay = com.primeott.app.presentation.player.PlayerReconnectOverlay(requireContext()) {
+            livePlayerEngine?.retryCurrentSource()
+        }
+        reconnectOverlay.attachTo(binding.inlinePlayerContainer)
+
         livePlayerEngine = LiveTvPlayerEngine(
             context = requireContext(),
             scope = viewLifecycleOwner.lifecycleScope,
@@ -174,6 +197,9 @@ class LiveTvFragment : Fragment() {
             },
             onPlaybackExhausted = {
                 _binding?.liveLoadingSpinner?.visibility = View.GONE
+            },
+            onReconnectStateChanged = { attempt, maxAttempts, failed ->
+                reconnectOverlay.updateState(attempt, maxAttempts, failed)
             }
         )
     }

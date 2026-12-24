@@ -594,12 +594,14 @@ class WatchRoomPlayerUI(
             }
         }
 
+        val rootWatch = rootView.findViewById<View>(com.primeott.app.R.id.rootWatchTogether) ?: rootView
+        val activeContainer = rootView.findViewById<View>(com.primeott.app.R.id.layoutActiveRoomContainer)
         val roomTopBar = rootView.findViewById<View>(com.primeott.app.R.id.roomTopBar)
         val roomInfoRow = rootView.findViewById<View>(com.primeott.app.R.id.roomInfoRow)
         val participantsRow = rootView.findViewById<View>(com.primeott.app.R.id.participantsScrollRow)
         val chatPanel = rootView.findViewById<View>(com.primeott.app.R.id.chatPanelContainer)
 
-        val insetsController = WindowInsetsControllerCompat(act.window, rootView)
+        val insetsController = WindowInsetsControllerCompat(act.window, act.window.decorView)
 
         if (enterFullscreen) {
             if (changeOrientation) {
@@ -611,6 +613,10 @@ class WatchRoomPlayerUI(
             chatPanel?.visibility = View.GONE
             (act as? com.primeott.app.MainActivity)?.setBottomNavVisible(false)
 
+            rootWatch.setBackgroundColor(Color.BLACK)
+            rootWatch.setPadding(0, 0, 0, 0)
+            activeContainer?.setPadding(0, 0, 0, 0)
+
             WindowCompat.setDecorFitsSystemWindows(act.window, false)
             insetsController.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             insetsController.hide(WindowInsetsCompat.Type.systemBars())
@@ -620,16 +626,27 @@ class WatchRoomPlayerUI(
                 act.window.attributes = attrs
             }
 
+            // Fill 100% of screen edge-to-edge for Movies, Series, and Live TV channels
+            currentResizeModeIndex = 2
+            watchPlayerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            watchPlayerView.layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+
             playerFrameContainer.clipToOutline = false
+            playerFrameContainer.invalidateOutline()
             if (lp != null) {
                 lp.width = ViewGroup.LayoutParams.MATCH_PARENT
                 lp.height = ViewGroup.LayoutParams.MATCH_PARENT
+                if (lp is LinearLayout.LayoutParams) lp.weight = 1f
                 lp.marginStart = 0
                 lp.marginEnd = 0
                 lp.topMargin = 0
                 lp.bottomMargin = 0
                 playerFrameContainer.layoutParams = lp
             }
+            playerFrameContainer.requestLayout()
             // Start clean without any controls cluttering the video
             hideControlsSmoothly()
         } else {
@@ -646,6 +663,7 @@ class WatchRoomPlayerUI(
                 it.animate().cancel()
                 it.visibility = View.GONE
             }
+            rootWatch.setBackgroundResource(com.primeott.app.R.drawable.wt_bg_screen)
             roomTopBar?.visibility = View.VISIBLE
             roomInfoRow?.visibility = View.VISIBLE
             participantsRow?.visibility = View.VISIBLE
@@ -654,14 +672,20 @@ class WatchRoomPlayerUI(
             WindowCompat.setDecorFitsSystemWindows(act.window, true)
             insetsController.show(WindowInsetsCompat.Type.systemBars())
 
+            currentResizeModeIndex = 0
+            watchPlayerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+
             playerFrameContainer.clipToOutline = true
+            playerFrameContainer.invalidateOutline()
             if (lp != null) {
                 lp.width = ViewGroup.LayoutParams.MATCH_PARENT
                 lp.height = if (originalPlayerHeightPx > 0) originalPlayerHeightPx else WatchRoomUtils.dp(hostContext, 220)
+                if (lp is LinearLayout.LayoutParams) lp.weight = 0f
                 lp.marginStart = if (savedMarginStart >= 0) savedMarginStart else WatchRoomUtils.dp(hostContext, 12)
                 lp.marginEnd = if (savedMarginEnd >= 0) savedMarginEnd else WatchRoomUtils.dp(hostContext, 12)
                 playerFrameContainer.layoutParams = lp
             }
+            playerFrameContainer.requestLayout()
         }
     }
 

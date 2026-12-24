@@ -12,6 +12,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -370,6 +371,11 @@ class WatchTogetherController(
             }
         )
 
+        val reconnectOverlay = com.primeott.app.presentation.player.PlayerReconnectOverlay(hostContext) {
+            playerEngine.retryCurrentSource()
+        }
+        reconnectOverlay.attachTo(playerFrameContainer)
+
         playerEngine = PrimePlayerEngine(
             context = hostContext,
             scope = controllerScope,
@@ -394,6 +400,7 @@ class WatchTogetherController(
             },
             onFirstFrameRendered = {
                 mainHandler.post {
+                    reconnectOverlay.hide()
                     playerUI.setBuffering(false)
                     val room = currentRoom
                     val exo = playerEngine.player
@@ -416,11 +423,20 @@ class WatchTogetherController(
                 mainHandler.post {
                     val nextIdx = streamSniffer.currentProviderTargets.indices.firstOrNull { it !in streamSniffer.triedProviderIndices }
                     if (nextIdx != null) {
+                        reconnectOverlay.hide()
                         streamSniffer.loadProviderInHeadlessSniffer(nextIdx, currentRoom?.streamTitle ?: "")
                     } else {
                         streamSniffer.isExtractingNewMovie = false
                         playerUI.setBuffering(false)
                     }
+                }
+            },
+            onReconnectStateChanged = { attempt, maxAttempts, failed ->
+                val hasMoreProviders = streamSniffer.currentProviderTargets.indices.any { it !in streamSniffer.triedProviderIndices }
+                if (failed && hasMoreProviders) {
+                    reconnectOverlay.hide()
+                } else {
+                    reconnectOverlay.updateState(attempt, maxAttempts, failed)
                 }
             }
         )
@@ -865,6 +881,16 @@ class WatchTogetherController(
         (hostActivity as? com.primeott.app.MainActivity)?.setBottomNavVisible(false)
         syncClient.connectWebSocket(room.roomCode)
         initVoiceEngineForRoom(room.roomCode)
+
+        val isLandscapeNow = hostContext.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val isPhoneLandscape = isLandscapeNow && hostContext.resources.configuration.smallestScreenWidthDp < 600
+        if (isPhoneLandscape && this::playerUI.isInitialized && !playerUI.isFullscreenPlayer) {
+            rootView.post {
+                if (!isDestroyed && currentRoom != null) {
+                    playerUI.applyFullscreenMode(enterFullscreen = true, changeOrientation = false)
+                }
+            }
+        }
     }
 
     private fun updateRoomHeaderAndPermissionsUI() {
@@ -893,6 +919,8 @@ class WatchTogetherController(
 
     private fun renderParticipantsCircles() {
         val row = rootView.findViewById<LinearLayout>(R.id.participantsCircleRow) ?: return
+        row.clipChildren = false
+        row.clipToPadding = false
         row.removeAllViews()
         fun dp(v: Int) = WatchRoomUtils.dp(hostContext, v)
         val room = currentRoom
@@ -902,14 +930,71 @@ class WatchTogetherController(
             val item = LinearLayout(hostContext).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(dp(54), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                clipChildren = false
+                clipToPadding = false
+                layoutParams = LinearLayout.LayoutParams(dp(58), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     marginEnd = dp(8)
                 }
                 setOnClickListener { rootView.findViewById<View>(R.id.btnParticipantsPill)?.performClick() }
             }
+
+            // 48dp outer wrap so pulsing glow halo & corner voice badge never clip
             val circleWrap = FrameLayout(hostContext).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
+                clipChildren = false
+                clipToPadding = false
+                layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
             }
+
+            // 1. Animated Pulsing Emerald Halo behind/around avatar when speaking
+            if (p.isSpeaking) {
+                val vHalo = View(hostContext).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.parseColor("#3810B981"))
+                        setStroke(dp(2), Color.parseColor("#34D399"))
+                    }
+                    layoutParams = FrameLayout.LayoutParams(dp(46), dp(46), Gravity.CENTER)
+                }
+                circleWrap.addView(vHalo)
+                val pulseX = android.animation.ObjectAnimator.ofFloat(vHalo, View.SCALE_X, 0.96f, 1.18f).apply {
+                    duration = 750L
+                    repeatMode = android.animation.ValueAnimator.REVERSE
+                    repeatCount = android.animation.ValueAnimator.INFINITE
+                }
+                val pulseY = android.animation.ObjectAnimator.ofFloat(vHalo, View.SCALE_Y, 0.96f, 1.18f).apply {
+                    duration = 750L
+                    repeatMode = android.animation.ValueAnimator.REVERSE
+                    repeatCount = android.animation.ValueAnimator.INFINITE
+                }
+                val pulseA = android.animation.ObjectAnimator.ofFloat(vHalo, View.ALPHA, 0.92f, 0.22f).apply {
+                    duration = 750L
+                    repeatMode = android.animation.ValueAnimator.REVERSE
+                    repeatCount = android.animation.ValueAnimator.INFINITE
+                }
+                android.animation.AnimatorSet().apply {
+                    playTogether(pulseX, pulseY, pulseA)
+                    start()
+                }
+            }
+
+            // 2. Crisp Ring Container wrapping BOTH initial fallback & profile photo
+            val ringWrap = FrameLayout(hostContext).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor("#0B0E17"))
+                    if (p.isSpeaking) {
+                        setStroke(dp(2), Color.parseColor("#10B981"))
+                    } else if (p.role == "HOST") {
+                        setStroke(dp(1), Color.parseColor("#88FFD54F"))
+                    } else {
+                        setStroke(dp(1), Color.parseColor("#33FFFFFF"))
+                    }
+                }
+                val pad = if (p.isSpeaking) dp(3) else dp(2)
+                setPadding(pad, pad, pad, pad)
+                layoutParams = FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER)
+            }
+
             val tvInit = TextView(hostContext).apply {
                 setBackgroundResource(if (p.isSpeaking) R.drawable.wt_bg_circle_green else R.drawable.wt_bg_avatar_circle)
                 text = p.userName.trim().take(1).uppercase(java.util.Locale.getDefault()).ifEmpty { "R" }
@@ -917,7 +1002,7 @@ class WatchTogetherController(
                 textSize = 14f
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
                 gravity = Gravity.CENTER
-                layoutParams = FrameLayout.LayoutParams(dp(40), dp(40))
+                layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             }
             val ivPhoto = android.widget.ImageView(hostContext).apply {
                 scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
@@ -928,10 +1013,29 @@ class WatchTogetherController(
                     }
                 }
                 clipToOutline = true
-                layoutParams = FrameLayout.LayoutParams(dp(40), dp(40))
+                layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             }
-            circleWrap.addView(tvInit)
-            circleWrap.addView(ivPhoto)
+            ringWrap.addView(tvInit)
+            ringWrap.addView(ivPhoto)
+            circleWrap.addView(ringWrap)
+
+            // 3. Floating Live Speaking Mic Badge on top of avatar photo (clearly visible over any image!)
+            if (p.isSpeaking) {
+                val badge = android.widget.ImageView(hostContext).apply {
+                    setImageResource(R.drawable.ic_wt_mic_on)
+                    setColorFilter(Color.WHITE)
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.parseColor("#10B981"))
+                        setStroke(dp(2), Color.parseColor("#0B0E17"))
+                    }
+                    setPadding(dp(3), dp(3), dp(3), dp(3))
+                    elevation = dp(5).toFloat()
+                    layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.BOTTOM or Gravity.END)
+                }
+                circleWrap.addView(badge)
+            }
+
             com.primeott.app.presentation.auth.AvatarStorageHelper.loadBase64OrRemoteAvatar(
                 context = hostContext,
                 userKey = p.userHandle.ifBlank { p.userName.lowercase(java.util.Locale.US) },
@@ -943,12 +1047,13 @@ class WatchTogetherController(
             item.addView(circleWrap)
             item.addView(TextView(hostContext).apply {
                 text = p.userName
-                setTextColor(Color.parseColor("#CBD5E1"))
+                setTextColor(Color.parseColor(if (p.isSpeaking) "#34D399" else "#CBD5E1"))
                 textSize = 10f
+                if (p.isSpeaking) setTypeface(typeface, android.graphics.Typeface.BOLD)
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 gravity = Gravity.CENTER
-                setPadding(0, dp(3), 0, 0)
+                setPadding(0, dp(2), 0, 0)
             })
             row.addView(item)
         }
@@ -1800,8 +1905,18 @@ class WatchTogetherController(
         }
     }
 
+    fun handleRemoteKeyMediaPlayPause() {
+        if (currentRoom != null) toggleSyncPlayPauseAction()
+    }
+
+    fun handleRemoteKeySeek(deltaMs: Long) {
+        if (currentRoom != null) seekRoomPlayerByDeltaMs(deltaMs)
+    }
+
     fun onOrientationChanged(isLandscape: Boolean) {
         if (currentRoom == null || !this::playerUI.isInitialized) return
+        val isPhone = hostContext.resources.configuration.smallestScreenWidthDp < 600
+        if (!isPhone) return
         if (playerUI.isFullscreenPlayer != isLandscape) {
             playerUI.applyFullscreenMode(enterFullscreen = isLandscape, changeOrientation = false)
         }
@@ -1881,6 +1996,29 @@ class WatchRoomActivity : AppCompatActivity() {
         } else {
             super.onBackPressed()
         }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        val c = controller
+        if (c != null && c.currentRoom != null) {
+            when (keyCode) {
+                android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                android.view.KeyEvent.KEYCODE_MEDIA_PLAY,
+                android.view.KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                    c.handleRemoteKeyMediaPlayPause()
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                    c.handleRemoteKeySeek(-15_000L)
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                    c.handleRemoteKeySeek(15_000L)
+                    return true
+                }
+            }
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {

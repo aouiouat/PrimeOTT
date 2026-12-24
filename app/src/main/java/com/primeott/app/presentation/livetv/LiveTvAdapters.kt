@@ -22,8 +22,16 @@ class CategoriesAdapter(
 
     inner class VH(val binding: ItemCategoryBinding) : RecyclerView.ViewHolder(binding.root)
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-        VH(ItemCategoryBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+        val binding = ItemCategoryBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
+            view = binding.root,
+            scaleOnFocus = 1.03f,
+            cornerRadiusDp = 10f,
+            makeFocusable = true
+        )
+        return VH(binding)
+    }
 
     override fun getItemCount() = items.size
 
@@ -75,8 +83,16 @@ class ChannelsAdapter(
 
     inner class VH(val binding: ItemChannelBinding) : RecyclerView.ViewHolder(binding.root)
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-        VH(ItemChannelBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+        val binding = ItemChannelBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
+            view = binding.root,
+            scaleOnFocus = 1.03f,
+            cornerRadiusDp = 10f,
+            makeFocusable = true
+        )
+        return VH(binding)
+    }
 
     override fun getItemCount() = items.size
 

@@ -57,6 +57,10 @@ class LoginActivity : AppCompatActivity() {
         }
 
         setContentView(R.layout.activity_login_royal)
+        findViewById<android.view.ViewGroup>(android.R.id.content)?.getChildAt(0)?.let { root ->
+            val inner = (root as? android.view.ViewGroup)?.getChildAt(0) ?: root
+            com.primeott.app.presentation.common.DeviceDisplayUtils.applyCenteredMaxWidthPadding(inner, maxContentWidthDp = 500, baseHorizontalDp = 20)
+        }
 
         tvAuthMessageBanner = findViewById(R.id.tvAuthMessageBanner)
         val etUsername = findViewById<EditText>(R.id.etLoginUsername)
@@ -69,6 +73,10 @@ class LoginActivity : AppCompatActivity() {
         val btnGoogleSignIn = findViewById<Button>(R.id.btnGoogleSignIn)
         val btnContinueAsGuest = findViewById<Button>(R.id.btnContinueAsGuest)
         val btnOpenCreateAccount = findViewById<TextView>(R.id.btnOpenCreateAccount)
+
+        listOf(btnLoginSubmit, btnGoogleSignIn, btnContinueAsGuest, btnOpenCreateAccount, tvForgotPassword).forEach { v ->
+            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(v, scaleOnFocus = 1.03f, cornerRadiusDp = 14f)
+        }
 
         val tvContactSupport = findViewById<TextView>(R.id.tvContactSupport)
         val tvPrivacyPolicy = findViewById<TextView>(R.id.tvPrivacyPolicy)

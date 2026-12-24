@@ -97,6 +97,12 @@ private fun optimizeCardPosterUrl(rawUrl: String): String {
  */
 @Suppress("ClickableViewAccessibility")
 private fun attachSnappyCardTouch(view: View) {
+    com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
+        view = view,
+        scaleOnFocus = 1.05f,
+        cornerRadiusDp = 14f,
+        makeFocusable = true
+    )
     view.setOnTouchListener { v, event ->
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -360,7 +366,7 @@ private fun showLuxurySearchDialog(
 
     val resultsList = mutableListOf<VodItem>()
     val rvResults = RecyclerView(ctx).apply {
-        layoutManager = GridLayoutManager(ctx, 3)
+        layoutManager = GridLayoutManager(ctx, com.primeott.app.presentation.common.DeviceDisplayUtils.vodGridSpanCount(ctx))
         visibility = View.GONE
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -787,7 +793,7 @@ class HomeFragment : Fragment() {
         var currentPage = 1
         var isLoadingPage = false
 
-        val gridLayoutManager = GridLayoutManager(ctx, 3)
+        val gridLayoutManager = GridLayoutManager(ctx, com.primeott.app.presentation.common.DeviceDisplayUtils.vodGridSpanCount(ctx))
         rv.layoutManager = gridLayoutManager
         val gridAdapter = VodGridAdapter(allItems, isGrid = true) { vod ->
             openVodDetail(vod)
@@ -1058,7 +1064,7 @@ class HomeFragment : Fragment() {
         root.addView(topBar)
 
         val rvGrid = RecyclerView(ctx).apply {
-            layoutManager = GridLayoutManager(ctx, 2)
+            layoutManager = GridLayoutManager(ctx, com.primeott.app.presentation.common.DeviceDisplayUtils.matchGridSpanCount(ctx))
             clipToPadding = false
             setPadding(0, 0, 0, (24 * d).toInt())
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
@@ -1411,8 +1417,16 @@ class VodFragment : Fragment() {
             if (isSeries) "TV SHOWS" else "MOVIES"
         )
 
-        val gridLayoutManager = GridLayoutManager(ctx, 3)
+        val gridLayoutManager = GridLayoutManager(ctx, com.primeott.app.presentation.common.DeviceDisplayUtils.vodGridSpanCount(ctx))
         binding.rvVodGrid.layoutManager = gridLayoutManager
+        binding.rvVodGrid.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (right - left != oldRight - oldLeft) {
+                val targetSpan = com.primeott.app.presentation.common.DeviceDisplayUtils.vodGridSpanCount(ctx)
+                if (gridLayoutManager.spanCount != targetSpan) {
+                    gridLayoutManager.spanCount = targetSpan
+                }
+            }
+        }
 
         val gridAdapter = VodGridAdapter(catalogList, isGrid = true) { vod ->
             startActivity(Intent(ctx, ContentDetailActivity::class.java).apply {

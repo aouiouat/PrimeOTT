@@ -54,12 +54,13 @@ class PrimePlayerEngine(
     private val onSourceSwitched: (Int, StreamSource) -> Unit = { _, _ -> },
     private val onRealQualityDetected: (String, List<VideoQualityTrack>) -> Unit = { _, _ -> },
     private val onFirstFrameRendered: () -> Unit = {},
-    private val onPlaybackExhausted: () -> Unit = {}
+    private val onPlaybackExhausted: () -> Unit = {},
+    private val onReconnectStateChanged: (attempt: Int, maxAttempts: Int, failed: Boolean) -> Unit = { _, _, _ -> }
 ) {
     companion object {
         private const val TAG = "PrimePlayerEngine"
-        private const val MAX_RETRIES = 2
-        private const val RETRY_BACKOFF_MS = 450L
+        private const val MAX_RETRIES = 3
+        private val RETRY_BACKOFF_DELAYS_MS = longArrayOf(1_800L, 3_500L, 6_000L)
         const val STALL_TIMEOUT_MS = 16_000L
         private const val TS_FLAGS =
             DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
@@ -124,7 +125,10 @@ class PrimePlayerEngine(
                 Player.STATE_BUFFERING -> startStallTimer()
                 Player.STATE_READY -> {
                     cancelStallTimer()
-                    retryCount = 0
+                    if (retryCount > 0) {
+                        retryCount = 0
+                        onReconnectStateChanged(0, MAX_RETRIES, false)
+                    }
                     val p = player ?: return
                     val url = currentLink?.url ?: ""
                     if (url.contains("netnaija", ignoreCase = true) && p.duration in 1_000L..90_000L) {
@@ -146,13 +150,18 @@ class PrimePlayerEngine(
 
         override fun onRenderedFirstFrame() {
             cancelStallTimer()
+            retryCount = 0
+            onReconnectStateChanged(0, MAX_RETRIES, false)
             onFirstFrameRendered()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (isPlaying) {
                 cancelStallTimer()
-                retryCount = 0
+                if (retryCount > 0) {
+                    retryCount = 0
+                    onReconnectStateChanged(0, MAX_RETRIES, false)
+                }
             }
         }
 
@@ -550,15 +559,29 @@ class PrimePlayerEngine(
         return lower.contains("/live/") || lower.endsWith(".ts")
     }
 
+    fun retryCurrentSource() {
+        val link = currentLink ?: sourcesList.getOrNull(currentSourceIndex) ?: return
+        retryJob?.cancel()
+        cancelStallTimer()
+        failedLinkUrls.remove(link.url)
+        retryCount = 0
+        onReconnectStateChanged(0, MAX_RETRIES, false)
+        val savedPos = (player?.currentPosition ?: 0L).coerceAtLeast(0L)
+        prepareOrSwitchPlayer(link, if (isLiveStreamUrl(link.url)) 0L else savedPos)
+    }
+
     private fun handleFailure(skipSameLinkRetry: Boolean) {
         val link = currentLink ?: return
 
         if (!skipSameLinkRetry && retryCount < MAX_RETRIES) {
             retryCount++
+            val attemptNow = retryCount
+            val backoffMs = RETRY_BACKOFF_DELAYS_MS[(attemptNow - 1).coerceIn(0, RETRY_BACKOFF_DELAYS_MS.lastIndex)]
+            onReconnectStateChanged(attemptNow, MAX_RETRIES, false)
             val savedPos = (player?.currentPosition ?: 0L).coerceAtLeast(0L)
             retryJob?.cancel()
             retryJob = scope.launch {
-                delay(RETRY_BACKOFF_MS)
+                delay(backoffMs)
                 prepareOrSwitchPlayer(link, if (isLiveStreamUrl(link.url)) 0L else savedPos)
             }
             return
@@ -567,9 +590,12 @@ class PrimePlayerEngine(
         failedLinkUrls.add(link.url)
         val nextIndex = sourcesList.indexOfFirst { !failedLinkUrls.contains(it.url) }
         if (nextIndex != -1) {
+            retryCount = 0
+            onReconnectStateChanged(0, MAX_RETRIES, false)
             val savedPos = (player?.currentPosition ?: 0L).coerceAtLeast(0L)
             switchSource(nextIndex, if (isLiveStreamUrl(link.url)) 0L else savedPos)
         } else {
+            onReconnectStateChanged(MAX_RETRIES, MAX_RETRIES, true)
             onPlaybackExhausted()
         }
     }

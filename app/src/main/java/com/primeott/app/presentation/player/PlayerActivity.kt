@@ -128,6 +128,11 @@ class PlayerActivity : AppCompatActivity() {
             }
         }
 
+        val reconnectOverlay = PlayerReconnectOverlay(this) {
+            playerEngine.retryCurrentSource()
+        }
+        reconnectOverlay.attachTo(binding.root)
+
         playerEngine = PrimePlayerEngine(
             context = this,
             scope = lifecycleScope,
@@ -138,6 +143,9 @@ class PlayerActivity : AppCompatActivity() {
             },
             onPlaybackExhausted = {
                 Toast.makeText(this, getString(R.string.player_source_failed), Toast.LENGTH_SHORT).show()
+            },
+            onReconnectStateChanged = { attempt, maxAttempts, failed ->
+                reconnectOverlay.updateState(attempt, maxAttempts, failed)
             }
         )
 
@@ -252,6 +260,23 @@ class PlayerActivity : AppCompatActivity() {
                 playerEngine.resume()
                 binding.btnPlayPause.text = "⏸"
             }
+        }
+
+        listOf(
+            binding.btnBack,
+            binding.btnExitFullscreen,
+            binding.btnPlayPause,
+            binding.btnSwitchServer,
+            binding.btnQualityBadge,
+            binding.btnAspectRatio,
+            binding.btnWatchPartyFull
+        ).forEach { ctrl ->
+            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
+                view = ctrl,
+                scaleOnFocus = 1.1f,
+                cornerRadiusDp = 10f,
+                makeFocusable = true
+            )
         }
 
         binding.btnSwitchServer.setOnClickListener {
@@ -450,6 +475,72 @@ class PlayerActivity : AppCompatActivity() {
             controller.hide(WindowInsetsCompat.Type.systemBars())
             controller.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if (isWebEmbedMode) return super.onKeyDown(keyCode, event)
+        return when (keyCode) {
+            android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            android.view.KeyEvent.KEYCODE_MEDIA_PLAY,
+            android.view.KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                binding.btnPlayPause.performClick()
+                true
+            }
+            android.view.KeyEvent.KEYCODE_DPAD_CENTER,
+            android.view.KeyEvent.KEYCODE_ENTER -> {
+                if (binding.fullControlsOverlay.visibility != View.VISIBLE) {
+                    toggleOverlay()
+                    binding.btnPlayPause.requestFocus()
+                    true
+                } else {
+                    super.onKeyDown(keyCode, event)
+                }
+            }
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+            android.view.KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                if (binding.fullControlsOverlay.visibility != View.VISIBLE) {
+                    playerEngine.player?.let { p ->
+                        if (p.isCurrentMediaItemSeekable) {
+                            p.seekTo((p.currentPosition - 10_000L).coerceAtLeast(0L))
+                        }
+                    }
+                    toggleOverlay()
+                    true
+                } else {
+                    super.onKeyDown(keyCode, event)
+                }
+            }
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+            android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                if (binding.fullControlsOverlay.visibility != View.VISIBLE) {
+                    playerEngine.player?.let { p ->
+                        if (p.isCurrentMediaItemSeekable) {
+                            val dur = p.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+                            p.seekTo((p.currentPosition + 10_000L).coerceAtMost(dur))
+                        }
+                    }
+                    toggleOverlay()
+                    true
+                } else {
+                    super.onKeyDown(keyCode, event)
+                }
+            }
+            android.view.KeyEvent.KEYCODE_DPAD_UP,
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
+                if (binding.fullControlsOverlay.visibility != View.VISIBLE) {
+                    toggleOverlay()
+                    binding.btnPlayPause.requestFocus()
+                    true
+                } else {
+                    super.onKeyDown(keyCode, event)
+                }
+            }
+            android.view.KeyEvent.KEYCODE_MENU -> {
+                showServersQualityDialog()
+                true
+            }
+            else -> super.onKeyDown(keyCode, event)
         }
     }
 

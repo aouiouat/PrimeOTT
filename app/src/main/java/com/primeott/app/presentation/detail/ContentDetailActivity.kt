@@ -365,6 +365,11 @@ class ContentDetailActivity : AppCompatActivity() {
             }
         })
 
+        val reconnectOverlay = com.primeott.app.presentation.player.PlayerReconnectOverlay(this) {
+            playerEngine.retryCurrentSource()
+        }
+        findViewById<android.view.ViewGroup>(R.id.playerContainer)?.let { reconnectOverlay.attachTo(it) }
+
         playerEngine = PrimePlayerEngine(
             context = this,
             scope = lifecycleScope,
@@ -379,6 +384,7 @@ class ContentDetailActivity : AppCompatActivity() {
             },
             onFirstFrameRendered = {
                 runOnUiThread {
+                    reconnectOverlay.hide()
                     moviePlayerController.onFirstFrameRendered()
                 }
             },
@@ -386,6 +392,14 @@ class ContentDetailActivity : AppCompatActivity() {
                 runOnUiThread {
                     hasLockedPrimaryStream = false
                     tryNextProviderInBackground()
+                }
+            },
+            onReconnectStateChanged = { attempt, maxAttempts, failed ->
+                val hasMoreProviders = currentProviderIndex < providerTargets.lastIndex
+                if (failed && hasMoreProviders) {
+                    reconnectOverlay.hide()
+                } else {
+                    reconnectOverlay.updateState(attempt, maxAttempts, failed)
                 }
             }
         )
@@ -411,6 +425,34 @@ class ContentDetailActivity : AppCompatActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode)
         moviePlayerController.onPictureInPictureModeChanged(isInPictureInPictureMode)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if (isPlayerModeActive && this::playerEngine.isInitialized) {
+            when (keyCode) {
+                android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                android.view.KeyEvent.KEYCODE_MEDIA_PLAY,
+                android.view.KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                    if (playerEngine.isPlaying()) playerEngine.pause() else playerEngine.resume()
+                    moviePlayerController.updatePlayPauseVectorIcon(playerEngine.isPlaying())
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                    playerEngine.player?.let { p ->
+                        p.seekTo((p.currentPosition - 10_000L).coerceAtLeast(0L))
+                    }
+                    return true
+                }
+                android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                    playerEngine.player?.let { p ->
+                        val dur = p.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+                        p.seekTo((p.currentPosition + 10_000L).coerceAtMost(dur))
+                    }
+                    return true
+                }
+            }
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     private fun handleSmartBackNavigation() {
@@ -578,7 +620,7 @@ class ContentDetailActivity : AppCompatActivity() {
         btnActorSort = findViewById(R.id.btnActorSort)
         actorPageSpinner = findViewById(R.id.actorPageSpinner)
         rvActorCreditsGrid = findViewById(R.id.rvActorCreditsGrid)
-        rvActorCreditsGrid.layoutManager = GridLayoutManager(this, 3)
+        rvActorCreditsGrid.layoutManager = GridLayoutManager(this, com.primeott.app.presentation.common.DeviceDisplayUtils.vodGridSpanCount(this))
 
         btnActorBack.background = makeRoundedBg("#1FFFFFFF".toColorInt(), 20f, "#33FFFFFF".toColorInt(), 1f)
         btnActorBack.setOnClickListener { handleSmartBackNavigation() }

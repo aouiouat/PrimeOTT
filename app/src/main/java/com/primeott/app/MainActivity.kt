@@ -76,15 +76,7 @@ class MainActivity : AppCompatActivity() {
 
         binding.floatingBottomBar.background = bottomBarGlassDrawable
         binding.liveTvCircleBg.background = activePillGlowDrawable
-        binding.floatingBottomBar.post {
-            (binding.floatingBottomBar.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
-                lp.bottomMargin = (18 * d).toInt()
-                lp.leftMargin = (16 * d).toInt()
-                lp.rightMargin = (16 * d).toInt()
-                binding.floatingBottomBar.layoutParams = lp
-            }
-            binding.floatingBottomBar.elevation = 22f * d
-        }
+        applyResponsiveBottomNavLayout()
 
         val royalAuthPrefs = getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
         val loggedUser = royalAuthPrefs.getString("current_user", null)
@@ -109,6 +101,21 @@ class MainActivity : AppCompatActivity() {
 
         if (savedInstanceState == null) {
             switchToTab("HOME", animate = false)
+        }
+
+        listOf(
+            binding.navTabHome,
+            binding.navTabLibrary,
+            binding.navTabLive,
+            binding.navTabMatches,
+            binding.navTabWatch
+        ).forEach { tab ->
+            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
+                view = tab,
+                scaleOnFocus = 1.07f,
+                cornerRadiusDp = 18f,
+                makeFocusable = true
+            )
         }
 
         binding.navTabHome.setOnClickListener { switchToTab("HOME", animate = true) }
@@ -140,6 +147,36 @@ class MainActivity : AppCompatActivity() {
 
         handleIncomingDeepLink(intent)
         startFriendsPresenceLoop()
+    }
+
+    private fun applyResponsiveBottomNavLayout() {
+        val d = resources.displayMetrics.density
+        binding.floatingBottomBar.post {
+            val lp = binding.floatingBottomBar.layoutParams as? android.widget.FrameLayout.LayoutParams ?: return@post
+            if (com.primeott.app.presentation.common.DeviceDisplayUtils.isLargeScreen(this)) {
+                lp.width = com.primeott.app.presentation.common.DeviceDisplayUtils.dp(this, 560)
+                lp.gravity = android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
+                lp.leftMargin = 0
+                lp.rightMargin = 0
+            } else {
+                lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                lp.gravity = android.view.Gravity.BOTTOM
+                lp.leftMargin = (16 * d).toInt()
+                lp.rightMargin = (16 * d).toInt()
+            }
+            lp.bottomMargin = (18 * d).toInt()
+            binding.floatingBottomBar.layoutParams = lp
+            binding.floatingBottomBar.elevation = 22f * d
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyResponsiveBottomNavLayout()
+        val roomsFrag = supportFragmentManager.findFragmentByTag("ROOMS") as? WatchRoomsFragment
+        if (roomsFrag != null && roomsFrag.isAdded && !roomsFrag.isHidden) {
+            roomsFrag.onConfigurationChanged(newConfig)
+        }
     }
 
     private var remoteGateDialogShown = false
@@ -228,7 +265,7 @@ class MainActivity : AppCompatActivity() {
                     onPrimary = {
                         dismissActiveGateDialog()
                         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
-                            OttRepository.syncWithCloudflare(sm.getLanguage(this@MainActivity))
+                            OttRepository.syncWithCloudflare(sm.getLanguage(this@MainActivity), forceRefresh = true)
                             enforceRemoteGates()
                         }
                     },

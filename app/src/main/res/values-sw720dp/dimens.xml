@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="reyzo_page_padding_h">36dp</dimen>
+    <dimen name="reyzo_card_width">158dp</dimen>
+    <dimen name="reyzo_card_height">232dp</dimen>
+    <dimen name="reyzo_hero_height">490dp</dimen>
+    <dimen name="reyzo_live_player_height">380dp</dimen>
+</resources>

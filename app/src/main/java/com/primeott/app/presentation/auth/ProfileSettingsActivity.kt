@@ -838,6 +838,7 @@ object ProfileSettingsBinder {
             }
             root.addView(makeSheetOption(hostContext.getString(R.string.profile_clear_cache), textColor = Color.parseColor("#93C5FD")) {
                 try { hostContext.cacheDir.deleteRecursively() } catch (_: Exception) {}
+                com.primeott.app.data.local.SmartCacheManager.clearAll(hostContext)
                 sheet.dismiss()
                 Toast.makeText(hostContext, hostContext.getString(R.string.profile_cache_cleared), Toast.LENGTH_SHORT).show()
             })
@@ -872,7 +873,7 @@ object ProfileSettingsBinder {
                 sheet.dismiss()
                 Toast.makeText(hostContext, hostContext.getString(R.string.updater_checking), Toast.LENGTH_SHORT).show()
                 CoroutineScope(Dispatchers.Main).launch {
-                    OttRepository.syncWithCloudflare(SessionManager.getLanguage(hostContext))
+                    OttRepository.syncWithCloudflare(SessionManager.getLanguage(hostContext), forceRefresh = true)
                     val updateUrl = SessionManager.REMOTE_UPDATE_URL.trim()
                     val latestName = SessionManager.LATEST_VERSION_NAME.trim()
                     val hasNewerCode = SessionManager.MIN_VERSION_CODE > com.primeott.app.BuildConfig.VERSION_CODE
@@ -1039,7 +1040,18 @@ class ProfileSettingsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.fragment_profile_settings)
         val root = findViewById<View>(R.id.rootProfileSettings)
+        applyTabletCenteredPadding(root)
         ProfileSettingsBinder.bind(this, root, this, isStandalone = true, photoPickLauncher = photoLauncher)
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        findViewById<View>(R.id.rootProfileSettings)?.let { applyTabletCenteredPadding(it) }
+    }
+
+    private fun applyTabletCenteredPadding(root: View) {
+        val inner = (root as? ViewGroup)?.getChildAt(0) ?: return
+        com.primeott.app.presentation.common.DeviceDisplayUtils.applyCenteredMaxWidthPadding(inner, maxContentWidthDp = 600, baseHorizontalDp = 16)
     }
 }
 
@@ -1065,6 +1077,17 @@ class ProfileSettingsFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         rootViewRef = view
+        applyTabletCenteredPadding(view)
         ProfileSettingsBinder.bind(requireContext(), view, activity, isStandalone = false, photoPickLauncher = photoLauncher)
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        rootViewRef?.let { applyTabletCenteredPadding(it) }
+    }
+
+    private fun applyTabletCenteredPadding(root: View) {
+        val inner = (root as? ViewGroup)?.getChildAt(0) ?: return
+        com.primeott.app.presentation.common.DeviceDisplayUtils.applyCenteredMaxWidthPadding(inner, maxContentWidthDp = 600, baseHorizontalDp = 16)
     }
 }

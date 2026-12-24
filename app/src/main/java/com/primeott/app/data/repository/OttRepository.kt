@@ -10,6 +10,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -769,97 +770,239 @@ object OttRepository {
         return cues
     }
 
-    suspend fun syncWithCloudflare(lang: String = SessionManager.CURRENT_APP_LANG) = withContext(Dispatchers.IO) {
-        try {
+    private val bgRefreshInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val configRefreshInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * تحميل فوري من الكاش المحلي عند بدء التطبيق (0ms) بدون انتظار الشبكة
+     */
+    fun hydrateFromSmartCache(lang: String = SessionManager.CURRENT_APP_LANG) {
+        runCatching {
             val cleanLang = lang.trim().lowercase(Locale.US).take(2).ifBlank { "ar" }
-            val primaryUrl = "${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}/api/app/config?lang=$cleanLang"
-            val jsonStr = runCatching { fastGet(primaryUrl) }.getOrDefault("")
-            if (!jsonStr.trim().startsWith("{")) return@withContext
-            val root = JSONObject(jsonStr)
-            if (root.optString("status") == "success") {
-                root.optJSONObject("server")?.let { srv ->
-                    val host = srv.optString("host", "")
-                    val user = srv.optString("username", "")
-                    val pass = srv.optString("password", "")
-                    if (host.isNotBlank()) SessionManager.XTREAM_BASE_URL = host
-                    if (user.isNotBlank()) SessionManager.XTREAM_USER = user
-                    if (pass.isNotBlank()) SessionManager.XTREAM_PASS = pass
-                }
-                val adUrl = root.optString("ad_url", "")
-                if (adUrl.isNotBlank()) SessionManager.AD_URL = adUrl
-                root.optJSONObject("remote_config")?.let { rc ->
-                    SessionManager.ADS_ENABLED = rc.optBoolean("ads_enabled", true)
-                    SessionManager.AD_SECONDS = rc.optInt("ad_seconds", 10)
-                    SessionManager.BANNER_BADGE = rc.optString("banner_badge", SessionManager.BANNER_BADGE)
-                    SessionManager.BANNER_TITLE = rc.optString("banner_title", SessionManager.BANNER_TITLE)
-                    SessionManager.BANNER_STREAM_ID = rc.optString("banner_stream_id", "6171")
-                }
+            com.primeott.app.data.local.SmartCacheManager.getConfig(cleanLang)?.let { entry ->
+                applyConfigJsonString(entry.payload)
+            }
+            com.primeott.app.data.local.SmartCacheManager.getVodOverrides()?.let { entry ->
+                applyVodOverridesJsonString(entry.payload)
+            }
+            com.primeott.app.data.local.SmartCacheManager.getCatalog()?.let { entry ->
+                applyCatalogJsonString(entry.payload)
+            }
+        }
+    }
 
-                // Remote Maintenance, Force Update, Announcement, Telegram/Support & Feature Flags
-                SessionManager.applyLiveConfigJson(root)
+    private fun applyConfigJsonString(jsonStr: String): Boolean {
+        if (!jsonStr.trim().startsWith("{")) return false
+        val root = runCatching { JSONObject(jsonStr) }.getOrNull() ?: return false
+        if (root.optString("status") != "success") return false
 
-                val matchesArr = root.optJSONArray("matches")
-                if (matchesArr != null) {
-                    val list = mutableListOf<MatchFixture>()
-                    for (i in 0 until matchesArr.length()) {
-                        val m = matchesArr.getJSONObject(i)
-                        val matchId = m.optString("id", "m_$i")
-                        val streamId = m.optString("stream_id", "6171")
-                        val altId = m.optString("alt_stream_id", "6172")
-                        val chanName = m.optString("channel_name", "beIN SPORTS 1 FHD")
-                        val hlsMain = "${SessionManager.XTREAM_BASE_URL}/live/${SessionManager.XTREAM_USER}/${SessionManager.XTREAM_PASS}/$streamId.m3u8"
-                        val tsMain = "${SessionManager.XTREAM_BASE_URL}/live/${SessionManager.XTREAM_USER}/${SessionManager.XTREAM_PASS}/$streamId.ts"
-                        val hlsAlt = "${SessionManager.XTREAM_BASE_URL}/live/${SessionManager.XTREAM_USER}/${SessionManager.XTREAM_PASS}/$altId.m3u8"
-                        list.add(
-                            MatchFixture(
-                                id = matchId,
-                                homeTeam = m.optString("home_team"),
-                                awayTeam = m.optString("away_team"),
-                                matchTime = m.optString("match_time"),
-                                league = m.optString("league", "League"),
-                                commentator = m.optString("commentator", "Live"),
-                                status = m.optString("status", "UPCOMING"),
-                                channel = Channel(streamId, "sport", chanName, "", listOf(hlsMain, tsMain, hlsAlt)),
-                                homeLogo = m.optString("home_logo", ""),
-                                awayLogo = m.optString("away_logo", ""),
-                                homeScore = m.optString("home_score", "-"),
-                                awayScore = m.optString("away_score", "-"),
-                                liveMinute = m.optString("live_minute", ""),
-                                stadium = m.optString("stadium", "Stadium"),
-                                dayTab = m.optString("day_tab", "TODAY"),
-                                leagueLogo = m.optString("league_logo", ""),
-                                isFavoriteMatch = favoriteMatchIds.contains(matchId)
-                            )
-                        )
+        root.optJSONObject("server")?.let { srv ->
+            val host = srv.optString("host", "")
+            val user = srv.optString("username", "")
+            val pass = srv.optString("password", "")
+            if (host.isNotBlank()) SessionManager.XTREAM_BASE_URL = host
+            if (user.isNotBlank()) SessionManager.XTREAM_USER = user
+            if (pass.isNotBlank()) SessionManager.XTREAM_PASS = pass
+        }
+        val adUrl = root.optString("ad_url", "")
+        if (adUrl.isNotBlank()) SessionManager.AD_URL = adUrl
+        root.optJSONObject("remote_config")?.let { rc ->
+            SessionManager.ADS_ENABLED = rc.optBoolean("ads_enabled", true)
+            SessionManager.AD_SECONDS = rc.optInt("ad_seconds", 10)
+            SessionManager.BANNER_BADGE = rc.optString("banner_badge", SessionManager.BANNER_BADGE)
+            SessionManager.BANNER_TITLE = rc.optString("banner_title", SessionManager.BANNER_TITLE)
+            SessionManager.BANNER_STREAM_ID = rc.optString("banner_stream_id", "6171")
+        }
+
+        // Remote Maintenance, Force Update, Announcement, Telegram/Support & Feature Flags
+        SessionManager.applyLiveConfigJson(root)
+
+        val matchesArr = root.optJSONArray("matches")
+        if (matchesArr != null) {
+            val list = mutableListOf<MatchFixture>()
+            for (i in 0 until matchesArr.length()) {
+                val m = matchesArr.getJSONObject(i)
+                val matchId = m.optString("id", "m_$i")
+                val streamId = m.optString("stream_id", "6171")
+                val altId = m.optString("alt_stream_id", "6172")
+                val chanName = m.optString("channel_name", "beIN SPORTS 1 FHD")
+                val hlsMain = "${SessionManager.XTREAM_BASE_URL}/live/${SessionManager.XTREAM_USER}/${SessionManager.XTREAM_PASS}/$streamId.m3u8"
+                val tsMain = "${SessionManager.XTREAM_BASE_URL}/live/${SessionManager.XTREAM_USER}/${SessionManager.XTREAM_PASS}/$streamId.ts"
+                val hlsAlt = "${SessionManager.XTREAM_BASE_URL}/live/${SessionManager.XTREAM_USER}/${SessionManager.XTREAM_PASS}/$altId.m3u8"
+                list.add(
+                    MatchFixture(
+                        id = matchId,
+                        homeTeam = m.optString("home_team"),
+                        awayTeam = m.optString("away_team"),
+                        matchTime = m.optString("match_time"),
+                        league = m.optString("league", "League"),
+                        commentator = m.optString("commentator", "Live"),
+                        status = m.optString("status", "UPCOMING"),
+                        channel = Channel(streamId, "sport", chanName, "", listOf(hlsMain, tsMain, hlsAlt)),
+                        homeLogo = m.optString("home_logo", ""),
+                        awayLogo = m.optString("away_logo", ""),
+                        homeScore = m.optString("home_score", "-"),
+                        awayScore = m.optString("away_score", "-"),
+                        liveMinute = m.optString("live_minute", ""),
+                        stadium = m.optString("stadium", "Stadium"),
+                        dayTab = m.optString("day_tab", "TODAY"),
+                        leagueLogo = m.optString("league_logo", ""),
+                        isFavoriteMatch = favoriteMatchIds.contains(matchId)
+                    )
+                )
+            }
+            cachedMatches = list
+        }
+        return true
+    }
+
+    private fun applyVodOverridesJsonString(ovJson: String): Boolean {
+        if (!ovJson.trim().startsWith("{")) return false
+        val ovRoot = runCatching { JSONObject(ovJson) }.getOrNull() ?: return false
+        val hiddenArr = ovRoot.optJSONArray("hidden") ?: return false
+        val freshHidden = HashSet<String>()
+        for (i in 0 until hiddenArr.length()) {
+            val h = hiddenArr.optJSONObject(i) ?: continue
+            val tid = h.optString("tmdb_id", "").trim()
+            val mType = h.optString("media_type", "movie").trim().lowercase(Locale.US)
+            if (tid.isNotEmpty()) freshHidden.add("$mType:$tid")
+        }
+        if (freshHidden != hiddenVodKeys) {
+            hiddenVodKeys.clear()
+            hiddenVodKeys.addAll(freshHidden)
+            cachedHomeSections = null
+        }
+        return true
+    }
+
+    private fun applyCatalogJsonString(jsonStr: String): List<Category>? {
+        if (!jsonStr.trim().startsWith("{")) return null
+        val root = runCatching { JSONObject(jsonStr) }.getOrNull() ?: return null
+        if (root.optString("status") != "success") return null
+
+        val catsArr = root.optJSONArray("categories") ?: JSONArray()
+        val catList = ArrayList<Category>(catsArr.length())
+        for (i in 0 until catsArr.length()) {
+            val c = catsArr.optJSONObject(i) ?: continue
+            catList.add(
+                Category(
+                    id = c.optString("id").trim(),
+                    name = c.optString("name").trim(),
+                    iconUrl = c.optString("icon_url", "")
+                )
+            )
+        }
+
+        val chArr = root.optJSONArray("channels") ?: JSONArray()
+        val chList = ArrayList<Channel>(chArr.length())
+        channelCategoryNameMap.clear()
+
+        for (i in 0 until chArr.length()) {
+            val ch = chArr.optJSONObject(i) ?: continue
+            val srcArr = ch.optJSONArray("sources") ?: JSONArray()
+            val sources = ArrayList<StreamSource>()
+
+            for (j in 0 until srcArr.length()) {
+                val s = srcArr.optJSONObject(j) ?: continue
+                val lbl = s.optString("label", "Server ${j + 1}").trim().ifEmpty { "Server ${j + 1}" }
+                var u = s.optString("url", "").trim()
+                val qArr = s.optJSONArray("qualities")
+                val qList = ArrayList<QualityOption>()
+                if (qArr != null) {
+                    for (k in 0 until qArr.length()) {
+                        val qo = qArr.optJSONObject(k) ?: continue
+                        val ql = qo.optString("label", "").trim()
+                        val qu = qo.optString("url", "").trim()
+                        if (ql.isNotEmpty() && qu.isNotEmpty()) {
+                            qList.add(QualityOption(ql, qu))
+                        }
                     }
-                    cachedMatches = list
+                }
+                if (u.isEmpty() && qList.isNotEmpty()) {
+                    u = qList.first().url
+                }
+                if (u.isNotEmpty()) {
+                    sources.add(StreamSource(label = lbl, url = u, qualities = qList))
                 }
             }
-        } catch (_: Exception) {}
 
-        // Sync hidden VOD titles from reyzo-api Admin Panel
-        try {
-            val ovUrl = "${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}/api/v2/vod-overrides"
-            val ovJson = runCatching { fastGet(ovUrl) }.getOrDefault("")
-            if (ovJson.trim().startsWith("{")) {
-                val ovRoot = JSONObject(ovJson)
-                val hiddenArr = ovRoot.optJSONArray("hidden")
-                if (hiddenArr != null) {
-                    val freshHidden = HashSet<String>()
-                    for (i in 0 until hiddenArr.length()) {
-                        val h = hiddenArr.optJSONObject(i) ?: continue
-                        val tid = h.optString("tmdb_id", "").trim()
-                        val mType = h.optString("media_type", "movie").trim().lowercase(Locale.US)
-                        if (tid.isNotEmpty()) freshHidden.add("$mType:$tid")
+            val chId = ch.optString("id", "ch_$i").trim()
+            val catId = ch.optString("category_id", "").trim()
+            val catName = ch.optString("category_name", "").trim()
+            channelCategoryNameMap[chId] = catName
+
+            if (sources.isNotEmpty()) {
+                chList.add(
+                    Channel(
+                        id = chId,
+                        categoryId = catId,
+                        name = ch.optString("name", "Channel"),
+                        logoUrl = ch.optString("logo_url", ""),
+                        streamUrls = sources.map { it.url },
+                        isFavorite = favoriteChannelIds.contains(chId),
+                        namedSources = sources
+                    )
+                )
+            }
+        }
+
+        cachedCustomChannels = chList
+        cachedCategories = catList
+        return catList
+    }
+
+    suspend fun syncWithCloudflare(
+        lang: String = SessionManager.CURRENT_APP_LANG,
+        forceRefresh: Boolean = false
+    ) = withContext(Dispatchers.IO) {
+        val cleanLang = lang.trim().lowercase(Locale.US).take(2).ifBlank { "ar" }
+        val cacheMgr = com.primeott.app.data.local.SmartCacheManager
+
+        // 1. App Config — Smart Cache (1h fresh, instant hydrate + silent background refresh if stale)
+        val cachedCfg = cacheMgr.getConfig(cleanLang)
+        if (cachedCfg != null) {
+            applyConfigJsonString(cachedCfg.payload)
+        }
+        val shouldFetchConfigNow = forceRefresh || cachedCfg == null
+        val shouldBgRefreshConfig = !shouldFetchConfigNow && cachedCfg != null && !cachedCfg.isFresh
+
+        if (shouldFetchConfigNow) {
+            try {
+                val primaryUrl = "${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}/api/app/config?lang=$cleanLang"
+                val jsonStr = runCatching { fastGet(primaryUrl) }.getOrDefault("")
+                if (applyConfigJsonString(jsonStr)) {
+                    cacheMgr.saveConfig(cleanLang, jsonStr)
+                }
+            } catch (_: Exception) {}
+        } else if (shouldBgRefreshConfig && configRefreshInFlight.compareAndSet(false, true)) {
+            kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    val primaryUrl = "${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}/api/app/config?lang=$cleanLang"
+                    val jsonStr = runCatching { fastGet(primaryUrl) }.getOrDefault("")
+                    if (applyConfigJsonString(jsonStr)) {
+                        cacheMgr.saveConfig(cleanLang, jsonStr)
                     }
-                    if (freshHidden != hiddenVodKeys) {
-                        hiddenVodKeys.clear()
-                        hiddenVodKeys.addAll(freshHidden)
-                        cachedHomeSections = null
-                    }
+                } catch (_: Exception) {
+                } finally {
+                    configRefreshInFlight.set(false)
                 }
             }
-        } catch (_: Exception) {}
+        }
+
+        // 2. Hidden VOD Overrides — Smart Cache (3h fresh)
+        val cachedOv = cacheMgr.getVodOverrides()
+        if (cachedOv != null) {
+            applyVodOverridesJsonString(cachedOv.payload)
+        }
+        if (forceRefresh || cachedOv == null || !cachedOv.isFresh) {
+            try {
+                val ovUrl = "${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}/api/v2/vod-overrides"
+                val ovJson = runCatching { fastGet(ovUrl) }.getOrDefault("")
+                if (applyVodOverridesJsonString(ovJson)) {
+                    cacheMgr.saveVodOverrides(ovJson)
+                }
+            } catch (_: Exception) {}
+        }
     }
 
     suspend fun activateSubscription(code: String, deviceId: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
@@ -878,82 +1021,47 @@ object OttRepository {
         }
     }
 
-    suspend fun fetchLiveCategories(): List<Category> = withContext(Dispatchers.IO) {
+    suspend fun fetchLiveCategories(forceRefresh: Boolean = false): List<Category> = withContext(Dispatchers.IO) {
+        val cacheMgr = com.primeott.app.data.local.SmartCacheManager
+        val cached = cacheMgr.getCatalog()
+
+        // Instant hydration from disk if memory cache is empty
+        if (cachedCategories.isEmpty() && cached != null) {
+            applyCatalogJsonString(cached.payload)
+        }
+
+        // Fresh cache (< 3h): return immediately with zero Cloudflare requests!
+        if (!forceRefresh && cached != null && cached.isFresh && cachedCategories.isNotEmpty()) {
+            return@withContext cachedCategories
+        }
+
+        // Stale-while-revalidate (3h..24h): return instantly and refresh silently in background
+        if (!forceRefresh && cached != null && cached.isUsableStale && cachedCategories.isNotEmpty()) {
+            if (bgRefreshInFlight.compareAndSet(false, true)) {
+                kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val primaryUrl = "${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}/api/v2/catalog"
+                        val freshJson = runCatching { fastGet(primaryUrl) }.getOrDefault("")
+                        if (applyCatalogJsonString(freshJson) != null) {
+                            cacheMgr.saveCatalog(freshJson)
+                        }
+                    } catch (_: Exception) {
+                    } finally {
+                        bgRefreshInFlight.set(false)
+                    }
+                }
+            }
+            return@withContext cachedCategories
+        }
+
+        // Network fetch (cold start or explicit force refresh), with offline fallback to cachedCategories
         try {
             val primaryUrl = "${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}/api/v2/catalog"
             val jsonStr = runCatching { fastGet(primaryUrl) }.getOrDefault("")
-            if (!jsonStr.trim().startsWith("{")) return@withContext cachedCategories
-            val root = JSONObject(jsonStr)
-            if (root.optString("status") == "success") {
-                val catsArr = root.optJSONArray("categories") ?: JSONArray()
-                val catList = ArrayList<Category>(catsArr.length())
-                for (i in 0 until catsArr.length()) {
-                    val c = catsArr.optJSONObject(i) ?: continue
-                    catList.add(
-                        Category(
-                            id = c.optString("id").trim(),
-                            name = c.optString("name").trim(),
-                            iconUrl = c.optString("icon_url", "")
-                        )
-                    )
-                }
-
-                val chArr = root.optJSONArray("channels") ?: JSONArray()
-                val chList = ArrayList<Channel>(chArr.length())
-                channelCategoryNameMap.clear()
-
-                for (i in 0 until chArr.length()) {
-                    val ch = chArr.optJSONObject(i) ?: continue
-                    val srcArr = ch.optJSONArray("sources") ?: JSONArray()
-                    val sources = ArrayList<StreamSource>()
-
-                    for (j in 0 until srcArr.length()) {
-                        val s = srcArr.optJSONObject(j) ?: continue
-                        val lbl = s.optString("label", "Server ${j + 1}").trim().ifEmpty { "Server ${j + 1}" }
-                        var u = s.optString("url", "").trim()
-                        val qArr = s.optJSONArray("qualities")
-                        val qList = ArrayList<QualityOption>()
-                        if (qArr != null) {
-                            for (k in 0 until qArr.length()) {
-                                val qo = qArr.optJSONObject(k) ?: continue
-                                val ql = qo.optString("label", "").trim()
-                                val qu = qo.optString("url", "").trim()
-                                if (ql.isNotEmpty() && qu.isNotEmpty()) {
-                                    qList.add(QualityOption(ql, qu))
-                                }
-                            }
-                        }
-                        if (u.isEmpty() && qList.isNotEmpty()) {
-                            u = qList.first().url
-                        }
-                        if (u.isNotEmpty()) {
-                            sources.add(StreamSource(label = lbl, url = u, qualities = qList))
-                        }
-                    }
-
-                    val chId = ch.optString("id", "ch_$i").trim()
-                    val catId = ch.optString("category_id", "").trim()
-                    val catName = ch.optString("category_name", "").trim()
-                    channelCategoryNameMap[chId] = catName
-
-                    if (sources.isNotEmpty()) {
-                        chList.add(
-                            Channel(
-                                id = chId,
-                                categoryId = catId,
-                                name = ch.optString("name", "Channel"),
-                                logoUrl = ch.optString("logo_url", ""),
-                                streamUrls = sources.map { it.url },
-                                isFavorite = favoriteChannelIds.contains(chId),
-                                namedSources = sources
-                            )
-                        )
-                    }
-                }
-
-                cachedCustomChannels = chList
-                cachedCategories = catList
-                return@withContext catList
+            val parsed = applyCatalogJsonString(jsonStr)
+            if (parsed != null) {
+                cacheMgr.saveCatalog(jsonStr)
+                return@withContext parsed
             }
         } catch (_: Exception) {}
         return@withContext cachedCategories

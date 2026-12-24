@@ -43,12 +43,13 @@ class LiveTvPlayerEngine(
     private val onSourceSwitched: (Int, StreamSource) -> Unit = { _, _ -> },
     private val onTracksUpdated: (String, List<VideoQualityTrack>, List<AudioTrackOption>) -> Unit = { _, _, _ -> },
     private val onBufferingChanged: (Boolean) -> Unit = {},
-    private val onPlaybackExhausted: () -> Unit = {}
+    private val onPlaybackExhausted: () -> Unit = {},
+    private val onReconnectStateChanged: (attempt: Int, maxAttempts: Int, failed: Boolean) -> Unit = { _, _, _ -> }
 ) {
     companion object {
         private const val TAG = "LiveTvPlayerEngine"
-        private const val MAX_RETRIES = 2
-        private const val RETRY_BACKOFF_MS = 1000L
+        private const val MAX_RETRIES = 3
+        private val RETRY_BACKOFF_DELAYS_MS = longArrayOf(1_800L, 3_500L, 6_000L)
         private const val STALL_TIMEOUT_MS = 18000L
 
         private val liveOkHttpClient: OkHttpClient = OkHttpClient.Builder()
@@ -93,6 +94,7 @@ class LiveTvPlayerEngine(
                     cancelStallTimer()
                     retryCount = 0
                     onBufferingChanged(false)
+                    onReconnectStateChanged(0, MAX_RETRIES, false)
                 }
                 Player.STATE_ENDED -> {
                     cancelStallTimer()
@@ -106,7 +108,9 @@ class LiveTvPlayerEngine(
 
         override fun onRenderedFirstFrame() {
             cancelStallTimer()
+            retryCount = 0
             onBufferingChanged(false)
+            onReconnectStateChanged(0, MAX_RETRIES, false)
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -415,14 +419,28 @@ class LiveTvPlayerEngine(
             .build()
     }
 
+    fun retryCurrentSource() {
+        val link = currentLink ?: sourcesList.getOrNull(currentSourceIndex) ?: return
+        retryJob?.cancel()
+        cancelStallTimer()
+        failedLinkUrls.clear()
+        retryCount = 0
+        onReconnectStateChanged(0, MAX_RETRIES, false)
+        onBufferingChanged(true)
+        initOrSwitchLink(link, activePlayingUrl.ifEmpty { link.url })
+    }
+
     private fun handleFailure(skipSameLinkRetry: Boolean) {
         val link = currentLink ?: return
 
         if (!skipSameLinkRetry && retryCount < MAX_RETRIES) {
             retryCount++
+            val attemptNow = retryCount
+            val backoffMs = RETRY_BACKOFF_DELAYS_MS[(attemptNow - 1).coerceIn(0, RETRY_BACKOFF_DELAYS_MS.lastIndex)]
+            onReconnectStateChanged(attemptNow, MAX_RETRIES, false)
             retryJob?.cancel()
             retryJob = scope.launch {
-                delay(RETRY_BACKOFF_MS)
+                delay(backoffMs)
                 val p = player
                 if (p != null) {
                     p.prepare()
@@ -437,11 +455,14 @@ class LiveTvPlayerEngine(
         failedLinkUrls.add(link.url)
         val nextIndex = sourcesList.indexOfFirst { !failedLinkUrls.contains(it.url) }
         if (nextIndex != -1) {
+            retryCount = 0
+            onReconnectStateChanged(0, MAX_RETRIES, false)
             switchSource(nextIndex)
         } else {
             failedLinkUrls.clear()
             retryCount = 0
             onBufferingChanged(false)
+            onReconnectStateChanged(MAX_RETRIES, MAX_RETRIES, true)
             onPlaybackExhausted()
         }
     }

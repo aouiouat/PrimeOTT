@@ -24,6 +24,8 @@ class PrimeOttApp : Application() {
         val lang = SessionManager.getLanguage(this)
         Locale.setDefault(Locale(lang))
         AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(lang))
+        com.primeott.app.data.local.SmartCacheManager.init(this)
+        com.primeott.app.data.repository.OttRepository.hydrateFromSmartCache(lang)
         ReyzoNotificationCenter.ensureChannels(this)
         ReyzoNotificationCenter.schedulePeriodicWorker(this)
 

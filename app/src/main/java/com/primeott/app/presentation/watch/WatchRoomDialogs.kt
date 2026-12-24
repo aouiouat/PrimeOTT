@@ -305,7 +305,7 @@ class WatchRoomDialogs(
         }
 
         val rv = RecyclerView(hostContext).apply {
-            layoutManager = GridLayoutManager(hostContext, 3)
+            layoutManager = GridLayoutManager(hostContext, com.primeott.app.presentation.common.DeviceDisplayUtils.vodGridSpanCount(hostContext))
             this.adapter = adapter
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (screenH * 0.54).toInt())
         }
@@ -320,7 +320,11 @@ class WatchRoomDialogs(
             tabChannels.setBackgroundResource(if (!showingMovies) R.drawable.wt_bg_chip_active else R.drawable.wt_bg_chip_inactive)
             tabChannels.setTextColor(if (!showingMovies) Color.WHITE else Color.parseColor("#B0BACB"))
 
-            rv.layoutManager = if (showingMovies) GridLayoutManager(hostContext, 3) else LinearLayoutManager(hostContext)
+            rv.layoutManager = if (showingMovies) {
+                GridLayoutManager(hostContext, com.primeott.app.presentation.common.DeviceDisplayUtils.vodGridSpanCount(hostContext))
+            } else {
+                LinearLayoutManager(hostContext)
+            }
             val src = if (showingMovies) allMoviesList else allChannelsList
             displayed.clear()
             if (q.isEmpty()) {

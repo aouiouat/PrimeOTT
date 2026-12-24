@@ -420,4 +420,9 @@
     <string name="updater_check_now">التحقق من وجود تحديثات</string>
     <string name="updater_checking">جاري التحقق من التحديثات...</string>
     <string name="updater_up_to_date">لديك أحدث إصدار من REYZO (%1$s)</string>
+    <string name="player_reconnecting_title">انقطع الاتصال بالبث</string>
+    <string name="player_reconnecting_attempt">جاري إعادة الاتصال تلقائياً (%1$d/%2$d)...</string>
+    <string name="player_reconnect_failed_title">تعذّر الاتصال بالبث</string>
+    <string name="player_reconnect_failed_sub">تحقق من اتصال الإنترنت ثم اضغط إعادة المحاولة</string>
+    <string name="player_retry_btn">إعادة المحاولة</string>
 </resources>

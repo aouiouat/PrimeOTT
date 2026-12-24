@@ -196,3 +196,33 @@
   - حذف جميع روابط `prime-ott-panel` و`prime-ott-friends` نهائياً من `app/build.gradle.kts`, `AndroidManifest.xml`, `OttRepository.kt`, `PrimeVodExtractor.kt`, `WatchRoomSubtitleManager.kt`, `SessionManager.kt`, و`secrets.properties.example`.
 - [x] **Step 5 (Build & Release `REYZO v3.0.0`, `versionCode = 22`):** رفع `versionCode = 22` و`versionName = "3.0.0"`، بناء `./gradlew assembleRelease` بنجاح (`BUILD SUCCESSFUL`)، ورفع `REYZO-v3.0.0.apk` على فرع `apk-releases` + GitHub Release `v3.0.0` كملف مباشر قابل للتنزيل داخل التطبيق عبر `update_url`.
 
+---
+
+## REYZO v3.1.0 — Speaking Avatar Halo, True Edge-to-Edge Fullscreen, Android TV & Tablet Responsive UI, Smart Caching & Player Auto-Reconnect COMPLETED ✅
+- **Branch:** `cleanup/restructure`
+- **Current Version:** `v3.1.0` (`versionCode = 23`)
+- **Admin Panel URL (Cloudflare Pages):** https://reyzo-admin.pages.dev
+- **Unified Standalone API URL:** `https://reyzo-api.reyzo-app.workers.dev` (`version: 3.0.0`)
+- **APK Size:** `10.1 MB` (`10,550,350` bytes — `GOOGLE_WEB_CLIENT_ID` & standalone `reyzo-api` URL verified baked in)
+- **APK SHA-256:** `c83cc712fd866ea6e7b55faa81e712692ddb77402ef5c853c9a8d9725bfe0961`
+- **APK Signing SHA-1 (Debug Keystore):** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73`
+- **Direct APK Link (HTTP 200 — جاهز لـ `update_url`):** https://github.com/makhloufadel2002-dotcom/PrimeOTT/raw/v3.1.0/REYZO-v3.1.0.apk
+- **GitHub Release:** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/tag/v3.1.0
+- [x] **Feature 1 (Speaking Indicator on Profile Photo in Watch Together):**
+  - ترقية `renderParticipantsCircles()` في `WatchRoomActivity.kt` و`ParticipantsAdapter` في `WatchRoomAdapters.kt` و`activity_watch_room.xml` (`clipChildren="false"`): عند تحدث مستخدم يضع صورة شخصية تظهر هالة زمردية نابضة (`ObjectAnimator` scale + alpha) حول الصورة، إطار زمردي واضح يحيط بالصورة والحرف الأول معاً، شارة ميكروفون حية عائمة فوق زاوية الصورة، وتلوين الاسم بالزمردي العريض أثناء الكلام.
+- [x] **Feature 2 (True 100% Edge-to-Edge Fullscreen on Landscape Rotation in Watch Together):**
+  - ترقية `applyFullscreenMode()` في `WatchRoomPlayerUI.kt` لتبديل `watchPlayerView.resizeMode` إلى `RESIZE_MODE_ZOOM` في الوضع الأفقي (وإعادته لـ `RESIZE_MODE_FIT` في الوضع العمودي)، خلفية `#000000`، تصفير كل الهوامش والحواف، تفعيل `LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES`، وملء الشاشة 100% للأفلام والمسلسلات وقنوات البث المباشر.
+  - إضافة اكتشاف الوضع الأفقي الأولي عند دخول الغرفة وتوجيه `onConfigurationChanged` من `MainActivity.kt` مع حراسة ذكية للهواتف حتى تبقى الأجهزة اللوحية والتلفاز مريحة في الوضع الأفقي.
+- [x] **Feature 3 (Android TV / Google TV / Fire TV + Full D-Pad Remote + Responsive Tablets `sw600dp`+):**
+  - إضافة `DeviceDisplayUtils.kt` (كشف TV/Tablet/Landscape، حساب أعمدة الشبكة تلقائياً `3/4/5/6` للأفلام و`2/3/4` للمباريات، ارتفاع مشغّل تكيفي، توسيط الواجهات على الشاشات الكبيرة، وتأثير تركيز D-Pad بتوهّج قرمزي وتكبير لطيف `attachTvFocusEffect`).
+  - إضافة `drawable/tv_banner_reyzo.xml` وأبعاد `values/dimens.xml` و`values-sw600dp/dimens.xml` و`values-sw720dp/dimens.xml`، وتحديث `AndroidManifest.xml` بدعم `android.software.leanback` (`required="false"`) و`LEANBACK_LAUNCHER` و`touchscreen`/`microphone` اختيارية.
+  - تطبيق الشبكات المرنة وتأثير D-Pad والتحكم بأزرار الريموت (`Play/Pause`, `Seek ±10s/±15s`, `Menu/Overlay`) في `MainActivity.kt`, `AppSectionsFragments.kt`, `LiveTvFragment.kt`, `LiveTvAdapters.kt`, `PlayerActivity.kt`, `ContentDetailActivity.kt`, `WatchRoomActivity.kt`, `WatchRoomAdapters.kt`, `WatchRoomDialogs.kt`, `LoginActivity.kt`, `RegisterActivity.kt`, `ProfileSettingsActivity.kt` دون المساس بتجربة الهواتف.
+- [x] **Feature 4 (Smart Caching — Local Persistence + Stale-While-Revalidate + Offline Fallback):**
+  - إنشاء `SmartCacheManager.kt` لتخزين `/api/v2/catalog` (صلاحية طازجة 3 ساعات + تحديث بالخلفية حتى 24 ساعة)، `/api/app/config` (ساعة واحدة لكل لغة)، و`/api/v2/vod-overrides` (3 ساعات) مع Fallback كامل عند انقطاع الشبكة.
+  - ربط التهيئة الفورية عند تشغيل التطبيق في `PrimeOttApp.kt` (`hydrateFromSmartCache`) ومنطق الاختصار والتحديث بالخلفية في `OttRepository.kt`، مع مسح الكاش الذكي من الإعدادات وإجبار التحديث عند «التحقق من التحديثات» أو «إعادة المحاولة في الصيانة».
+- [x] **Feature 5 (Player Auto-Reconnect — 3 Progressive Retries + Focusable Retry Overlay):**
+  - إنشاء `PlayerReconnectOverlay.kt` (بطاقة زجاجية داكنة مع عدّاد المحاولات التلقائية وزر «إعادة المحاولة» قابل للتركيز بالريموت) وترجمة كافة النصوص في `values`, `values-ar`, `values-en`, `values-fr`.
+  - ترقية `PrimePlayerEngine.kt` و`LiveTvPlayerEngine.kt` بـ 3 محاولات إعادة اتصال تلقائية متدرجة (`1.8s -> 3.5s -> 6.0s`) مع `onReconnectStateChanged` و`retryCurrentSource()`، وربطها بالكامل في `PlayerActivity.kt`, `LiveTvFragment.kt`, `WatchRoomActivity.kt`, `ContentDetailActivity.kt`.
+- [x] **Release Build & Publish (`REYZO v3.1.0`, `versionCode = 23`):** رفع `versionCode = 23` و`versionName = "3.1.0"`، بناء `./gradlew assembleRelease` بنجاح (`BUILD SUCCESSFUL`)، التحقق من `aapt2 dump badging` وتوقيع الـ APK، ورفع `REYZO-v3.1.0.apk` على `apk-releases` + GitHub Release `v3.1.0`.
+
+

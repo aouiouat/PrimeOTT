@@ -88,6 +88,12 @@ class ActiveRoomsAdapter(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(12) }
+            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
+                view = this,
+                scaleOnFocus = 1.02f,
+                cornerRadiusDp = 16f,
+                makeFocusable = true
+            )
         }
 
         // Top row: Live dot + Title + Privacy icon + Room code pill
@@ -508,8 +514,10 @@ class ParticipantsAdapter(
 
     inner class VH(
         val root: LinearLayout,
+        val avatarRing: FrameLayout,
         val tvAvatar: TextView,
         val ivAvatar: ImageView,
+        val ivSpeakingBadge: ImageView,
         val tvName: TextView,
         val tvRole: TextView,
         val ivMic: ImageView
@@ -527,8 +535,14 @@ class ParticipantsAdapter(
             ).apply { bottomMargin = dp(8) }
         }
 
-        val avatarWrap = FrameLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(12) }
+        val avatarOuter = FrameLayout(context).apply {
+            clipChildren = false
+            clipToPadding = false
+            layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(12) }
+        }
+        val avatarRing = FrameLayout(context).apply {
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+            layoutParams = FrameLayout.LayoutParams(dp(46), dp(46), Gravity.CENTER)
         }
         val tvAvatar = TextView(context).apply {
             setBackgroundResource(R.drawable.wt_bg_avatar_circle)
@@ -536,7 +550,7 @@ class ParticipantsAdapter(
             textSize = 14f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            layoutParams = FrameLayout.LayoutParams(dp(40), dp(40))
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
         val ivAvatar = ImageView(context).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -547,10 +561,27 @@ class ParticipantsAdapter(
                 }
             }
             clipToOutline = true
-            layoutParams = FrameLayout.LayoutParams(dp(40), dp(40))
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
-        avatarWrap.addView(tvAvatar)
-        avatarWrap.addView(ivAvatar)
+        avatarRing.addView(tvAvatar)
+        avatarRing.addView(ivAvatar)
+
+        val ivSpeakingBadge = ImageView(context).apply {
+            setImageResource(R.drawable.ic_wt_mic_on)
+            setColorFilter(Color.WHITE)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#10B981"))
+                setStroke(dp(2), Color.parseColor("#0B0E17"))
+            }
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+            visibility = View.GONE
+            elevation = dp(4).toFloat()
+            layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.BOTTOM or Gravity.END)
+        }
+
+        avatarOuter.addView(avatarRing)
+        avatarOuter.addView(ivSpeakingBadge)
 
         val textCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -578,11 +609,11 @@ class ParticipantsAdapter(
             layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(10) }
         }
 
-        row.addView(avatarWrap)
+        row.addView(avatarOuter)
         row.addView(textCol)
         row.addView(ivMic)
 
-        return VH(row, tvAvatar, ivAvatar, tvName, tvRole, ivMic)
+        return VH(row, avatarRing, tvAvatar, ivAvatar, ivSpeakingBadge, tvName, tvRole, ivMic)
     }
 
     override fun onBindViewHolder(holder: VH, position: Int) {
@@ -596,7 +627,19 @@ class ParticipantsAdapter(
             tvFallback = holder.tvAvatar,
             fallbackText = initChar
         )
+        holder.avatarRing.background = if (p.isSpeaking) {
+            GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#3310B981"))
+                setStroke(dp(2), Color.parseColor("#10B981"))
+            }
+        } else {
+            null
+        }
+        holder.ivSpeakingBadge.visibility = if (p.isSpeaking) View.VISIBLE else View.GONE
+
         holder.tvName.text = p.userName
+        holder.tvName.setTextColor(Color.parseColor(if (p.isSpeaking) "#34D399" else "#FFFFFF"))
         val isHost = p.role == "HOST"
         holder.tvRole.text = when {
             p.isSpeaking -> context.getString(R.string.wt_participant_speaking)

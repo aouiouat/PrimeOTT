@@ -420,4 +420,9 @@
     <string name="updater_check_now">Check for Updates</string>
     <string name="updater_checking">Checking for updates...</string>
     <string name="updater_up_to_date">You are on the latest version of REYZO (%1$s)</string>
+    <string name="player_reconnecting_title">Connection Lost</string>
+    <string name="player_reconnecting_attempt">Reconnecting automatically (%1$d/%2$d)...</string>
+    <string name="player_reconnect_failed_title">Unable to Connect to Stream</string>
+    <string name="player_reconnect_failed_sub">Check your internet connection and tap Retry</string>
+    <string name="player_retry_btn">Retry</string>
 </resources>
