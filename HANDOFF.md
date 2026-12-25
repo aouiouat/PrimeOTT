@@ -376,6 +376,31 @@
 
 ---
 
+## REYZO v3.3.1 — Home Hero Banner Redesign, Dynamic Brand-Themed Streaming Platforms Hub, Anti-Freeze Dedicated Live TV Player & WOW Left-Categories Live TV UI COMPLETED ✅
+- **Branch:** `cleanup/restructure`
+- **Current App Version:** `v3.3.1` (`versionCode = 30`)
+- **Admin Panel URL (Cloudflare Pages):** https://reyzo-admin.pages.dev
+- **Unified Standalone API URL:** `https://reyzo-api.reyzo-app.workers.dev` (`version: 3.3.0`, Zero-KV D1 + Durable Objects)
+- **APK Signing SHA-1 (Official Signed Original Key via GitHub Actions):** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73`
+- **Direct APK Link (Official Signed GitHub Release — جاهز لـ `update_url`):** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/download/v3.3.1/REYZO-v3.3.1.apk
+- **GitHub Release:** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/tag/v3.3.1
+- [x] **1. Home Hero Banner Redesign (`fragment_home.xml`, `item_hero_banner.xml`, `bg_hero_play_badge_red.xml`, `bg_btn_watch_now_crimson.xml`, `bg_btn_hero_fav_dark.xml`, `AppSectionsFragments.kt`):**
+  - شارة تشغيل قرمزية في هيدر `REYZO ▶ TV`، كاروسيل Hero طويل بزوايا `20dp` وشارتي التقييم (أعلى اليسار) والسنة (أعلى اليمين) وعنوان عريض أبيض أسفل البطاقة بمحاذاة البداية، مع زر `▶ Watch Now` القرمزي وزر المفضلة الداكن المحدّد أسفل الكاروسيل.
+- [x] **2. Dynamic Brand-Themed Streaming Platforms Hub (`StreamingPlatformHub.kt`, `OttRepository.kt`, `fragment_home.xml`, `AppSectionsFragments.kt`):**
+  - صف دائري تفاعلي لـ 9 منصات عالمية أسفل أزرار الـ Hero مباشرة (**NETFLIX**، **HBO Max**، **Disney+**، **Prime Video**، **Apple TV+**، **Paramount+**، **Hulu**، **SHAHID**، **Crunchyroll**) مع شعارات Vector/Canvas فائقة الدقة ودعم D-Pad لـ Android TV.
+  - عند الدخول لأي منصة تُفتح شاشة كاملة تتلوّن ديناميكياً بهوية ولون المنصة الحقيقي (أحمر Netflix، بنفسجي HBO، سماوي Disney+، أزرق Prime، أخضر Hulu/Shahid، برتقالي Crunchyroll...) مع بحث مخصّص داخل المنصة، تبويبي `Series` / `Movies` متساويين، وشبكة بوسترات متجاوبة (`3` أعمدة على الهاتف وأكثر على التابلت/التلفاز) تجلب أعمال المنصة حصرياً من TMDB (`with_networks` + `with_type=4|2` للمسلسلات، `with_watch_providers` + `flatrate` للأفلام مع استبعاد برامج الحوار والأخبار والتحقق عند البحث).
+- [x] **3. Dedicated Anti-Freeze Live TV Player Engine (`LiveTvPlayerEngine.kt`):**
+  - إعادة بناء جذرية لمحرك البث المباشر المستقل للقضاء على التجمّد والبلوكاج في بث `.ts` و`.m3u8`: عميل `OkHttp` مخصّص بـ `HTTP/1.1` + `ConnectionPool(0)` وترويسة `Connection: close` لإغلاق مقابس `.ts` فوراً عند تبديل القناة بدون تعليق.
+  - إزالة `FLAG_ALLOW_NON_IDR_KEYFRAMES` وتفعيل `TsExtractor.MODE_SINGLE_PMT` و`setTsExtractorTimestampSearchBytes(600 * 188)` و`setAllowChunklessPreparation(false)` و`DefaultRenderersFactory.setEnableDecoderFallback(true)` و`C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF` مع تحكم سرعة لطيف (`0.99f..1.01f`).
+  - ضبط Buffer متوازن لبث IPTV الحقيقي (`10s..36s`, `playback=1.4s`, `rebuffer=3.0s`) + عداد تسلسل `playSeq` لعزل تقليب القنوات السريع + إعادة إنشاء نظيفة لـ `ExoPlayer` عند أخطاء MediaCodec + **مراقب تجمّد تلقائي (`Freeze Watchdog`)** يكتشف توقف الإطارات الصامت بعد `8.5s` ويعيد الاتصال أو يبدّل للسيرفر الاحتياطي تلقائياً.
+- [x] **4. WOW Live TV UI & Left Vertical Panel-Ordered Categories (`fragment_live_tv.xml`, `LiveTvFragment.kt`, `LiveTvAdapters.kt`, `item_category.xml`, `item_channel.xml`, `live_bg_*.xml`):**
+  - خلفية سينمائية فاخرة بتوهج قرمزي/أزرق عميق (`createLiveTvLuxuryBackdrop` + `live_bg_page_ambient.xml`) وإطار زجاجي `16dp` أنيق لمشغّل `TextureView` (يتمدد بسلاسة لملء الشاشة الكامل عند التكبير) مع زر إعادة تحميل سريع `↻` في شريط «يُعرض الآن».
+  - عمود باقات عمودي على اليسار (`leftCategoriesRail`, `layoutDirection="ltr"`) يعرض الأقسام واحداً فوق الآخر بنفس ترتيب لوحة التحكم بالضبط، حيث يتلوّن القسم المختار باللون **الأحمر** والباقي بتصميم زجاجي داكن نظيف، وتظهر قنوات القسم المختار مباشرة على اليمين مع دعم D-Pad كامل (`nextFocusLeft`/`nextFocusRight`).
+- [x] **5. 3-Language i18n (`AR / FR / EN`) & Automated Official Signed Release (`483` keys):**
+  - إضافة `5` مفاتيح ترجمة جديدة في اللغات الثلاث (`483` مفتاحاً مطابقاً)، التحقق من البناء المحلي (`BUILD SUCCESSFUL`, `versionCode = 30`, `versionName = 3.3.1`)، وإطلاق التوقيع الرسمي التلقائي عبر GitHub Actions (`v3.3.1`).
+
+---
+
 ## Automated Official-Key APK Signing & Release CI/CD (GitHub Actions) COMPLETED ✅
 - **Workflow File:** `.github/workflows/release-apk.yml` (**Build & Publish Signed REYZO APK**)
 - **Verified Original Keystore SHA-1 Gate:** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73` (الـ workflow يتحقق تلقائياً عبر `apksigner` ويفشل فوراً إذا لم تطابق البصمة المفتاح الأصلي).

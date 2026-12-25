@@ -482,4 +482,11 @@
     <string name="dl_empty_list">لا توجد تحميلات بعد — اضغط زر التحميل في أي فيلم للمشاهدة بدون إنترنت</string>
     <string name="dl_in_progress_short">جاري التحميل</string>
     <string name="dl_ready_offline">جاهز للمشاهدة بدون إنترنت</string>
+
+    <!-- v3.3.1 Home Banner, Streaming Platforms & Left-Rail Live TV -->
+    <string name="home_watch_now">شاهد الآن</string>
+    <string name="platform_search_hint">ابحث في %1$s...</string>
+    <string name="platform_no_results">لا توجد نتائج في هذه المنصة</string>
+    <string name="live_categories_title">الأقسام</string>
+    <string name="live_search_results_label">نتائج البحث</string>
 </resources>

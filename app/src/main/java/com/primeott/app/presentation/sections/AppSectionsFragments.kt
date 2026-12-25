@@ -550,11 +550,10 @@ class HomeFragment : Fragment() {
             parentLinear.addView(extraSectionsContainer)
         }
 
-        // إعداد الـ Hero Banner مطابق 100% لفيديو Prime OTT:
-        // أطول شوية (382dp) وأرق في العرض (62dp) مع حركة أفقية مستقيمة وسلسة جداً بلا عوجان
-        val sidePeekPadding = (62 * d).toInt()
+        // إعداد الـ Hero Banner مطابق 100% للتصميم المرجعي
+        val sidePeekPadding = (56 * d).toInt()
         binding.heroViewPager.layoutParams = binding.heroViewPager.layoutParams.apply {
-            height = (382 * d).toInt()
+            height = (388 * d).toInt()
         }
         binding.heroViewPager.apply {
             clipToPadding = false
@@ -571,16 +570,15 @@ class HomeFragment : Fragment() {
                 val absPos = abs(clamped)
                 val focus = (1f - absPos.coerceAtMost(1f))
 
-                // حركة أفقية مستقيمة وناعمة كيما فيديو Prime OTT (بدون عوجان rotation)
                 page.rotation = 0f
                 page.rotationY = 0f
                 page.translationY = 0f
                 page.translationX = -clamped * (6f * d)
 
-                val scale = 0.85f + (focus * 0.15f)
+                val scale = 0.86f + (focus * 0.14f)
                 page.scaleX = scale
                 page.scaleY = scale
-                page.alpha = (0.48f + focus * 0.52f).coerceIn(0.42f, 1f)
+                page.alpha = (0.46f + focus * 0.54f).coerceIn(0.42f, 1f)
                 page.translationZ = focus * (14f * d)
             }
             registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
@@ -613,7 +611,6 @@ class HomeFragment : Fragment() {
                     super.onPageSelected(position)
                     updateHeroFavoriteButtonIcon(binding)
                     syncHeroPosterAmbientColor(position)
-                    // تحضير لون الكوفر الجاي واللي فات مسبقاً باش كي تسوايبي يتبدل لون الخلفية لحظياً بلا تأخير
                     preloadNeighborHeroColors(position)
                 }
             })
@@ -621,6 +618,21 @@ class HomeFragment : Fragment() {
 
         AnimUtils.attachPressBounce(binding.btnWatchFeatured)
         AnimUtils.attachPressBounce(binding.btnHeroFavorite)
+
+        // صف منصات البث (NETFLIX / HBO Max / Disney+ / Prime / Apple TV+ / ...)
+        binding.rvStreamingPlatforms.layoutManager =
+            LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false)
+        binding.rvStreamingPlatforms.adapter = StreamingPlatformsRowAdapter(
+            platforms = StreamingPlatformsCatalog.allPlatforms
+        ) { platform ->
+            showStreamingPlatformHubDialog(
+                ctx = ctx,
+                scope = viewLifecycleOwner.lifecycleScope,
+                platform = platform
+            ) { vod ->
+                openVodDetail(vod)
+            }
+        }
 
         loadRecentHistorySection(binding)
         loadFavoritesSection(binding)

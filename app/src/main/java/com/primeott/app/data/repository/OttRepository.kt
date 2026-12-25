@@ -428,6 +428,175 @@ object OttRepository {
         }
     }
 
+    private val platformCatalogCache = java.util.concurrent.ConcurrentHashMap<String, List<VodItem>>()
+
+    /**
+     * جلب أفلام ومسلسلات كل منصة بث بدقة عالية (Netflix / HBO Max / Disney+ / Prime / Apple TV+ / ...)
+     * مع كاش فوري بالذاكرة لمنع إعادة التحميل وتأكيد انتماء كل عمل للمنصة بدقة.
+     */
+    suspend fun fetchPlatformCatalogPage(
+        platformId: String,
+        isSeries: Boolean,
+        page: Int,
+        networkIds: String,
+        providerIds: String,
+        watchRegion: String = "US",
+        useProviderOnlyForTv: Boolean = false,
+        excludeTalkAndKids: Boolean = true,
+        minVoteCount: Int = 15
+    ): List<VodItem> = withContext(Dispatchers.IO) {
+        val safePage = page.coerceIn(1, 50)
+        val cacheKey = "${platformId}_${if (isSeries) "tv" else "mov"}_$safePage"
+        platformCatalogCache[cacheKey]?.let { if (it.isNotEmpty()) return@withContext it }
+
+        val todayIso = com.primeott.app.core.AppConfig.todayIso()
+        val encNetworks = URLEncoder.encode(networkIds, "UTF-8")
+        val encProviders = URLEncoder.encode(providerIds, "UTF-8")
+        val withoutGenres = if (excludeTalkAndKids) "&without_genres=10767,10763,10762,10764" else ""
+        val voteFilter = if (minVoteCount > 0) "&vote_count.gte=$minVoteCount" else ""
+
+        fun parseDiscover(url: String, catLabel: String): List<VodItem> {
+            return runCatching {
+                val raw = fastGet(url)
+                if (raw.isBlank()) return emptyList()
+                val arr = JSONObject(raw).optJSONArray("results")
+                parseTmdbArrayToVodList(arr, catLabel, isSeries)
+                    .filter { it.posterUrl.isNotBlank() }
+            }.getOrDefault(emptyList())
+        }
+
+        val results: List<VodItem> = if (isSeries) {
+            val primaryUrl = if (useProviderOnlyForTv || networkIds.isBlank()) {
+                "https://api.themoviedb.org/3/discover/tv?api_key=$TMDB_API_KEY" +
+                    "&with_watch_providers=$encProviders&watch_region=$watchRegion&with_watch_monetization_types=flatrate" +
+                    "$withoutGenres$voteFilter&first_air_date.lte=$todayIso&sort_by=popularity.desc&page=$safePage"
+            } else {
+                "https://api.themoviedb.org/3/discover/tv?api_key=$TMDB_API_KEY" +
+                    "&with_networks=$encNetworks&with_type=4%7C2$withoutGenres$voteFilter" +
+                    "&first_air_date.lte=$todayIso&sort_by=popularity.desc&page=$safePage"
+            }
+            var list = parseDiscover(primaryUrl, "Series")
+            if (list.size < 4 && providerIds.isNotBlank()) {
+                val fallbackUrl = "https://api.themoviedb.org/3/discover/tv?api_key=$TMDB_API_KEY" +
+                    "&with_watch_providers=$encProviders&watch_region=$watchRegion&with_watch_monetization_types=flatrate" +
+                    "$withoutGenres&first_air_date.lte=$todayIso&sort_by=popularity.desc&page=$safePage"
+                val extra = parseDiscover(fallbackUrl, "Series")
+                list = (list + extra).distinctBy { it.id }
+            }
+            list
+        } else {
+            val regionsToTry = if (watchRegion == "SA") listOf("SA", "AE", "EG") else listOf(watchRegion)
+            var list = emptyList<VodItem>()
+            for (reg in regionsToTry) {
+                val url = "https://api.themoviedb.org/3/discover/movie?api_key=$TMDB_API_KEY" +
+                    "&with_watch_providers=$encProviders&watch_region=$reg&with_watch_monetization_types=flatrate" +
+                    "$voteFilter&primary_release_date.lte=$todayIso&sort_by=popularity.desc&page=$safePage"
+                val found = parseDiscover(url, "Movie")
+                if (found.isNotEmpty()) {
+                    list = found
+                    break
+                }
+            }
+            if (list.isEmpty() && minVoteCount > 0) {
+                val relaxedUrl = "https://api.themoviedb.org/3/discover/movie?api_key=$TMDB_API_KEY" +
+                    "&with_watch_providers=$encProviders&watch_region=$watchRegion" +
+                    "&primary_release_date.lte=$todayIso&sort_by=popularity.desc&page=$safePage"
+                list = parseDiscover(relaxedUrl, "Movie")
+            }
+            list
+        }
+
+        if (results.isNotEmpty()) {
+            platformCatalogCache[cacheKey] = results
+        }
+        return@withContext results
+    }
+
+    /**
+     * بحث دقيق داخل محتوى المنصة المختارة فقط (يطابق المحمّل + يتحقق من انتماء نتائج TMDB للمنصة).
+     */
+    suspend fun searchPlatformCatalog(
+        query: String,
+        platformId: String,
+        isSeries: Boolean,
+        networkIds: String,
+        providerIds: String,
+        watchRegion: String,
+        alreadyLoaded: List<VodItem>
+    ): List<VodItem> = withContext(Dispatchers.IO) {
+        val q = query.trim()
+        if (q.isEmpty()) return@withContext emptyList()
+
+        // 1. مطابقة فورية في الكتالوج المحمّل حالياً + صفحات الكاش
+        val pool = LinkedHashMap<String, VodItem>()
+        alreadyLoaded.forEach { pool[it.id] = it }
+        for (p in 1..6) {
+            platformCatalogCache["${platformId}_${if (isSeries) "tv" else "mov"}_$p"]?.forEach {
+                pool[it.id] = it
+            }
+        }
+        val localMatches = pool.values.filter { it.title.contains(q, ignoreCase = true) }
+
+        // 2. بحث في TMDB مع التحقق الفعلي من أن العمل ينتمي للمنصة عبر watch/providers أو networks
+        val netIdSet = networkIds.split("|", ",").mapNotNull { it.trim().toIntOrNull() }.toSet()
+        val provIdSet = providerIds.split("|", ",").mapNotNull { it.trim().toIntOrNull() }.toSet()
+
+        val verifiedRemote = runCatching {
+            val encoded = URLEncoder.encode(q, "UTF-8")
+            val endpoint = if (isSeries) "search/tv" else "search/movie"
+            val raw = fastGet("https://api.themoviedb.org/3/$endpoint?api_key=$TMDB_API_KEY&query=$encoded&page=1")
+            val candidates = parseTmdbArrayToVodList(JSONObject(raw).optJSONArray("results"), if (isSeries) "Series" else "Movie", isSeries)
+                .filter { it.posterUrl.isNotBlank() }
+                .take(10)
+
+            kotlinx.coroutines.coroutineScope {
+                candidates.map { candidate ->
+                    async(Dispatchers.IO) {
+                        if (pool.containsKey(candidate.id)) return@async candidate
+                        val belongs = runCatching {
+                            val type = if (isSeries) "tv" else "movie"
+                            val detailRaw = fastGet(
+                                "https://api.themoviedb.org/3/$type/${candidate.id}?api_key=$TMDB_API_KEY&append_to_response=watch/providers"
+                            )
+                            val root = JSONObject(detailRaw)
+                            var matched = false
+                            if (isSeries && netIdSet.isNotEmpty()) {
+                                val nets = root.optJSONArray("networks")
+                                if (nets != null) {
+                                    for (i in 0 until nets.length()) {
+                                        if (netIdSet.contains(nets.optJSONObject(i)?.optInt("id", -1))) {
+                                            matched = true
+                                            break
+                                        }
+                                    }
+                                }
+                            }
+                            if (!matched && provIdSet.isNotEmpty()) {
+                                val wpResults = root.optJSONObject("watch/providers")?.optJSONObject("results")
+                                val regionsToCheck = listOf(watchRegion, "US", "GB", "FR", "SA", "AE", "DZ")
+                                for (reg in regionsToCheck) {
+                                    val regObj = wpResults?.optJSONObject(reg) ?: continue
+                                    val flatrate = regObj.optJSONArray("flatrate") ?: continue
+                                    for (i in 0 until flatrate.length()) {
+                                        if (provIdSet.contains(flatrate.optJSONObject(i)?.optInt("provider_id", -1))) {
+                                            matched = true
+                                            break
+                                        }
+                                    }
+                                    if (matched) break
+                                }
+                            }
+                            matched
+                        }.getOrDefault(false)
+                        if (belongs) candidate else null
+                    }
+                }.mapNotNull { it.await() }
+            }
+        }.getOrDefault(emptyList())
+
+        return@withContext (localMatches + verifiedRemote).distinctBy { it.id }
+    }
+
     suspend fun fetchMovieOrSeriesFullDetails(vod: VodItem): MovieFullDetails = withContext(Dispatchers.IO) {
         try {
             val type = if (vod.isSeries) "tv" else "movie"

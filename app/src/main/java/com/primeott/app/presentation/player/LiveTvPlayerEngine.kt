@@ -33,6 +33,7 @@ import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
+import androidx.media3.extractor.ts.TsExtractor
 import androidx.media3.ui.PlayerView
 import com.primeott.app.domain.model.AudioTrackOption
 import com.primeott.app.domain.model.StreamSource
@@ -40,13 +41,24 @@ import com.primeott.app.domain.model.VideoQualityTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
+/**
+ * LiveTvPlayerEngine — محرك بث مباشر مخصّص ومستقل 100% ومضاد للتجمّد والبلوكاج:
+ * - مقابس TCP نظيفة HTTP/1.1 بدون إعادة استخدام مقابس .ts ميتة (صفر تعليق عند تبديل القنوات)
+ * - عزل كامل بإشارة تسلسل (playSeq) لتقليب القنوات السريع دون تداخل
+ * - إزالة FLAG_ALLOW_NON_IDR_KEYFRAMES وتفعيل MODE_SINGLE_PMT و DecoderFallback لمنع تجمّد الصورة
+ * - Buffer متوازن لبث IPTV الحقيقي (.ts / .m3u8 / .mpd) + مراقب تجمّد تلقائي (Freeze Watchdog)
+ * - إعادة إنشاء نظيفة لـ ExoPlayer عند تعطل MediaCodec + تبديل تلقائي للسيرفر الاحتياطي
+ */
 @OptIn(UnstableApi::class)
 class LiveTvPlayerEngine(
     private val context: Context,
@@ -61,22 +73,26 @@ class LiveTvPlayerEngine(
     companion object {
         private const val TAG = "LiveTvPlayerEngine"
         private const val MAX_RETRIES = 3
-        private val RETRY_BACKOFF_DELAYS_MS = longArrayOf(1_500L, 3_000L, 5_500L)
-        private const val INITIAL_STALL_TIMEOUT_MS = 9_500L
-        private const val REBUFFER_STALL_TIMEOUT_MS = 14_000L
-        private const val TS_FLAGS =
-            DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES or
-                    DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+        private val RETRY_BACKOFF_DELAYS_MS = longArrayOf(1_000L, 2_200L, 4_000L)
+        private const val INITIAL_STALL_TIMEOUT_MS = 10_000L
+        private const val REBUFFER_STALL_TIMEOUT_MS = 12_000L
+        private const val FREEZE_WATCHDOG_INTERVAL_MS = 3_000L
+        private const val FREEZE_STUCK_LIMIT_MS = 8_500L
 
+        // فقط FLAG_DETECT_ACCESS_UNITS بدون FLAG_ALLOW_NON_IDR_KEYFRAMES الذي يسبب تجمّد MediaCodec
+        private const val TS_FLAGS = DefaultTsPayloadReaderFactory.FLAG_DETECT_ACCESS_UNITS
+
+        // HTTP/1.1 + ConnectionPool(0) يضمن إغلاق مقابس .ts فور تبديل القناة بدون أي بلوكاج أو تعليق!
         private val liveOkHttpClient: OkHttpClient = OkHttpClient.Builder()
+            .protocols(listOf(Protocol.HTTP_1_1))
             .dispatcher(Dispatcher().apply {
-                maxRequests = 48
+                maxRequests = 32
                 maxRequestsPerHost = 12
             })
-            .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
-            .connectTimeout(7, TimeUnit.SECONDS)
-            .readTimeout(14, TimeUnit.SECONDS)
-            .writeTimeout(10, TimeUnit.SECONDS)
+            .connectionPool(ConnectionPool(0, 1, TimeUnit.MILLISECONDS))
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .writeTimeout(6, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
@@ -87,7 +103,6 @@ class LiveTvPlayerEngine(
         private set
 
     private var trackSelector: DefaultTrackSelector? = null
-    private var httpFactory: OkHttpDataSource.Factory? = null
     private var attachedPlayerView: PlayerView? = null
     private var sourcesList: List<StreamSource> = emptyList()
     private var currentSourceIndex: Int = 0
@@ -97,6 +112,7 @@ class LiveTvPlayerEngine(
     private var retryCount: Int = 0
     private var hasRenderedFirstFrameForLink: Boolean = false
     private val failedLinkUrls = LinkedHashSet<String>()
+    private val playSeq = AtomicLong(0L)
 
     private var detectedHlsQualities: List<VideoQualityTrack> = emptyList()
     private var detectedAudioTracks: List<AudioTrackOption> = emptyList()
@@ -105,32 +121,42 @@ class LiveTvPlayerEngine(
 
     private var retryJob: Job? = null
     private var stallJob: Job? = null
+    private var watchdogJob: Job? = null
 
     private val playerListener = object : Player.Listener {
         override fun onPlaybackStateChanged(playbackState: Int) {
+            val seq = playSeq.get()
             when (playbackState) {
                 Player.STATE_BUFFERING -> {
                     onBufferingChanged(true)
-                    startStallTimer()
+                    startStallTimer(seq)
                 }
                 Player.STATE_READY -> {
                     cancelStallTimer()
                     retryCount = 0
                     onBufferingChanged(false)
                     onReconnectStateChanged(0, MAX_RETRIES, false)
+                    startFreezeWatchdog(seq)
                 }
                 Player.STATE_ENDED -> {
                     cancelStallTimer()
-                    handleFailure(skipSameLinkRetry = false)
+                    cancelFreezeWatchdog()
+                    handleFailure(skipSameLinkRetry = false, forceRecreatePlayer = false, expectedSeq = seq)
                 }
                 Player.STATE_IDLE -> {
                     cancelStallTimer()
+                    cancelFreezeWatchdog()
                 }
             }
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             attachedPlayerView?.keepScreenOn = isPlaying
+            if (!isPlaying) {
+                cancelFreezeWatchdog()
+            } else {
+                startFreezeWatchdog(playSeq.get())
+            }
         }
 
         override fun onRenderedFirstFrame() {
@@ -140,6 +166,7 @@ class LiveTvPlayerEngine(
             onBufferingChanged(false)
             onReconnectStateChanged(0, MAX_RETRIES, false)
             onFirstFrameRendered()
+            startFreezeWatchdog(playSeq.get())
         }
 
         override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -202,14 +229,13 @@ class LiveTvPlayerEngine(
                             lang.startsWith("es", true) -> "Español Audio"
                             else -> "Audio Track ${audioList.size + 1}"
                         }
-                        val isSel = group.isTrackSelected(tIdx)
                         audioList.add(
                             AudioTrackOption(
                                 label = rawLabel,
                                 language = lang,
                                 groupIndex = gIdx,
                                 trackIndex = tIdx,
-                                isSelected = isSel
+                                isSelected = group.isTrackSelected(tIdx)
                             )
                         )
                     }
@@ -224,20 +250,38 @@ class LiveTvPlayerEngine(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            val seq = playSeq.get()
             cancelStallTimer()
+            cancelFreezeWatchdog()
+
             if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
-                player?.let { p ->
-                    p.seekToDefaultPosition()
-                    p.prepare()
-                    p.playWhenReady = true
+                currentLink?.let { link ->
+                    initOrSwitchLink(link, activePlayingUrl.ifBlank { link.url }, forceRecreatePlayer = false)
                 }
                 return
             }
 
+            val isDecoderIssue = error.errorCode in setOf(
+                PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+                PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+                PlaybackException.ERROR_CODE_DECODING_FAILED,
+                PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+                PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+                PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSOR_INIT_FAILED,
+                PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED,
+                PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED,
+                PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED,
+                PlaybackException.ERROR_CODE_TIMEOUT
+            )
+
             val httpCode = httpResponseCodeOf(error)
-            Log.w(TAG, "PlayerError code=${error.errorCodeName}, httpCode=$httpCode")
-            val skipSame = httpCode != null && (httpCode in listOf(401, 403, 404, 410, 429, 500, 502, 503, 504))
-            handleFailure(skipSameLinkRetry = skipSame)
+            Log.w(TAG, "LiveError code=${error.errorCodeName}, http=$httpCode, decoderIssue=$isDecoderIssue")
+            val skipSame = httpCode != null && httpCode in listOf(401, 403, 404, 410, 429, 500, 502, 503, 504)
+            handleFailure(
+                skipSameLinkRetry = skipSame,
+                forceRecreatePlayer = isDecoderIssue,
+                expectedSeq = seq
+            )
         }
     }
 
@@ -256,7 +300,8 @@ class LiveTvPlayerEngine(
         selectedQualityKey = "AUTO"
         failedLinkUrls.clear()
         clearVideoTrackOverrides()
-        initOrSwitchLink(target, target.url)
+        onReconnectStateChanged(0, MAX_RETRIES, false)
+        initOrSwitchLink(target, target.url, forceRecreatePlayer = false)
         onSourceSwitched(currentSourceIndex, target)
     }
 
@@ -269,7 +314,8 @@ class LiveTvPlayerEngine(
         retryCount = 0
         selectedQualityKey = "AUTO"
         clearVideoTrackOverrides()
-        initOrSwitchLink(newLink, newLink.url)
+        onReconnectStateChanged(0, MAX_RETRIES, false)
+        initOrSwitchLink(newLink, newLink.url, forceRecreatePlayer = false)
         onSourceSwitched(currentSourceIndex, newLink)
     }
 
@@ -277,20 +323,24 @@ class LiveTvPlayerEngine(
         val srv = currentLink ?: sourcesList.getOrNull(currentSourceIndex) ?: return
         retryJob?.cancel()
         cancelStallTimer()
+        cancelFreezeWatchdog()
         failedLinkUrls.clear()
         retryCount = 0
         onReconnectStateChanged(0, MAX_RETRIES, false)
         onBufferingChanged(true)
-        initOrSwitchLink(srv, activePlayingUrl.ifBlank { srv.url })
+        // إعادة إنشاء نظيفة عند الضغط اليدوي على إعادة المحاولة لضمان فك أي تجمّد في MediaCodec
+        initOrSwitchLink(srv, activePlayingUrl.ifBlank { srv.url }, forceRecreatePlayer = true)
     }
 
     fun jumpToLiveEdge() {
-        val p = player ?: return
-        p.seekToDefaultPosition()
-        if (p.playbackState == Player.STATE_IDLE || p.playbackState == Player.STATE_ENDED) {
-            p.prepare()
+        val srv = currentLink ?: return
+        val p = player
+        if (p == null || p.playbackState == Player.STATE_IDLE || p.playbackState == Player.STATE_ENDED || !p.isCurrentMediaItemSeekable) {
+            initOrSwitchLink(srv, activePlayingUrl.ifBlank { srv.url }, forceRecreatePlayer = false)
+        } else {
+            p.seekToDefaultPosition()
+            p.playWhenReady = true
         }
-        p.playWhenReady = true
     }
 
     fun selectQualityForCurrentServer(
@@ -305,13 +355,13 @@ class LiveTvPlayerEngine(
             qualityKey == "AUTO" -> {
                 clearVideoTrackOverrides()
                 if (activePlayingUrl != srv.url) {
-                    initOrSwitchLink(srv, srv.url)
+                    initOrSwitchLink(srv, srv.url, forceRecreatePlayer = false)
                 }
             }
             !customQualityUrl.isNullOrEmpty() -> {
                 clearVideoTrackOverrides()
                 if (activePlayingUrl != customQualityUrl) {
-                    initOrSwitchLink(srv, customQualityUrl)
+                    initOrSwitchLink(srv, customQualityUrl, forceRecreatePlayer = false)
                 }
             }
             hlsTrack != null -> {
@@ -359,9 +409,30 @@ class LiveTvPlayerEngine(
         } else ""
     }
 
-    private fun initOrSwitchLink(link: StreamSource, targetPlayUrl: String) {
+    private fun destroyPlayerInstanceOnly() {
+        attachedPlayerView?.player = null
+        player?.let { p ->
+            runCatching {
+                p.removeListener(playerListener)
+                p.stop()
+                p.clearMediaItems()
+                p.release()
+            }
+        }
+        player = null
+        trackSelector = null
+    }
+
+    private fun initOrSwitchLink(
+        link: StreamSource,
+        targetPlayUrl: String,
+        forceRecreatePlayer: Boolean
+    ) {
+        val seq = playSeq.incrementAndGet()
         retryJob?.cancel()
         cancelStallTimer()
+        cancelFreezeWatchdog()
+
         currentLink = link
         activePlayingUrl = targetPlayUrl.trim()
         hasRenderedFirstFrameForLink = false
@@ -372,6 +443,8 @@ class LiveTvPlayerEngine(
 
         val appCtx = context.applicationContext
         val headers = HashMap<String, String>()
+        headers["Connection"] = "close"
+        headers["Accept"] = "*/*"
         if (link.referer.isNotEmpty()) {
             headers["Referer"] = link.referer
             val orig = link.origin.ifEmpty {
@@ -384,35 +457,38 @@ class LiveTvPlayerEngine(
         }
 
         val ua = link.userAgent.ifEmpty { "IPTVSmartersPlayer" }
-
         val okFactory = OkHttpDataSource.Factory(liveOkHttpClient)
             .setUserAgent(ua)
             .setDefaultRequestProperties(headers)
-        httpFactory = okFactory
 
         val dataSourceFactory = DefaultDataSource.Factory(appCtx, okFactory)
         val mediaSource = createLiveMediaSource(dataSourceFactory, activePlayingUrl)
+
+        if (forceRecreatePlayer) {
+            destroyPlayerInstanceOnly()
+        }
 
         val existingPlayer = player
         if (existingPlayer == null) {
             val renderersFactory = DefaultRenderersFactory(appCtx)
                 .setEnableDecoderFallback(true)
-                .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+                .setAllowedVideoJoiningTimeMs(5_000L)
 
             val bandwidthMeter = DefaultBandwidthMeter.Builder(appCtx)
-                .setInitialBitrateEstimate(5_000_000L)
+                .setInitialBitrateEstimate(4_500_000L)
                 .build()
 
             val adaptiveFactory = AdaptiveTrackSelection.Factory(
-                3_000,
-                10_000,
+                4_000,
                 12_000,
+                15_000,
                 AdaptiveTrackSelection.DEFAULT_BANDWIDTH_FRACTION
             )
             val selector = DefaultTrackSelector(appCtx, adaptiveFactory)
             val params = selector.buildUponParameters()
                 .setAllowVideoMixedMimeTypeAdaptiveness(true)
                 .setAllowAudioMixedMimeTypeAdaptiveness(true)
+                .setExceedRendererCapabilitiesIfNecessary(true)
                 .build()
             selector.setParameters(params)
             trackSelector = selector
@@ -422,9 +498,11 @@ class LiveTvPlayerEngine(
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
                 .build()
 
+            // سرعة طبيعية بدون شد أو تسريع عنيف لساعة البث يسبب تقطيع الصوت أو تجمّد الصورة
             val liveSpeedControl = DefaultLivePlaybackSpeedControl.Builder()
-                .setFallbackMaxPlaybackSpeed(1.04f)
-                .setFallbackMinPlaybackSpeed(0.97f)
+                .setFallbackMaxPlaybackSpeed(1.01f)
+                .setFallbackMinPlaybackSpeed(0.99f)
+                .setMaxLiveOffsetErrorMsForUnitSpeed(4_000L)
                 .build()
 
             val newExo = ExoPlayer.Builder(appCtx, renderersFactory)
@@ -435,23 +513,30 @@ class LiveTvPlayerEngine(
                 .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
                 .setAudioAttributes(audioAttributes, true)
                 .setHandleAudioBecomingNoisy(true)
+                .setVideoChangeFrameRateStrategy(C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
                 .build()
 
+            newExo.videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT
             newExo.addListener(playerListener)
-            newExo.setMediaSource(mediaSource)
-            newExo.prepare()
-            newExo.playWhenReady = true
-
             player = newExo
             attachedPlayerView?.player = newExo
+
+            newExo.setMediaSource(mediaSource, true)
+            newExo.prepare()
+            newExo.playWhenReady = true
         } else {
             if (attachedPlayerView?.player !== existingPlayer) {
                 attachedPlayerView?.player = existingPlayer
             }
-            existingPlayer.setMediaSource(mediaSource)
+            // إيقاف وتفريغ نظيف قبل فتح القناة التالية لمنع أي تجمّد أو اختلاط مقابس
+            existingPlayer.stop()
+            existingPlayer.clearMediaItems()
+            existingPlayer.setMediaSource(mediaSource, true)
             existingPlayer.prepare()
             existingPlayer.playWhenReady = true
         }
+
+        startStallTimer(seq)
     }
 
     private fun createLiveMediaSource(
@@ -468,14 +553,14 @@ class LiveTvPlayerEngine(
             isDash -> mediaItemBuilder.setMimeType(MimeTypes.APPLICATION_MPD)
         }
         val mediaItem = mediaItemBuilder.build()
-        val errorPolicy = DefaultLoadErrorHandlingPolicy(3)
+        val errorPolicy = DefaultLoadErrorHandlingPolicy(2)
 
         return when {
             isHls -> {
                 val hlsExtractor = DefaultHlsExtractorFactory(TS_FLAGS, true)
                 HlsMediaSource.Factory(dataSourceFactory)
                     .setExtractorFactory(hlsExtractor)
-                    .setAllowChunklessPreparation(true)
+                    .setAllowChunklessPreparation(false)
                     .setLoadErrorHandlingPolicy(errorPolicy)
                     .createMediaSource(mediaItem)
             }
@@ -485,8 +570,12 @@ class LiveTvPlayerEngine(
                     .createMediaSource(mediaItem)
             }
             else -> {
+                // بث IPTV مباشر .ts (Xtream / MPEG-TS): بحث سريع ودقيق عن PMT وإطار IDR حقيقي
                 val extractors = DefaultExtractorsFactory()
+                    .setTsExtractorMode(TsExtractor.MODE_SINGLE_PMT)
                     .setTsExtractorFlags(TS_FLAGS)
+                    .setTsExtractorTimestampSearchBytes(600 * 188)
+                    .setConstantBitrateSeekingEnabled(false)
                 DefaultMediaSourceFactory(dataSourceFactory, extractors)
                     .setLoadErrorHandlingPolicy(errorPolicy)
                     .createMediaSource(mediaItem)
@@ -495,50 +584,59 @@ class LiveTvPlayerEngine(
     }
 
     /**
-     * إعدادات Buffer فائقة السرعة لتقليب القنوات المباشرة (Zapping في أقل من ثانية)
+     * إعدادات Buffer مستقرة لبث IPTV المباشر (.ts / .m3u8):
+     * تمنع المجاعة المتكررة (Starvation Freeze) مع الحفاظ على سرعة فتح القنوات.
      */
     private fun buildLoadControl(ctx: Context): DefaultLoadControl {
-        val defaultMaxBuffer = 30_000
-        val defaultTargetBytes = 20 * 1024 * 1024
-
         val (maxBufferMs, targetBytes) = runCatching {
             val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
             val memInfo = ActivityManager.MemoryInfo()
             am.getMemoryInfo(memInfo)
             val totalMb = memInfo.totalMem / (1024 * 1024)
             when {
-                totalMb < 2048L -> Pair(18_000, 12 * 1024 * 1024)
-                totalMb < 3584L -> Pair(30_000, 20 * 1024 * 1024)
-                else -> Pair(45_000, C.LENGTH_UNSET)
+                totalMb < 2048L -> Pair(20_000, 16 * 1024 * 1024)
+                totalMb < 3584L -> Pair(30_000, 24 * 1024 * 1024)
+                else -> Pair(36_000, 32 * 1024 * 1024)
             }
-        }.getOrDefault(Pair(defaultMaxBuffer, defaultTargetBytes))
+        }.getOrDefault(Pair(30_000, 24 * 1024 * 1024))
 
         return DefaultLoadControl.Builder()
-            .setBufferDurationsMs(4_000, maxBufferMs, 400, 1_500)
-            .setPrioritizeTimeOverSizeThresholds(true)
+            .setBufferDurationsMs(
+                10_000,        // minBufferMs
+                maxBufferMs,   // maxBufferMs
+                1_400,         // bufferForPlaybackMs (ثابت ومضاد لتجمّد .ts)
+                3_000          // bufferForPlaybackAfterRebufferMs (استقرار بعد أي ضعف شبكة)
+            )
+            .setPrioritizeTimeOverSizeThresholds(false)
             .setTargetBufferBytes(targetBytes)
             .build()
     }
 
-    private fun handleFailure(skipSameLinkRetry: Boolean) {
+    private fun handleFailure(
+        skipSameLinkRetry: Boolean,
+        forceRecreatePlayer: Boolean,
+        expectedSeq: Long
+    ) {
+        if (playSeq.get() != expectedSeq) return
         val link = currentLink ?: return
 
-        if (!skipSameLinkRetry && retryCount < MAX_RETRIES) {
+        // إذا توفّر أكثر من سيرفر للقناة، نجرب محاولتين سريعتين ثم ننتقل فوراً للسيرفر الاحتياطي
+        val maxRetriesForThisSource = if (sourcesList.size > 1) 2 else MAX_RETRIES
+
+        if (!skipSameLinkRetry && retryCount < maxRetriesForThisSource) {
             retryCount++
             val attemptNow = retryCount
             val backoffMs = RETRY_BACKOFF_DELAYS_MS[(attemptNow - 1).coerceIn(0, RETRY_BACKOFF_DELAYS_MS.lastIndex)]
-            onReconnectStateChanged(attemptNow, MAX_RETRIES, false)
+            onReconnectStateChanged(attemptNow, maxRetriesForThisSource, false)
             retryJob?.cancel()
             retryJob = scope.launch {
                 delay(backoffMs)
-                val p = player
-                if (p != null) {
-                    p.seekToDefaultPosition()
-                    p.prepare()
-                    p.playWhenReady = true
-                } else {
-                    initOrSwitchLink(link, activePlayingUrl.ifEmpty { link.url })
-                }
+                if (playSeq.get() != expectedSeq) return@launch
+                initOrSwitchLink(
+                    link = link,
+                    targetPlayUrl = activePlayingUrl.ifBlank { link.url },
+                    forceRecreatePlayer = forceRecreatePlayer || attemptNow >= 2
+                )
             }
             return
         }
@@ -548,7 +646,13 @@ class LiveTvPlayerEngine(
         if (nextIndex != -1) {
             retryCount = 0
             onReconnectStateChanged(0, MAX_RETRIES, false)
-            switchSource(nextIndex)
+            val nextLink = sourcesList[nextIndex]
+            currentSourceIndex = nextIndex
+            currentLink = nextLink
+            selectedQualityKey = "AUTO"
+            clearVideoTrackOverrides()
+            initOrSwitchLink(nextLink, nextLink.url, forceRecreatePlayer = forceRecreatePlayer)
+            onSourceSwitched(currentSourceIndex, nextLink)
         } else {
             failedLinkUrls.clear()
             retryCount = 0
@@ -558,19 +662,61 @@ class LiveTvPlayerEngine(
         }
     }
 
-    private fun startStallTimer() {
+    private fun startStallTimer(expectedSeq: Long) {
         cancelStallTimer()
-        val initialBufferedPos = player?.bufferedPosition ?: 0L
         val timeout = if (hasRenderedFirstFrameForLink) REBUFFER_STALL_TIMEOUT_MS else INITIAL_STALL_TIMEOUT_MS
         stallJob = scope.launch {
             delay(timeout)
+            if (playSeq.get() != expectedSeq) return@launch
             val p = player ?: return@launch
-            val stillStuck = p.playbackState == Player.STATE_BUFFERING &&
-                    !p.isPlaying &&
-                    (p.bufferedPosition - initialBufferedPos) < 1200L
+            val stillStuck = p.playbackState == Player.STATE_BUFFERING && !p.isPlaying
             if (stillStuck) {
+                Log.w(TAG, "Live stall timeout (${timeout}ms) — clean reconnect")
                 p.stop()
-                handleFailure(skipSameLinkRetry = false)
+                handleFailure(
+                    skipSameLinkRetry = false,
+                    forceRecreatePlayer = true,
+                    expectedSeq = expectedSeq
+                )
+            }
+        }
+    }
+
+    /**
+     * مراقب تجمّد الصورة (Freeze Watchdog):
+     * يكتشف حالة تجمّد بث .ts الصامت (عندما يبقى STATE_READY لكن موضع التشغيل متوقف فعلياً)
+     * ويعيد الاتصال أو يبدّل للسيرفر الاحتياطي تلقائياً!
+     */
+    private fun startFreezeWatchdog(expectedSeq: Long) {
+        cancelFreezeWatchdog()
+        watchdogJob = scope.launch {
+            var lastPos = player?.currentPosition ?: -1L
+            var stuckAccumulatedMs = 0L
+            while (isActive && playSeq.get() == expectedSeq) {
+                delay(FREEZE_WATCHDOG_INTERVAL_MS)
+                val p = player ?: break
+                if (!p.playWhenReady || p.playbackState != Player.STATE_READY) {
+                    stuckAccumulatedMs = 0L
+                    lastPos = p.currentPosition
+                    continue
+                }
+                val curPos = p.currentPosition
+                if (curPos == lastPos && curPos >= 0L) {
+                    stuckAccumulatedMs += FREEZE_WATCHDOG_INTERVAL_MS
+                    if (stuckAccumulatedMs >= FREEZE_STUCK_LIMIT_MS) {
+                        Log.w(TAG, "Freeze watchdog detected frozen live frame at pos=$curPos — recovering")
+                        p.stop()
+                        handleFailure(
+                            skipSameLinkRetry = false,
+                            forceRecreatePlayer = true,
+                            expectedSeq = expectedSeq
+                        )
+                        break
+                    }
+                } else {
+                    stuckAccumulatedMs = 0L
+                    lastPos = curPos
+                }
             }
         }
     }
@@ -580,32 +726,43 @@ class LiveTvPlayerEngine(
         stallJob = null
     }
 
+    private fun cancelFreezeWatchdog() {
+        watchdogJob?.cancel()
+        watchdogJob = null
+    }
+
     fun pauseAndReleaseSocket() {
+        playSeq.incrementAndGet()
         retryJob?.cancel()
         cancelStallTimer()
+        cancelFreezeWatchdog()
         onBufferingChanged(false)
+        onReconnectStateChanged(0, MAX_RETRIES, false)
         player?.let { p ->
             p.playWhenReady = false
             p.stop()
+            p.clearMediaItems()
         }
     }
 
     fun pause() {
         cancelStallTimer()
+        cancelFreezeWatchdog()
         player?.playWhenReady = false
     }
 
     fun resume() {
         val p = player
         if (p == null) {
-            currentLink?.let { initOrSwitchLink(it, activePlayingUrl.ifEmpty { it.url }) }
+            currentLink?.let { initOrSwitchLink(it, activePlayingUrl.ifBlank { it.url }, forceRecreatePlayer = false) }
             return
         }
         if (p.playbackState == Player.STATE_IDLE || p.playbackState == Player.STATE_ENDED) {
-            p.seekToDefaultPosition()
-            p.prepare()
+            currentLink?.let { initOrSwitchLink(it, activePlayingUrl.ifBlank { it.url }, forceRecreatePlayer = false) }
+            return
         }
         p.playWhenReady = true
+        startFreezeWatchdog(playSeq.get())
     }
 
     fun isPlaying(): Boolean = player?.playWhenReady == true && player?.playbackState != Player.STATE_IDLE
@@ -626,15 +783,11 @@ class LiveTvPlayerEngine(
     }
 
     fun release() {
+        playSeq.incrementAndGet()
         retryJob?.cancel()
         cancelStallTimer()
-        attachedPlayerView?.player = null
-        player?.let {
-            it.removeListener(playerListener)
-            it.stop()
-            it.release()
-        }
-        player = null
+        cancelFreezeWatchdog()
+        destroyPlayerInstanceOnly()
         attachedPlayerView = null
     }
 }

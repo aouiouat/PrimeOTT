@@ -117,20 +117,20 @@ class CategoriesAdapter(
         }
 
         if (isSelected) {
-            b.categoryRoot.setBackgroundResource(R.drawable.live_bg_cat_pill_active)
+            b.categoryRoot.setBackgroundResource(R.drawable.live_bg_cat_rail_active)
+            b.viewCategoryAccentBar.visibility = View.VISIBLE
             b.tvCategoryName.setTextColor(Color.WHITE)
             b.tvCategoryCount.setTextColor(Color.parseColor("#FFE4E6"))
         } else {
-            b.categoryRoot.setBackgroundResource(R.drawable.live_bg_cat_pill)
+            b.categoryRoot.setBackgroundResource(R.drawable.live_bg_cat_rail_normal)
+            b.viewCategoryAccentBar.visibility = View.INVISIBLE
             b.tvCategoryName.setTextColor(Color.parseColor("#CBD5E1"))
-            b.tvCategoryCount.setTextColor(Color.parseColor("#7B8498"))
+            b.tvCategoryCount.setTextColor(Color.parseColor("#7C879E"))
         }
 
         b.root.setOnClickListener {
-            if (selectedId != item.id) {
-                setSelectedCategory(item.id)
-                onSelect(item)
-            }
+            setSelectedCategory(item.id)
+            onSelect(item)
         }
     }
 }

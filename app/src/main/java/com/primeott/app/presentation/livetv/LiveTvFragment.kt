@@ -244,6 +244,86 @@ class LiveTvFragment : Fragment() {
         b.inlineControlsOverlay.postDelayed(autoHideRunnable, 3600L)
     }
 
+    private fun createLiveTvLuxuryBackdrop(): Drawable {
+        return object : Drawable() {
+            private val basePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.DITHER_FLAG)
+            private val topGlowPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.DITHER_FLAG)
+            private val sideGlowPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.DITHER_FLAG)
+
+            override fun draw(canvas: android.graphics.Canvas) {
+                val b = bounds
+                val w = b.width().toFloat().coerceAtLeast(1f)
+                val h = b.height().toFloat().coerceAtLeast(1f)
+
+                basePaint.shader = android.graphics.LinearGradient(
+                    0f, 0f, w * 0.4f, h,
+                    intArrayOf(
+                        Color.parseColor("#180911"),
+                        Color.parseColor("#0A0D18"),
+                        Color.parseColor("#05070E"),
+                        Color.parseColor("#020306")
+                    ),
+                    floatArrayOf(0f, 0.28f, 0.65f, 1f),
+                    android.graphics.Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, w, h, basePaint)
+
+                // توهج سينمائي قرمزي ناعم خلف المشغل في الأعلى
+                topGlowPaint.shader = android.graphics.RadialGradient(
+                    w * 0.50f,
+                    h * 0.10f,
+                    max(w, h) * 0.55f,
+                    intArrayOf(
+                        Color.parseColor("#52E50914"),
+                        Color.parseColor("#1CE50914"),
+                        Color.TRANSPARENT
+                    ),
+                    floatArrayOf(0f, 0.45f, 1f),
+                    android.graphics.Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, w, h * 0.55f, topGlowPaint)
+
+                // لمعان أزرق ليلي عميق في أسفل منطقة القنوات
+                sideGlowPaint.shader = android.graphics.RadialGradient(
+                    w * 0.85f,
+                    h * 0.78f,
+                    max(w, h) * 0.50f,
+                    intArrayOf(
+                        Color.parseColor("#241D4ED8"),
+                        Color.TRANSPARENT
+                    ),
+                    null,
+                    android.graphics.Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, h * 0.35f, w, h, sideGlowPaint)
+            }
+
+            override fun setAlpha(alpha: Int) {
+                basePaint.alpha = alpha
+                topGlowPaint.alpha = alpha
+                sideGlowPaint.alpha = alpha
+            }
+
+            override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
+                basePaint.colorFilter = colorFilter
+                topGlowPaint.colorFilter = colorFilter
+                sideGlowPaint.colorFilter = colorFilter
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun getOpacity(): Int = android.graphics.PixelFormat.OPAQUE
+        }
+    }
+
+    private fun buildPortraitPlayerLayoutParams(): LinearLayout.LayoutParams {
+        return LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            computeInline16By9HeightPx()
+        ).apply {
+            setMargins(dp(10), dp(8), dp(10), 0)
+        }
+    }
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
         return inflater.inflate(R.layout.fragment_live_tv, container, false)
     }
@@ -256,11 +336,20 @@ class LiveTvFragment : Fragment() {
             .getSharedPreferences(PREF_LIVE_UI, Context.MODE_PRIVATE)
             .getBoolean(KEY_GRID_MODE, false)
 
-        // ضبط ارتفاع المشغل 16:9 المثالي
-        binding.inlinePlayerContainer.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            computeInline16By9HeightPx()
-        )
+        // خلفية سينمائية فاخرة بتوهج قرمزي/أزرق عميق
+        binding.liveTvRoot.background = createLiveTvLuxuryBackdrop()
+
+        // ضبط ارتفاع المشغل 16:9 داخل إطاره الزجاجي
+        binding.inlinePlayerContainer.layoutParams = buildPortraitPlayerLayoutParams()
+        binding.inlinePlayerContainer.setBackgroundResource(R.drawable.live_bg_player_frame)
+        binding.inlinePlayerContainer.clipToOutline = true
+
+        // توسيع العمود الأيسر للأقسام تلقائياً على التابلت وAndroid TV
+        if (com.primeott.app.presentation.common.DeviceDisplayUtils.isLargeScreen(requireContext())) {
+            binding.leftCategoriesRail.layoutParams = binding.leftCategoriesRail.layoutParams.apply {
+                width = dp(168)
+            }
+        }
 
         setupVectorIconsAndGlassStyling()
         setupAdaptersAndRecyclerViews()
@@ -363,6 +452,7 @@ class LiveTvFragment : Fragment() {
             b.btnLiveErrorSwitchServer,
             b.btnCloseDrawer,
             b.btnStripServerQuality,
+            b.btnStripReload,
             b.btnStripFavorite,
             b.btnStripWatchParty,
             b.btnToggleViewMode,
@@ -381,12 +471,17 @@ class LiveTvFragment : Fragment() {
 
     private fun setupAdaptersAndRecyclerViews() {
         val ctx = requireContext()
-        binding.rvCategories.layoutManager = LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false)
+        // قائمة الأقسام عمودية على اليسار (واحد فوق واحد مرتّبين حسب البانل)
+        binding.rvCategories.layoutManager = LinearLayoutManager(ctx, LinearLayoutManager.VERTICAL, false)
         categoriesAdapter = CategoriesAdapter { cat ->
             selectedCategoryId = cat.id
             activeFilterTab = FILTER_ALL
+            if (!binding.etSearchChannel.text.isNullOrEmpty()) {
+                binding.etSearchChannel.setText("")
+            }
             updateQuickFilterTabsUi()
             loadChannelsForCategory(cat.id, autoPlayFirst = false)
+            binding.rvChannels.scrollToPosition(0)
         }
         binding.rvCategories.adapter = categoriesAdapter
 
@@ -413,7 +508,8 @@ class LiveTvFragment : Fragment() {
     private fun applyChannelsLayoutManager() {
         val ctx = requireContext()
         binding.rvChannels.layoutManager = if (isGridViewMode) {
-            GridLayoutManager(ctx, com.primeott.app.presentation.common.DeviceDisplayUtils.matchGridSpanCount(ctx))
+            val cols = if (com.primeott.app.presentation.common.DeviceDisplayUtils.isLargeScreen(ctx)) 3 else 2
+            GridLayoutManager(ctx, cols)
         } else {
             LinearLayoutManager(ctx)
         }
@@ -611,6 +707,12 @@ class LiveTvFragment : Fragment() {
         binding.btnInlineServers.setOnClickListener { openPrefs() }
         binding.btnInlineQualityBadge.setOnClickListener { openPrefs() }
         binding.btnStripServerQuality.setOnClickListener { showReeznPreferencesPanel() }
+        binding.btnStripReload.setOnClickListener { v ->
+            v.animate().rotationBy(360f).setDuration(420L).start()
+            binding.liveErrorOverlay.visibility = View.GONE
+            binding.liveBufferingCard.visibility = View.VISIBLE
+            livePlayerEngine?.retryCurrentSource()
+        }
         binding.btnLiveErrorSwitchServer.setOnClickListener { showReeznPreferencesPanel() }
 
         binding.btnLiveRetry.setOnClickListener {
@@ -847,6 +949,8 @@ class LiveTvFragment : Fragment() {
             b.btnFullChannelsDrawer.visibility = View.VISIBLE
             b.fullBottomActionsRow.visibility = View.VISIBLE
 
+            b.inlinePlayerContainer.setBackgroundColor(Color.BLACK)
+            b.inlinePlayerContainer.clipToOutline = false
             b.inlinePlayerContainer.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -868,10 +972,9 @@ class LiveTvFragment : Fragment() {
             WindowCompat.setDecorFitsSystemWindows(act.window, true)
             WindowInsetsControllerCompat(act.window, b.root).show(WindowInsetsCompat.Type.systemBars())
 
-            b.inlinePlayerContainer.layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                computeInline16By9HeightPx()
-            )
+            b.inlinePlayerContainer.setBackgroundResource(R.drawable.live_bg_player_frame)
+            b.inlinePlayerContainer.clipToOutline = true
+            b.inlinePlayerContainer.layoutParams = buildPortraitPlayerLayoutParams()
 
             b.btnTopLeftMenu.visibility = View.GONE
             b.btnLockPlayer.visibility = View.GONE
@@ -1208,6 +1311,12 @@ class LiveTvFragment : Fragment() {
         displayedChannels = filtered
         channelsAdapter.submitChannels(filtered, currentPlayingChannel?.id.orEmpty())
         b.tvChannelCountSummary.text = "${filtered.size}"
+        b.tvActiveCategoryTitle.text = when {
+            q.isNotEmpty() -> getString(R.string.live_search_results_label)
+            activeFilterTab == FILTER_FAVORITES -> getString(R.string.live_tab_favorites)
+            activeFilterTab == FILTER_RECENT -> getString(R.string.live_tab_recent)
+            else -> allCategories.firstOrNull { it.id == selectedCategoryId }?.name.orEmpty()
+        }
 
         if (filtered.isEmpty()) {
             b.liveEmptyState.visibility = View.VISIBLE

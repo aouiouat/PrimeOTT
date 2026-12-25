@@ -482,4 +482,11 @@
     <string name="dl_empty_list">Aucun téléchargement — appuyez sur télécharger dans un film pour le regarder hors ligne</string>
     <string name="dl_in_progress_short">Téléchargement</string>
     <string name="dl_ready_offline">Prêt hors ligne</string>
+
+    <!-- v3.3.1 Home Banner, Streaming Platforms & Left-Rail Live TV -->
+    <string name="home_watch_now">Regarder</string>
+    <string name="platform_search_hint">Rechercher sur %1$s...</string>
+    <string name="platform_no_results">Aucun titre trouvé sur cette plateforme</string>
+    <string name="live_categories_title">Catégories</string>
+    <string name="live_search_results_label">Résultats</string>
 </resources>
