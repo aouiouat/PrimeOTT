@@ -423,10 +423,14 @@
 
 ---
 
-## REYZO Player UI Unification, Live TV Landscape Fix & Admin Panel v3.4 Polish COMPLETED ✅
+## REYZO v3.3.3 — WatchRoom Movie-Player Overlay, Cleaned Room Options, Live TV Landscape Fix & Admin Panel v3.4 Polish COMPLETED ✅
 - **Branch:** `cleanup/restructure`
+- **Current App Version:** `v3.3.3` (`versionCode = 32`)
 - **Admin Panel URL (Production Cloudflare Pages):** https://reyzo-admin.pages.dev
 - **Unified Standalone API URL (Cloudflare Workers):** `https://reyzo-api.reyzo-app.workers.dev`
+- **APK Signing SHA-1 (Official Signed Original Key via GitHub Actions):** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73`
+- **Direct APK Link (Official Signed GitHub Release — جاهز لـ `update_url`):** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/download/v3.3.3/REYZO-v3.3.3.apk
+- **GitHub Release:** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/tag/v3.3.3
 - [x] **1. Unified Movie-Player Top Overlay in WatchRoom (`WatchRoomPlayerUI.kt`, `WatchRoomActivity.kt`, `WatchRoomsFragment.kt`, `AndroidManifest.xml`):**
   - اعتماد نفس تصميم وشريط التحكم العلوي الموجود في مشغّل الأفلام (`MovieInlinePlayerController`) داخل غرفة المشاهدة الجماعية: عنوان الفيلم على اليسار + الأزرار الزجاجية الأربعة على اليمين (**السيرفر** بأيقونة السيرفرات، **الجودة** بشارة `4K/FHD/HD/SD`، **الترجمة `CC`**، و**صورة داخل صورة `PiP`** حقيقي مع تفعيل `supportsPictureInPicture="true"` على `WatchRoomActivity` و`MainActivity`).
   - الإبقاء على أزرار الوسط (`-15s` / `Play-Pause` / `+15s`) وشريط التقدم وزر ملء الشاشة مع دعم كامل لتركيز ريموت Android TV (`DeviceDisplayUtils.attachTvFocusEffect`) والحفاظ الكامل على إصلاح لوحة المفاتيح (`KeyboardInsetsHelper`).
