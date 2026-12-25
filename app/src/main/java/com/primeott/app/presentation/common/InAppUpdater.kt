@@ -43,22 +43,65 @@ import java.util.Locale
 object InAppUpdater {
 
     private var activeDialog: Dialog? = null
+    private var activeStatusView: TextView? = null
     private var downloadJob: Job? = null
     private var pendingInstallApk: File? = null
-    private var isAwaitingInstallPermission = false
+    private var pendingInstallUrl: String = ""
 
-    fun resumePendingInstallIfAllowed(activity: Activity) {
-        if (!isAwaitingInstallPermission) return
+    @Volatile
+    var isUpdateDialogShowing: Boolean = false
+        private set
+
+    @Volatile
+    var isDownloadingUpdate: Boolean = false
+        private set
+
+    @Volatile
+    var isAwaitingInstallPermission: Boolean = false
+        private set
+
+    @Volatile
+    private var isForceFlow: Boolean = false
+
+    /**
+     * True whenever the updater owns an active UI dialog, download, or pending install permission flow.
+     * Callers (such as MainActivity's force-update gate) MUST check this before opening another dialog.
+     */
+    fun isUpdateFlowActive(): Boolean {
+        val dialogAlive = isUpdateDialogShowing && activeDialog?.isShowing == true
+        return dialogAlive || isDownloadingUpdate || isAwaitingInstallPermission
+    }
+
+    fun isForceFlowActive(): Boolean = isForceFlow && isUpdateFlowActive()
+
+    /**
+     * Called from Activity.onResume().
+     * When returning from Settings (ACTION_MANAGE_UNKNOWN_APP_SOURCES), automatically launches the
+     * APK installer for the already-downloaded file without restarting the download or opening a new dialog.
+     *
+     * @return true if an update flow is active or just resumed installation.
+     */
+    fun resumePendingInstallIfAllowed(activity: Activity): Boolean {
+        if (activity.isFinishing || activity.isDestroyed) return false
+        if (!isAwaitingInstallPermission) {
+            return isUpdateFlowActive()
+        }
         val file = pendingInstallApk
-        if (file == null || !file.exists()) {
+        if (file == null || !file.exists() || file.length() < 100_000L) {
             isAwaitingInstallPermission = false
             pendingInstallApk = null
-            return
+            pendingInstallUrl = ""
+            return isUpdateFlowActive()
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || activity.packageManager.canRequestPackageInstalls()) {
             isAwaitingInstallPermission = false
+            activeStatusView?.text = activity.getString(R.string.updater_ready_install)
             launchApkInstaller(activity, file)
+            return true
         }
+        // User returned from Settings without enabling install permission: keep existing dialog ready.
+        isAwaitingInstallPermission = false
+        return isUpdateFlowActive()
     }
 
     fun startUpdate(
@@ -76,7 +119,24 @@ object InAppUpdater {
             return
         }
 
-        dismissDialog()
+        // Prevent duplicate dialogs or restarting an active download/permission flow.
+        if (isAwaitingInstallPermission) {
+            resumePendingInstallIfAllowed(activity)
+            return
+        }
+        if (isDownloadingUpdate && activeDialog?.isShowing == true) {
+            return
+        }
+        if (isUpdateDialogShowing && activeDialog?.isShowing == true) {
+            return
+        }
+
+        // Clean up any stale non-showing dialog reference without wiping a valid pre-downloaded APK.
+        runCatching { activeDialog?.dismiss() }
+        activeDialog = null
+        activeStatusView = null
+        isUpdateDialogShowing = true
+        isForceFlow = isForce
 
         val d = activity.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
@@ -137,6 +197,7 @@ object InAppUpdater {
             setPadding(dp(4), dp(10), dp(4), dp(14))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
+        activeStatusView = tvStatus
         card.addView(tvStatus)
 
         val progressBar = ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -174,6 +235,7 @@ object InAppUpdater {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply {
                 bottomMargin = dp(10)
             }
+            DeviceDisplayUtils.attachTvFocusEffect(this, scaleOnFocus = 1.03f, cornerRadiusDp = 12f, makeFocusable = true)
         }
         card.addView(btnPrimary)
 
@@ -188,6 +250,7 @@ object InAppUpdater {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply {
                 bottomMargin = dp(8)
             }
+            DeviceDisplayUtils.attachTvFocusEffect(this, scaleOnFocus = 1.03f, cornerRadiusDp = 12f, makeFocusable = true)
             setOnClickListener {
                 openInBrowser(activity, cleanUrl)
             }
@@ -202,31 +265,78 @@ object InAppUpdater {
             gravity = Gravity.CENTER
             setBackgroundResource(R.drawable.wt_bg_btn_glass)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44))
+            DeviceDisplayUtils.attachTvFocusEffect(this, scaleOnFocus = 1.03f, cornerRadiusDp = 12f, makeFocusable = true)
             setOnClickListener {
                 downloadJob?.cancel()
+                downloadJob = null
+                isDownloadingUpdate = false
+                isAwaitingInstallPermission = false
                 dialog.dismiss()
                 if (isForce) {
                     activity.finishAffinity()
-                } else {
-                    onDismissOrCancel?.invoke()
                 }
             }
         }
         card.addView(btnCancel)
 
         dialog.setContentView(card)
-        dialog.window?.setLayout(
+        val dialogWidth = minOf(
             (activity.resources.displayMetrics.widthPixels * 0.88).toInt(),
-            ViewGroup.LayoutParams.WRAP_CONTENT
+            dp(460)
         )
+        dialog.window?.setLayout(dialogWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
         dialog.setOnCancelListener {
             downloadJob?.cancel()
-            onDismissOrCancel?.invoke()
+            downloadJob = null
+            isDownloadingUpdate = false
+        }
+        dialog.setOnDismissListener {
+            if (activeDialog === dialog) {
+                activeDialog = null
+                activeStatusView = null
+                isUpdateDialogShowing = false
+                isForceFlow = false
+                if (isDownloadingUpdate) {
+                    downloadJob?.cancel()
+                    downloadJob = null
+                    isDownloadingUpdate = false
+                }
+                onDismissOrCancel?.invoke()
+            }
         }
         activeDialog = dialog
         dialog.show()
 
+        fun showReadyToInstall(apkFile: File, triggerImmediately: Boolean) {
+            pendingInstallApk = apkFile
+            pendingInstallUrl = cleanUrl
+            isDownloadingUpdate = false
+            progressBar.visibility = View.VISIBLE
+            progressBar.isIndeterminate = false
+            progressBar.progress = 100
+            tvStatus.text = activity.getString(R.string.updater_ready_install)
+            tvDetails.text = String.format(Locale.US, "100%%  •  %.1f MB", apkFile.length() / (1024.0 * 1024.0))
+
+            btnPrimary.visibility = View.VISIBLE
+            btnPrimary.text = activity.getString(R.string.updater_install_now)
+            btnPrimary.setOnClickListener {
+                requestInstallOrLaunch(activity, apkFile, tvStatus)
+            }
+            if (triggerImmediately) {
+                requestInstallOrLaunch(activity, apkFile, tvStatus)
+            }
+        }
+
+        // Reuse already-downloaded valid APK for the same URL without re-downloading!
+        val cachedApk = pendingInstallApk
+        if (cachedApk != null && cachedApk.exists() && cachedApk.length() >= 100_000L && pendingInstallUrl == cleanUrl) {
+            showReadyToInstall(cachedApk, triggerImmediately = true)
+            return
+        }
+
         fun beginDownload() {
+            if (isDownloadingUpdate) return
+            isDownloadingUpdate = true
             btnPrimary.visibility = View.GONE
             btnBrowser.visibility = View.GONE
             progressBar.visibility = View.VISIBLE
@@ -236,67 +346,67 @@ object InAppUpdater {
 
             downloadJob?.cancel()
             downloadJob = CoroutineScope(Dispatchers.Main).launch {
-                val resolvedApkUrl = withContext(Dispatchers.IO) { resolveDirectApkUrl(cleanUrl) }
-                if (!isActive || activity.isFinishing || activity.isDestroyed) return@launch
-
-                if (resolvedApkUrl == null) {
-                    progressBar.visibility = View.GONE
-                    tvStatus.text = activity.getString(R.string.updater_not_direct_apk)
-                    tvDetails.text = ""
-                    btnBrowser.visibility = View.VISIBLE
-                    btnPrimary.visibility = View.VISIBLE
-                    btnPrimary.text = activity.getString(R.string.gate_retry)
-                    btnPrimary.setOnClickListener { beginDownload() }
-                    return@launch
-                }
-
-                tvStatus.text = activity.getString(R.string.updater_downloading)
-                val downloadedFile = downloadApkWithProgress(
-                    activity = activity,
-                    apkUrl = resolvedApkUrl,
-                    onProgress = { pct, downloadedMb, totalMb ->
-                        if (activity.isFinishing || activity.isDestroyed) return@downloadApkWithProgress
-                        if (pct >= 0) {
-                            progressBar.isIndeterminate = false
-                            progressBar.progress = pct
-                            tvDetails.text = String.format(
-                                Locale.US,
-                                "%d%%  •  %.1f / %.1f MB",
-                                pct, downloadedMb, totalMb
-                            )
-                        } else {
-                            progressBar.isIndeterminate = true
-                            tvDetails.text = String.format(Locale.US, "%.1f MB", downloadedMb)
-                        }
+                try {
+                    val resolvedApkUrl = withContext(Dispatchers.IO) { resolveDirectApkUrl(cleanUrl) }
+                    if (!isActive || activity.isFinishing || activity.isDestroyed) {
+                        isDownloadingUpdate = false
+                        return@launch
                     }
-                )
 
-                if (!isActive || activity.isFinishing || activity.isDestroyed) return@launch
+                    if (resolvedApkUrl == null) {
+                        isDownloadingUpdate = false
+                        progressBar.visibility = View.GONE
+                        tvStatus.text = activity.getString(R.string.updater_not_direct_apk)
+                        tvDetails.text = ""
+                        btnBrowser.visibility = View.VISIBLE
+                        btnPrimary.visibility = View.VISIBLE
+                        btnPrimary.text = activity.getString(R.string.gate_retry)
+                        btnPrimary.setOnClickListener { beginDownload() }
+                        return@launch
+                    }
 
-                if (downloadedFile == null || !downloadedFile.exists() || downloadedFile.length() < 100_000L) {
-                    progressBar.visibility = View.GONE
-                    tvStatus.text = activity.getString(R.string.updater_err_failed)
-                    tvDetails.text = ""
-                    btnPrimary.visibility = View.VISIBLE
-                    btnPrimary.text = activity.getString(R.string.gate_retry)
-                    btnPrimary.setOnClickListener { beginDownload() }
-                    btnBrowser.visibility = View.VISIBLE
-                    return@launch
+                    tvStatus.text = activity.getString(R.string.updater_downloading)
+                    val downloadedFile = downloadApkWithProgress(
+                        activity = activity,
+                        apkUrl = resolvedApkUrl,
+                        onProgress = { pct, downloadedMb, totalMb ->
+                            if (activity.isFinishing || activity.isDestroyed) return@downloadApkWithProgress
+                            if (pct >= 0) {
+                                progressBar.isIndeterminate = false
+                                progressBar.progress = pct
+                                tvDetails.text = String.format(
+                                    Locale.US,
+                                    "%d%%  •  %.1f / %.1f MB",
+                                    pct, downloadedMb, totalMb
+                                )
+                            } else {
+                                progressBar.isIndeterminate = true
+                                tvDetails.text = String.format(Locale.US, "%.1f MB", downloadedMb)
+                            }
+                        }
+                    )
+
+                    if (!isActive || activity.isFinishing || activity.isDestroyed) {
+                        isDownloadingUpdate = false
+                        return@launch
+                    }
+
+                    if (downloadedFile == null || !downloadedFile.exists() || downloadedFile.length() < 100_000L) {
+                        isDownloadingUpdate = false
+                        progressBar.visibility = View.GONE
+                        tvStatus.text = activity.getString(R.string.updater_err_failed)
+                        tvDetails.text = ""
+                        btnPrimary.visibility = View.VISIBLE
+                        btnPrimary.text = activity.getString(R.string.gate_retry)
+                        btnPrimary.setOnClickListener { beginDownload() }
+                        btnBrowser.visibility = View.VISIBLE
+                        return@launch
+                    }
+
+                    showReadyToInstall(downloadedFile, triggerImmediately = true)
+                } catch (_: Exception) {
+                    isDownloadingUpdate = false
                 }
-
-                progressBar.isIndeterminate = false
-                progressBar.progress = 100
-                tvStatus.text = activity.getString(R.string.updater_ready_install)
-                tvDetails.text = String.format(Locale.US, "100%%  •  %.1f MB", downloadedFile.length() / (1024.0 * 1024.0))
-
-                btnPrimary.visibility = View.VISIBLE
-                btnPrimary.text = activity.getString(R.string.updater_install_now)
-                btnPrimary.setOnClickListener {
-                    requestInstallOrLaunch(activity, downloadedFile, tvStatus)
-                }
-
-                // Trigger install flow immediately
-                requestInstallOrLaunch(activity, downloadedFile, tvStatus)
             }
         }
 
@@ -315,9 +425,12 @@ object InAppUpdater {
                     Uri.parse("package:${activity.packageName}")
                 )
                 activity.startActivity(intent)
+            }.onFailure {
+                isAwaitingInstallPermission = false
             }
             return
         }
+        isAwaitingInstallPermission = false
         launchApkInstaller(activity, apkFile)
     }
 
@@ -455,7 +568,13 @@ object InAppUpdater {
     fun dismissDialog() {
         downloadJob?.cancel()
         downloadJob = null
-        runCatching { activeDialog?.dismiss() }
+        isDownloadingUpdate = false
+        isAwaitingInstallPermission = false
+        isUpdateDialogShowing = false
+        isForceFlow = false
+        activeStatusView = null
+        val d = activeDialog
         activeDialog = null
+        runCatching { d?.dismiss() }
     }
 }

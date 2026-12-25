@@ -266,8 +266,13 @@ object ReyzoNotificationCenter {
         if (!isMasterEnabled(ctx) || !hasSystemPermission(ctx)) return
         ensureChannels(ctx)
 
+        val largeIcon = runCatching {
+            android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.reyzo_app_logo)
+        }.getOrNull()
+
         val builder = NotificationCompat.Builder(ctx, channelId)
             .setSmallIcon(R.drawable.ic_auth_bell)
+            .apply { if (largeIcon != null) setLargeIcon(largeIcon) }
             .setColor(Color.parseColor("#E50914"))
             .setContentTitle(title)
             .setContentText(body)

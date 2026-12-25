@@ -94,7 +94,9 @@ class MainActivity : AppCompatActivity() {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
             OttRepository.syncWithCloudflare(com.primeott.app.data.remote.SessionManager.getLanguage(this@MainActivity))
             enforceRemoteGates()
-            if (!remoteGateDialogShown) {
+            if (!remoteGateDialogShown && !isUpdateDialogShowing &&
+                !com.primeott.app.presentation.common.InAppUpdater.isUpdateFlowActive()
+            ) {
                 com.primeott.app.presentation.common.InAppNotificationManager.checkAndShowNext(this@MainActivity)
             }
         }
@@ -182,41 +184,62 @@ class MainActivity : AppCompatActivity() {
     private var remoteGateDialogShown = false
     private var activeGateDialog: android.app.Dialog? = null
     private var activeGateType: String = ""
+    private var isUpdateDialogShowing = false
+    private var isDownloadingUpdate = false
 
     private fun dismissActiveGateDialog() {
         runCatching { activeGateDialog?.dismiss() }
         activeGateDialog = null
         activeGateType = ""
         remoteGateDialogShown = false
+        isUpdateDialogShowing = false
     }
 
     private fun enforceRemoteGates() {
         if (isFinishing || isDestroyed) return
         val sm = com.primeott.app.data.remote.SessionManager
+        val updater = com.primeott.app.presentation.common.InAppUpdater
+        isDownloadingUpdate = updater.isDownloadingUpdate
 
         val desiredGate = when {
             sm.ACCOUNT_BANNED -> "BANNED"
             sm.MAINTENANCE_MODE && !sm.isCurrentUserAdmin(this) -> "MAINTENANCE"
-            sm.FORCE_UPDATE && BuildConfig.VERSION_CODE < sm.MIN_VERSION_CODE -> "UPDATE"
+            sm.needsForceUpdate(BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME) -> "UPDATE"
             else -> ""
         }
 
-        // Auto-dismiss live if Admin turned off Maintenance or Force Update!
+        // Auto-dismiss live if Admin turned off Maintenance or Force Update, or app is already up-to-date!
         if (desiredGate.isEmpty()) {
             if (remoteGateDialogShown) {
                 dismissActiveGateDialog()
             }
+            if (updater.isForceFlowActive()) {
+                updater.dismissDialog()
+                isDownloadingUpdate = false
+            }
             return
         }
 
-        // Already showing the same gate
-        if (remoteGateDialogShown && activeGateType == desiredGate && activeGateDialog?.isShowing == true) {
+        // CRITICAL: Never stack or re-open Update dialog while downloading, installing, or already visible!
+        if (desiredGate == "UPDATE") {
+            if (isUpdateDialogShowing || isDownloadingUpdate || updater.isUpdateFlowActive()) {
+                return
+            }
+            if (remoteGateDialogShown && activeGateType == "UPDATE" && activeGateDialog?.isShowing == true) {
+                isUpdateDialogShowing = true
+                return
+            }
+        } else if (remoteGateDialogShown && activeGateType == desiredGate && activeGateDialog?.isShowing == true) {
             return
         }
 
-        // Replace lower-priority gate if escalated (e.g. BANNED while MAINTENANCE is shown)
+        // Replace lower-priority gate if escalated (e.g. BANNED while MAINTENANCE or UPDATE is shown)
         if (remoteGateDialogShown) {
             dismissActiveGateDialog()
+        }
+        if (desiredGate != "UPDATE" && updater.isForceFlowActive()) {
+            updater.dismissDialog()
+            isDownloadingUpdate = false
         }
 
         when (desiredGate) {
@@ -275,7 +298,8 @@ class MainActivity : AppCompatActivity() {
             "UPDATE" -> {
                 remoteGateDialogShown = true
                 activeGateType = "UPDATE"
-                val verLabel = sm.LATEST_VERSION_NAME.ifBlank { "v3.0.0" }
+                isUpdateDialogShowing = true
+                val verLabel = sm.LATEST_VERSION_NAME.ifBlank { "v${BuildConfig.VERSION_NAME}" }
                 val msg = sm.REMOTE_UPDATE_MSG.ifBlank {
                     getString(R.string.gate_update_default_msg, verLabel)
                 }
@@ -290,22 +314,28 @@ class MainActivity : AppCompatActivity() {
                     primaryLabel = getString(R.string.gate_update_now),
                     secondaryLabel = getString(R.string.gate_close_app),
                     onPrimary = {
-                        dismissActiveGateDialog()
-                        com.primeott.app.presentation.common.InAppUpdater.startUpdate(
+                        // Mark downloading BEFORE dismissing gate dialog so no pulse/onResume race can re-open it!
+                        isDownloadingUpdate = true
+                        isUpdateDialogShowing = true
+                        runCatching { activeGateDialog?.dismiss() }
+                        activeGateDialog = null
+                        activeGateType = ""
+                        remoteGateDialogShown = false
+                        updater.startUpdate(
                             activity = this,
                             rawUrl = updateUrl,
                             versionLabel = verLabel,
-                            isForce = true
+                            isForce = true,
+                            onDismissOrCancel = {
+                                isDownloadingUpdate = false
+                                isUpdateDialogShowing = false
+                            }
                         )
                     },
                     onSecondary = { finishAffinity() }
                 )
             }
         }
-    }
-
-    private fun mainHandlerPostGateRecheck() {
-        presenceHandler.postDelayed({ enforceRemoteGates() }, 1200L)
     }
 
     private fun showRemoteGateDialog(
@@ -395,9 +425,12 @@ class MainActivity : AppCompatActivity() {
             layoutParams = android.widget.LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
             )
+            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
+                view = this, scaleOnFocus = 1.03f, cornerRadiusDp = 12f, makeFocusable = true
+            )
             setOnClickListener {
-                dialog.dismiss()
                 onPrimary()
+                runCatching { dialog.dismiss() }
             }
         })
 
@@ -413,18 +446,29 @@ class MainActivity : AppCompatActivity() {
                 layoutParams = android.widget.LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
                 ).apply { topMargin = dp(10) }
+                com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
+                    view = this, scaleOnFocus = 1.03f, cornerRadiusDp = 12f, makeFocusable = true
+                )
                 setOnClickListener {
-                    dialog.dismiss()
+                    runCatching { dialog.dismiss() }
                     onSecondary()
                 }
             })
         }
 
         dialog.setContentView(card)
-        dialog.window?.setLayout(
-            (resources.displayMetrics.widthPixels * 0.88).toInt(),
-            ViewGroup.LayoutParams.WRAP_CONTENT
-        )
+        val dialogWidth = minOf((resources.displayMetrics.widthPixels * 0.88).toInt(), dp(460))
+        dialog.window?.setLayout(dialogWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
+        dialog.setOnDismissListener {
+            if (activeGateDialog === dialog) {
+                activeGateDialog = null
+                activeGateType = ""
+                remoteGateDialogShown = false
+                if (!isDownloadingUpdate && !com.primeott.app.presentation.common.InAppUpdater.isUpdateFlowActive()) {
+                    isUpdateDialogShowing = false
+                }
+            }
+        }
         activeGateDialog = dialog
         dialog.show()
     }
@@ -442,7 +486,9 @@ class MainActivity : AppCompatActivity() {
 
                 // Live enforcement of Ban, Maintenance Mode (including auto-dismiss!), and Force Update
                 enforceRemoteGates()
-                if (remoteGateDialogShown) return@launch
+                if (remoteGateDialogShown || isUpdateDialogShowing ||
+                    com.primeott.app.presentation.common.InAppUpdater.isUpdateFlowActive()
+                ) return@launch
 
                 val fresh = pulse.invites.firstOrNull { !shownInviteIds.contains(it.inviteId) }
                 if (fresh != null) {
@@ -503,9 +549,11 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         requestNotificationPermissionIfNeeded()
-        com.primeott.app.presentation.common.InAppUpdater.resumePendingInstallIfAllowed(this)
+        val updaterActive = com.primeott.app.presentation.common.InAppUpdater.resumePendingInstallIfAllowed(this)
+        isDownloadingUpdate = com.primeott.app.presentation.common.InAppUpdater.isDownloadingUpdate
+        isUpdateDialogShowing = updaterActive || (activeGateType == "UPDATE" && activeGateDialog?.isShowing == true)
         ensureBottomNavState()
-        startFriendsPresenceLoop(immediateDelayMs = 400L)
+        startFriendsPresenceLoop(immediateDelayMs = if (updaterActive) 6_000L else 400L)
     }
 
     override fun onStop() {

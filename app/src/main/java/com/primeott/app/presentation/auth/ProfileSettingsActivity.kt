@@ -876,11 +876,12 @@ object ProfileSettingsBinder {
                     OttRepository.syncWithCloudflare(SessionManager.getLanguage(hostContext), forceRefresh = true)
                     val updateUrl = SessionManager.REMOTE_UPDATE_URL.trim()
                     val latestName = SessionManager.LATEST_VERSION_NAME.trim()
-                    val hasNewerCode = SessionManager.MIN_VERSION_CODE > com.primeott.app.BuildConfig.VERSION_CODE
-                    val hasNewerName = latestName.isNotEmpty() && latestName != com.primeott.app.BuildConfig.VERSION_NAME &&
-                        compareSemVer(latestName, com.primeott.app.BuildConfig.VERSION_NAME) > 0
+                    val hasUpdate = SessionManager.hasAvailableUpdate(
+                        com.primeott.app.BuildConfig.VERSION_CODE,
+                        com.primeott.app.BuildConfig.VERSION_NAME
+                    )
                     val act = hostActivity ?: (hostContext as? Activity)
-                    if ((hasNewerCode || hasNewerName) && updateUrl.isNotEmpty() && act != null) {
+                    if (hasUpdate && updateUrl.isNotEmpty() && act != null) {
                         com.primeott.app.presentation.common.InAppUpdater.startUpdate(
                             activity = act,
                             rawUrl = updateUrl,
@@ -1004,20 +1005,7 @@ object ProfileSettingsBinder {
             val tv = rootView.findViewById<TextView>(R.id.tvUserProfileAvatarEmoji)
             AvatarStorageHelper.loadAvatarInto(context, userKey, iv, tv, "R")
         }
-        val kb = (savedFile.length() / 1024L).coerceAtLeast(1L)
         Toast.makeText(context, context.getString(R.string.settings_saved_toast), Toast.LENGTH_SHORT).show()
-    }
-
-    private fun compareSemVer(remote: String, local: String): Int {
-        val rParts = remote.removePrefix("v").removePrefix("V").split(".").map { it.toIntOrNull() ?: 0 }
-        val lParts = local.removePrefix("v").removePrefix("V").split(".").map { it.toIntOrNull() ?: 0 }
-        val maxLen = maxOf(rParts.size, lParts.size)
-        for (i in 0 until maxLen) {
-            val rv = rParts.getOrElse(i) { 0 }
-            val lv = lParts.getOrElse(i) { 0 }
-            if (rv != lv) return rv.compareTo(lv)
-        }
-        return 0
     }
 }
 
@@ -1042,6 +1030,11 @@ class ProfileSettingsActivity : AppCompatActivity() {
         val root = findViewById<View>(R.id.rootProfileSettings)
         applyTabletCenteredPadding(root)
         ProfileSettingsBinder.bind(this, root, this, isStandalone = true, photoPickLauncher = photoLauncher)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        com.primeott.app.presentation.common.InAppUpdater.resumePendingInstallIfAllowed(this)
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {

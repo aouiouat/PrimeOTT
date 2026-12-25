@@ -114,18 +114,18 @@
             <!-- Slightly Rounded Official REYZO Logo -->
             <FrameLayout
                 android:id="@+id/flLoginLogoWrap"
-                android:layout_width="68dp"
-                android:layout_height="68dp"
+                android:layout_width="78dp"
+                android:layout_height="78dp"
                 android:layout_marginTop="10dp"
                 android:background="@drawable/wt_bg_logo_rounded"
                 android:clipToOutline="true"
-                android:elevation="10dp">
+                android:elevation="12dp">
 
                 <ImageView
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:contentDescription="REYZO"
-                    android:scaleType="centerCrop"
+                    android:scaleType="fitCenter"
                     android:src="@drawable/reyzo_app_logo" />
             </FrameLayout>
 

@@ -18,11 +18,11 @@
         </shape>
     </item>
     <item
-        android:width="92dp"
-        android:height="92dp"
+        android:width="112dp"
+        android:height="112dp"
         android:gravity="center">
         <bitmap
             android:gravity="center"
-            android:src="@mipmap/ic_launcher" />
+            android:src="@drawable/reyzo_app_logo" />
     </item>
 </layer-list>

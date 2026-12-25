@@ -44,8 +44,23 @@ object SmartCacheManager {
         val isUsableStale: Boolean
     )
 
+    private const val KEY_LAST_APP_VERSION_CODE = "last_app_version_code"
+
     fun init(context: Context) {
         appContext = context.applicationContext
+        val p = prefs(appContext) ?: return
+        val currentCode = com.primeott.app.BuildConfig.VERSION_CODE
+        val savedCode = p.getInt(KEY_LAST_APP_VERSION_CODE, -1)
+        if (savedCode != currentCode) {
+            val editor = p.edit().putInt(KEY_LAST_APP_VERSION_CODE, currentCode)
+            // After an app update, always fetch fresh /api/app/config so old force-update flags never linger.
+            p.all.keys.forEach { k ->
+                if (k.startsWith(KEY_CONFIG_PREFIX) || k.startsWith(KEY_CONFIG_TS_PREFIX)) {
+                    editor.remove(k)
+                }
+            }
+            editor.apply()
+        }
     }
 
     private fun prefs(context: Context? = null): SharedPreferences? {

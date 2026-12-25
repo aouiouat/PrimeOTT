@@ -315,13 +315,123 @@ class ChatAdapter(
     private val fontRegular = runCatching { ResourcesCompat.getFont(context, R.font.product_sans_egular) }.getOrNull()
     private fun dp(v: Int) = WatchRoomUtils.dp(context, v)
 
+    private data class IncomingBubbleTheme(
+        val startColor: Int,
+        val centerColor: Int,
+        val endColor: Int,
+        val strokeColor: Int,
+        val nameColor: Int,
+        val avatarRingColor: Int
+    )
+
+    private val hostBubbleTheme = IncomingBubbleTheme(
+        startColor = Color.parseColor("#EB4A310B"),
+        centerColor = Color.parseColor("#E633210A"),
+        endColor = Color.parseColor("#E6211508"),
+        strokeColor = Color.parseColor("#8CFBBF24"),
+        nameColor = Color.parseColor("#FDE68A"),
+        avatarRingColor = Color.parseColor("#F59E0B")
+    )
+
+    private val participantThemes = listOf(
+        // Royal Sapphire
+        IncomingBubbleTheme(
+            startColor = Color.parseColor("#EB213D73"),
+            centerColor = Color.parseColor("#E6192C56"),
+            endColor = Color.parseColor("#E6131E3D"),
+            strokeColor = Color.parseColor("#7860A5FA"),
+            nameColor = Color.parseColor("#93C5FD"),
+            avatarRingColor = Color.parseColor("#60A5FA")
+        ),
+        // Deep Amethyst Violet
+        IncomingBubbleTheme(
+            startColor = Color.parseColor("#EB412475"),
+            centerColor = Color.parseColor("#E62E1957"),
+            endColor = Color.parseColor("#E61E113D"),
+            strokeColor = Color.parseColor("#78A78BFA"),
+            nameColor = Color.parseColor("#C4B5FD"),
+            avatarRingColor = Color.parseColor("#A78BFA")
+        ),
+        // Emerald Teal
+        IncomingBubbleTheme(
+            startColor = Color.parseColor("#EB124E48"),
+            centerColor = Color.parseColor("#E60E3939"),
+            endColor = Color.parseColor("#E60B282B"),
+            strokeColor = Color.parseColor("#7834D399"),
+            nameColor = Color.parseColor("#6EE7B7"),
+            avatarRingColor = Color.parseColor("#34D399")
+        ),
+        // Ocean Cyan
+        IncomingBubbleTheme(
+            startColor = Color.parseColor("#EB124769"),
+            centerColor = Color.parseColor("#E60E3450"),
+            endColor = Color.parseColor("#E60B243B"),
+            strokeColor = Color.parseColor("#7838BDF8"),
+            nameColor = Color.parseColor("#7DD3FC"),
+            avatarRingColor = Color.parseColor("#38BDF8")
+        ),
+        // Velvet Rose
+        IncomingBubbleTheme(
+            startColor = Color.parseColor("#EB5E1F4F"),
+            centerColor = Color.parseColor("#E644173B"),
+            endColor = Color.parseColor("#E62D102A"),
+            strokeColor = Color.parseColor("#78F472B6"),
+            nameColor = Color.parseColor("#F9A8D4"),
+            avatarRingColor = Color.parseColor("#F472B6")
+        )
+    )
+
+    private fun resolveIncomingTheme(senderKey: String, isHost: Boolean): IncomingBubbleTheme {
+        if (isHost) return hostBubbleTheme
+        val hash = senderKey.hashCode() and 0x7fffffff
+        return participantThemes[hash % participantThemes.size]
+    }
+
+    private fun buildIncomingBubbleDrawable(theme: IncomingBubbleTheme): GradientDrawable {
+        val rBig = dp(18).toFloat()
+        val rTail = dp(5).toFloat()
+        val isRtl = context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        return GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(theme.startColor, theme.centerColor, theme.endColor)
+        ).apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadii = if (isRtl) {
+                floatArrayOf(rBig, rBig, rBig, rBig, rBig, rBig, rTail, rTail)
+            } else {
+                floatArrayOf(rBig, rBig, rBig, rBig, rTail, rTail, rBig, rBig)
+            }
+            setStroke((dp(1) * 1.25f).toInt().coerceAtLeast(1), theme.strokeColor)
+        }
+    }
+
+    private fun buildAvatarRingDrawable(ringColor: Int): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.parseColor("#161B28"))
+            setStroke((dp(1) * 1.5f).toInt().coerceAtLeast(2), ringColor)
+        }
+    }
+
+    private fun buildHostPillDrawable(): GradientDrawable {
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(999).toFloat()
+            setColor(Color.parseColor("#38F59E0B"))
+            setStroke(dp(1), Color.parseColor("#88FBBF24"))
+        }
+    }
+
     inner class SystemVH(val root: FrameLayout, val tv: TextView) : RecyclerView.ViewHolder(root)
     inner class BubbleVH(
         val root: LinearLayout,
         val bubble: LinearLayout,
+        val headerRow: LinearLayout?,
         val tvSender: TextView,
+        val tvHostBadge: TextView?,
         val tvBody: TextView,
         val tvTime: TextView,
+        val avatarWrap: FrameLayout?,
         val tvAvatar: TextView?,
         val ivAvatar: ImageView?
     ) : RecyclerView.ViewHolder(root)
@@ -366,61 +476,99 @@ class ChatAdapter(
             layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(7) }
+            ).apply { bottomMargin = dp(8) }
         }
 
-        val maxBubbleWidth = (context.resources.displayMetrics.widthPixels * 0.72).toInt()
+        val maxBubbleWidth = (context.resources.displayMetrics.widthPixels * 0.74).toInt()
         val bubble = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(if (isMe) R.drawable.wt_bg_chat_bubble_me else R.drawable.wt_bg_chat_bubble_other)
-            setPadding(dp(12), dp(8), dp(12), dp(7))
+            setPadding(dp(14), dp(9), dp(14), dp(8))
+            elevation = dp(if (isMe) 4 else 3).toFloat()
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
 
+        var headerRow: LinearLayout? = null
+        var tvHostBadge: TextView? = null
         val tvSender = TextView(context).apply {
-            textSize = 11f
+            textSize = 11.5f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
-            maxWidth = maxBubbleWidth
-            setPadding(0, 0, 0, dp(2))
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         }
-        bubble.addView(tvSender)
+
+        if (!isMe) {
+            headerRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 0, 0, dp(3))
+            }
+            tvSender.maxWidth = (maxBubbleWidth * 0.72f).toInt()
+            tvHostBadge = TextView(context).apply {
+                text = context.getString(R.string.wt_participant_host)
+                setTextColor(Color.parseColor("#FDE68A"))
+                textSize = 9.5f
+                typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                background = buildHostPillDrawable()
+                setPadding(dp(7), dp(1), dp(7), dp(1))
+                visibility = View.GONE
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = dp(6) }
+            }
+            headerRow.addView(tvSender)
+            headerRow.addView(tvHostBadge)
+            bubble.addView(headerRow)
+        } else {
+            tvSender.visibility = View.GONE
+            bubble.addView(tvSender)
+        }
 
         val tvBody = TextView(context).apply {
-            setTextColor(Color.WHITE)
-            textSize = 13f
+            setTextColor(Color.parseColor("#F8FAFC"))
+            textSize = 13.5f
             typeface = fontRegular ?: Typeface.DEFAULT
+            setLineSpacing(dp(2).toFloat(), 1.0f)
             maxWidth = maxBubbleWidth
         }
 
         val tvTime = TextView(context).apply {
-            setTextColor(Color.parseColor(if (isMe) "#CCFFFFFF" else "#7E8BA3"))
+            setTextColor(Color.parseColor(if (isMe) "#D9FFFFFF" else "#B8CBD5E1"))
             textSize = 10f
+            typeface = fontRegular ?: Typeface.DEFAULT
             gravity = Gravity.END
-            setPadding(0, dp(3), 0, 0)
+            setPadding(0, dp(4), 0, 0)
         }
 
         bubble.addView(tvBody)
         bubble.addView(tvTime)
 
+        var avatarWrap: FrameLayout? = null
         var tvAvatar: TextView? = null
         var ivAvatar: ImageView? = null
         if (!isMe) {
-            val avatarWrap = FrameLayout(context).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(26), dp(26)).apply {
-                    marginStart = dp(6)
+            avatarWrap = FrameLayout(context).apply {
+                setPadding(dp(2), dp(2), dp(2), dp(2))
+                elevation = dp(3).toFloat()
+                layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply {
+                    marginStart = dp(7)
                     bottomMargin = dp(2)
                 }
             }
             tvAvatar = TextView(context).apply {
                 setBackgroundResource(R.drawable.wt_bg_avatar_circle)
                 setTextColor(Color.WHITE)
-                textSize = 10.5f
+                textSize = 11f
                 typeface = fontBold ?: Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
-                layoutParams = FrameLayout.LayoutParams(dp(26), dp(26))
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
             }
             ivAvatar = ImageView(context).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
@@ -431,7 +579,10 @@ class ChatAdapter(
                     }
                 }
                 clipToOutline = true
-                layoutParams = FrameLayout.LayoutParams(dp(26), dp(26))
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
             }
             avatarWrap.addView(tvAvatar)
             avatarWrap.addView(ivAvatar)
@@ -441,7 +592,7 @@ class ChatAdapter(
             row.addView(bubble)
         }
 
-        return BubbleVH(row, bubble, tvSender, tvBody, tvTime, tvAvatar, ivAvatar)
+        return BubbleVH(row, bubble, headerRow, tvSender, tvHostBadge, tvBody, tvTime, avatarWrap, tvAvatar, ivAvatar)
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
@@ -453,16 +604,23 @@ class ChatAdapter(
             val participant = participantLookup(m.senderId)
             val resolvedName = participant?.userName?.takeIf { it.isNotBlank() } ?: m.senderName
             val isHost = m.senderRole == "HOST" || participant?.role == "HOST"
-            val hostLabel = context.getString(R.string.wt_participant_host)
             val isMe = m.senderId == localUserId
 
             if (isMe) {
+                holder.headerRow?.visibility = View.GONE
                 holder.tvSender.visibility = View.GONE
                 holder.tvSender.text = ""
             } else {
+                val theme = resolveIncomingTheme(m.senderId.ifBlank { resolvedName }, isHost)
+                holder.bubble.background = buildIncomingBubbleDrawable(theme)
+                holder.avatarWrap?.background = buildAvatarRingDrawable(theme.avatarRingColor)
+
+                holder.headerRow?.visibility = View.VISIBLE
                 holder.tvSender.visibility = View.VISIBLE
-                holder.tvSender.text = if (isHost) "$resolvedName • $hostLabel" else resolvedName
-                holder.tvSender.setTextColor(Color.parseColor(if (isHost) "#FFD54F" else "#7DD3FC"))
+                holder.tvSender.text = resolvedName
+                holder.tvSender.setTextColor(theme.nameColor)
+                holder.tvHostBadge?.visibility = if (isHost) View.VISIBLE else View.GONE
+
                 if (holder.ivAvatar != null && holder.tvAvatar != null) {
                     val initChar = resolvedName.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "R" }
                     com.primeott.app.presentation.auth.AvatarStorageHelper.loadBase64OrRemoteAvatar(

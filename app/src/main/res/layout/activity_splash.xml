@@ -14,8 +14,8 @@
 
         <ImageView
             android:id="@+id/tvSplashLogoIcon"
-            android:layout_width="108dp"
-            android:layout_height="108dp"
+            android:layout_width="132dp"
+            android:layout_height="132dp"
             android:contentDescription="REYZO"
             android:scaleType="fitCenter"
             android:src="@drawable/reyzo_app_logo" />

@@ -98,6 +98,52 @@ object SessionManager {
         return role == "SUPER_ADMIN" || role == "ADMIN" || role == "MODERATOR"
     }
 
+    /**
+     * Compares two semantic version strings like "v3.1.1" and "3.1.0".
+     * Returns > 0 if [remote] is newer than [local], 0 if equal, < 0 if older.
+     */
+    fun compareSemVer(remote: String, local: String): Int {
+        val numRegex = Regex("\\d+")
+        val rParts = numRegex.findAll(remote.trim()).mapNotNull { it.value.toIntOrNull() }.toList()
+        val lParts = numRegex.findAll(local.trim()).mapNotNull { it.value.toIntOrNull() }.toList()
+        if (rParts.isEmpty() || lParts.isEmpty()) return 0
+        val maxLen = maxOf(rParts.size, lParts.size)
+        for (i in 0 until maxLen) {
+            val rv = rParts.getOrElse(i) { 0 }
+            val lv = lParts.getOrElse(i) { 0 }
+            if (rv != lv) return rv.compareTo(lv)
+        }
+        return 0
+    }
+
+    /**
+     * True only when Force Update is enabled AND the installed app versionCode is strictly lower
+     * than [MIN_VERSION_CODE], while never forcing a downgrade if [currentVersionName] is already
+     * strictly newer than [LATEST_VERSION_NAME].
+     */
+    fun needsForceUpdate(currentVersionCode: Int, currentVersionName: String): Boolean {
+        if (!FORCE_UPDATE) return false
+        if (MIN_VERSION_CODE <= 0 || currentVersionCode >= MIN_VERSION_CODE) return false
+        val latest = LATEST_VERSION_NAME.trim()
+        if (latest.isNotEmpty() && compareSemVer(currentVersionName, latest) > 0) {
+            return false
+        }
+        return true
+    }
+
+    /**
+     * Used by manual "Check for Updates" in Settings.
+     * Never reports an update when the installed version already matches or exceeds both
+     * [MIN_VERSION_CODE] and [LATEST_VERSION_NAME].
+     */
+    fun hasAvailableUpdate(currentVersionCode: Int, currentVersionName: String): Boolean {
+        val latest = LATEST_VERSION_NAME.trim()
+        val hasNewerName = latest.isNotEmpty() && compareSemVer(latest, currentVersionName) > 0
+        val hasNewerCode = MIN_VERSION_CODE > currentVersionCode &&
+            (latest.isEmpty() || compareSemVer(currentVersionName, latest) <= 0)
+        return hasNewerCode || hasNewerName
+    }
+
     const val CUSTOM_USER_AGENT = "IPTVSmartersPlayer"
 
     private fun prefs(context: Context) =

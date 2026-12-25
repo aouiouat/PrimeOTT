@@ -225,4 +225,27 @@
   - ترقية `PrimePlayerEngine.kt` و`LiveTvPlayerEngine.kt` بـ 3 محاولات إعادة اتصال تلقائية متدرجة (`1.8s -> 3.5s -> 6.0s`) مع `onReconnectStateChanged` و`retryCurrentSource()`، وربطها بالكامل في `PlayerActivity.kt`, `LiveTvFragment.kt`, `WatchRoomActivity.kt`, `ContentDetailActivity.kt`.
 - [x] **Release Build & Publish (`REYZO v3.1.0`, `versionCode = 23`):** رفع `versionCode = 23` و`versionName = "3.1.0"`، بناء `./gradlew assembleRelease` بنجاح (`BUILD SUCCESSFUL`)، التحقق من `aapt2 dump badging` وتوقيع الـ APK، ورفع `REYZO-v3.1.0.apk` على `apk-releases` + GitHub Release `v3.1.0`.
 
+---
+
+## REYZO v3.1.1 — Force-Update Loop Fix, Brand-New REYZO Logo Everywhere & Luxury Incoming Watch Room Chat Bubbles COMPLETED ✅
+- **Branch:** `cleanup/restructure`
+- **Current Version:** `v3.1.1` (`versionCode = 24`)
+- **Admin Panel URL (Cloudflare Pages):** https://reyzo-admin.pages.dev
+- **Unified Standalone API URL:** `https://reyzo-api.reyzo-app.workers.dev`
+- **APK Size:** `10.3 MB` (`10,763,682` bytes — `GOOGLE_WEB_CLIENT_ID` & standalone `reyzo-api` URL verified baked in)
+- **APK SHA-256:** `1909e55c7f8cf037d34654c2628aac31a065e5e85434704d382aa9566b0afa37`
+- **APK Signing SHA-1 (Debug Keystore):** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73`
+- **Direct APK Link (HTTP 200 — جاهز لـ `update_url`):** https://github.com/makhloufadel2002-dotcom/PrimeOTT/raw/v3.1.1/REYZO-v3.1.1.apk
+- **GitHub Release:** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/tag/v3.1.1
+- [x] **Fix 1 (Force-Update Infinite Loop & Auto-Resume Installer):**
+  - إضافة أعلام حالة صريحة (`isUpdateDialogShowing`, `isDownloadingUpdate`, `isAwaitingInstallPermission`, `isUpdateFlowActive()`) في `InAppUpdater.kt` و`MainActivity.kt` لمنع تكرار أو تكديس نافذة التحديث أثناء التحميل أو في `onResume()` أو عند كل نبضة `6s`.
+  - الاحتفاظ بملف الـ APK المُحمَّل وإعادة استخدامه تلقائياً، واستئناف التثبيت فور العودة من إعدادات `REQUEST_INSTALL_PACKAGES` (`resumePendingInstallIfAllowed`) دون إعادة التحميل أو فتح نافذة مكررة (مع دعم `ProfileSettingsActivity.onResume()` أيضاً).
+  - توحيد مقارنة الإصدارات في `SessionManager.kt` (`compareSemVer`, `needsForceUpdate`, `hasAvailableUpdate`) وتنظيف كاش إعدادات `/api/app/config` تلقائياً في `SmartCacheManager.init()` فور ترقية `BuildConfig.VERSION_CODE` لمنع بقاء أي علم تحديث قديم.
+- [x] **Feature 2 (Brand-New Official REYZO Logo Everywhere):**
+  - استبدال جميع أيقونات التطبيق (`mipmap-mdpi` حتى `mipmap-xxxhdpi` لـ `ic_launcher.png` و`ic_launcher_round.png`)، إضافة أيقونات أندرويد 8+ التكيفية (`mipmap-anydpi-v26/ic_launcher.xml`, `ic_launcher_round.xml`, `ic_launcher_foreground_reyzo.png`, `ic_launcher_background_reyzo.xml`)، وتحديث `drawable-nodpi/reyzo_app_logo.png`، بانر التلفاز `tv_banner_reyzo.xml`، شاشة البداية `activity_splash.xml`، تسجيل الدخول `activity_login_royal.xml`، الهيدر `fragment_home.xml`، والأيقونة الكبيرة للإشعارات الخارجية في `ReyzoNotificationCenter.kt`.
+- [x] **Feature 3 (Luxury Incoming Chat Bubbles in Watch Together Room):**
+  - ترقية `ChatAdapter` في `WatchRoomAdapters.kt` و`wt_bg_chat_bubble_other.xml` و`wt_bg_chat_bubble_me.xml`: استبدال الفقاعة الداكنة البسيطة بـ 5 تدرجات سينمائية فخمة متناسقة ومستقرة لكل مشارك (Sapphire / Amethyst / Emerald / Ocean Cyan / Velvet Rose) مع حدود مضيئة، حلقة لونية حول الصورة الشخصية، ذيل فقاعة متكيف مع RTL/LTR، وتصميم ملكي ذهبي مع شارة `HOST` خاصة بصاحب الغرفة.
+- [x] **Release Build & Publish (`REYZO v3.1.1`, `versionCode = 24`):** رفع `versionCode = 24` و`versionName = "3.1.1"`، بناء `./gradlew assembleRelease` بنجاح، التحقق من التوقيع والـ Manifest، ورفع `REYZO-v3.1.1.apk` على `apk-releases` + GitHub Release `v3.1.1`.
+
+
 
