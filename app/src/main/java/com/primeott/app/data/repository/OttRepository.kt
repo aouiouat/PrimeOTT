@@ -543,232 +543,27 @@ object OttRepository {
         imdbId: String,
         isSeries: Boolean = false,
         season: Int = 1,
-        episode: Int = 1
-    ): List<SubtitleTrack> = withContext(Dispatchers.IO) {
-        // Try the Panel subtitle API first; keep existing providers as fallback.
-        val panelSubs = runCatching {
-            val typeParam = if (isSeries) "tv" else "movie"
-            val query = buildString {
-                append("tmdb_id=").append(URLEncoder.encode(tmdbId, "UTF-8"))
-                append("&imdb_id=").append(URLEncoder.encode(imdbId.trim(), "UTF-8"))
-                append("&type=").append(typeParam)
-                append("&s=").append(season)
-                append("&e=").append(episode)
-            }
-            val apiUrl = "${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}/api/v2/subtitles?$query"
-            val raw = fastGet(apiUrl)
-            val json = JSONObject(raw)
-            val arr = json.optJSONArray("subtitles") ?: JSONArray()
-            val list = mutableListOf<SubtitleTrack>()
-            for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                val subUrl = obj.optString("url").trim()
-                if (subUrl.isEmpty()) continue
-                val langCode = normalizeLangCode(obj.optString("lang", "ar"))
-                list.add(
-                    SubtitleTrack(
-                        id = obj.optString("id", "panel_sub_$i"),
-                        languageCode = langCode,
-                        languageLabel = obj.optString("label", formatLangDisplayName(langCode, "Arabic")),
-                        releaseName = obj.optString("release", ""),
-                        url = subUrl
-                    )
-                )
-            }
-            list
-        }.getOrDefault(emptyList())
+        episode: Int = 1,
+        forceRefresh: Boolean = false
+    ): List<SubtitleTrack> = com.primeott.app.presentation.player.SubtitleEngine.fetchSubtitlesParallel(
+        tmdbId = tmdbId,
+        imdbId = imdbId,
+        isSeries = isSeries,
+        season = season,
+        episode = episode,
+        forceRefresh = forceRefresh
+    )
 
-        if (panelSubs.isNotEmpty()) return@withContext panelSubs
+    suspend fun downloadAndParseSubtitles(
+        track: SubtitleTrack,
+        headers: Map<String, String> = emptyMap()
+    ): List<SubtitleCue> = com.primeott.app.presentation.player.SubtitleEngine.downloadAndParseSubtitle(
+        track = track,
+        headers = headers
+    )
 
-        val tracks = ArrayList<SubtitleTrack>()
-
-        var resolvedImdbId = imdbId.trim()
-        if (resolvedImdbId.isEmpty()) {
-            try {
-                val type = if (isSeries) "tv" else "movie"
-                val extJson = JSONObject(fastGet("https://api.themoviedb.org/3/$type/$tmdbId/external_ids?api_key=$TMDB_API_KEY"))
-                resolvedImdbId = extJson.optString("imdb_id", "")
-            } catch (_: Exception) {}
-        }
-
-        val idsToQuery = mutableListOf(tmdbId)
-        if (resolvedImdbId.isNotEmpty()) idsToQuery.add(resolvedImdbId)
-
-        for (qId in idsToQuery) {
-            try {
-                val wyzieUrl = if (isSeries) {
-                    "https://sub.wyzie.ru/search?id=$qId&season=$season&episode=$episode"
-                } else {
-                    "https://sub.wyzie.ru/search?id=$qId"
-                }
-                val raw = fastGet(wyzieUrl)
-                if (raw.trim().startsWith("[")) {
-                    val arr = JSONArray(raw)
-                    for (i in 0 until minOf(arr.length(), 60)) {
-                        val o = arr.optJSONObject(i) ?: continue
-                        val subUrl = o.optString("url", "")
-                        if (subUrl.isEmpty()) continue
-                        val langCode = normalizeLangCode(o.optString("language", "en"))
-                        val display = formatLangDisplayName(langCode, o.optString("display", ""))
-                        val release = o.optString("release", "").ifEmpty {
-                            o.optString("source", "WEB-DL.1080p")
-                        }
-                        if (tracks.none { it.url == subUrl }) {
-                            tracks.add(
-                                SubtitleTrack(
-                                    id = o.optString("id", "wyzie_${qId}_$i"),
-                                    languageCode = langCode,
-                                    languageLabel = display,
-                                    releaseName = release,
-                                    url = subUrl
-                                )
-                            )
-                        }
-                    }
-                }
-            } catch (_: Exception) {}
-        }
-
-        if (resolvedImdbId.isNotEmpty()) {
-            try {
-                val cleanImdb = if (resolvedImdbId.startsWith("tt")) resolvedImdbId else "tt$resolvedImdbId"
-                val stremioOsUrl = if (isSeries) {
-                    "https://opensubtitles-v3.strem.io/subtitles/series/$cleanImdb:$season:$episode.json"
-                } else {
-                    "https://opensubtitles-v3.strem.io/subtitles/movie/$cleanImdb.json"
-                }
-                val raw = fastGet(stremioOsUrl)
-                if (raw.trim().startsWith("{")) {
-                    val root = JSONObject(raw)
-                    val subsArr = root.optJSONArray("subtitles") ?: JSONArray()
-                    for (i in 0 until minOf(subsArr.length(), 60)) {
-                        val o = subsArr.optJSONObject(i) ?: continue
-                        val subUrl = o.optString("url", "")
-                        if (subUrl.isEmpty()) continue
-                        val rawLang = o.optString("lang", "eng")
-                        val langCode = normalizeLangCode(rawLang)
-                        if (langCode !in listOf("ar", "en", "fr", "es", "tr")) continue
-                        val display = formatLangDisplayName(langCode, "")
-                        if (tracks.none { it.url == subUrl }) {
-                            tracks.add(
-                                SubtitleTrack(
-                                    id = o.optString("id", "osv3_$i"),
-                                    languageCode = langCode,
-                                    languageLabel = display,
-                                    releaseName = "WEB-DL.1080p.Synced.${langCode.uppercase(Locale.ROOT)}",
-                                    url = subUrl
-                                )
-                            )
-                        }
-                    }
-                }
-            } catch (_: Exception) {}
-        }
-
-        return@withContext tracks.sortedWith(
-            compareBy(
-                {
-                    when (it.languageCode) {
-                        "ar" -> 0
-                        "en" -> 1
-                        "fr" -> 2
-                        "es" -> 3
-                        "tr" -> 4
-                        else -> 5
-                    }
-                },
-                {
-                    val r = it.releaseName.lowercase(Locale.ROOT)
-                    when {
-                        r.contains("stream") || r.contains("auto") -> 0
-                        r.contains("web-dl") || r.contains("webdl") || r.contains("webrip") || r.contains("amzn") || r.contains("nf") -> 1
-                        r.contains("bluray") || r.contains("brrip") -> 3
-                        else -> 2
-                    }
-                }
-            )
-        )
-    }
-
-    private fun normalizeLangCode(raw: String): String {
-        val r = raw.lowercase(Locale.ROOT).trim()
-        return when {
-            r == "ara" || r.startsWith("ar") -> "ar"
-            r == "eng" || r.startsWith("en") -> "en"
-            r == "fre" || r == "fra" || r.startsWith("fr") -> "fr"
-            r == "spa" || r.startsWith("es") -> "es"
-            r == "tur" || r.startsWith("tr") -> "tr"
-            else -> r.take(2)
-        }
-    }
-
-    private fun formatLangDisplayName(code: String, fallback: String): String {
-        return when (code) {
-            "ar" -> "Arabic (العربية)"
-            "en" -> "English"
-            "fr" -> "French (Français)"
-            "es" -> "Spanish (Español)"
-            "tr" -> "Turkish (Türkçe)"
-            else -> fallback.ifEmpty { code.uppercase(Locale.ROOT) }
-        }
-    }
-
-    suspend fun downloadAndParseSubtitles(track: SubtitleTrack): List<SubtitleCue> = withContext(Dispatchers.IO) {
-        try {
-            val req = Request.Builder()
-                .url(track.url)
-                .header("User-Agent", "Mozilla/5.0 (Android 14; Mobile)")
-                .header("X-User-Agent", "TemporaryUserAgent")
-                .build()
-            okHttpClient.newCall(req).execute().use { res ->
-                val bytes = res.body?.bytes() ?: return@withContext emptyList()
-                val textContent = if (track.url.endsWith(".gz", true) || (bytes.size >= 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte())) {
-                    GZIPInputStream(ByteArrayInputStream(bytes)).bufferedReader(Charsets.UTF_8).readText()
-                } else {
-                    String(bytes, Charsets.UTF_8)
-                }
-                return@withContext parseSrtOrVttContent(textContent)
-            }
-        } catch (_: Exception) {
-            return@withContext emptyList()
-        }
-    }
-
-    fun parseSrtOrVttContent(raw: String): List<SubtitleCue> {
-        val cues = ArrayList<SubtitleCue>()
-        val normalized = raw.replace("\uFEFF", "").replace("\r\n", "\n").replace("\r", "\n")
-        val blocks = normalized.split(Regex("\n\\s*\n"))
-        val timeRegex = Regex("""(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{3})\s*-->\s*(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{3})""")
-
-        for (block in blocks) {
-            val lines = block.lines().map { it.trim() }.filter { it.isNotEmpty() }
-            val timeLineIdx = lines.indexOfFirst { timeRegex.containsMatchIn(it) }
-            if (timeLineIdx != -1) {
-                val match = timeRegex.find(lines[timeLineIdx]) ?: continue
-                val startH = match.groupValues[1].toLongOrNull() ?: 0L
-                val startM = match.groupValues[2].toLongOrNull() ?: 0L
-                val startS = match.groupValues[3].toLongOrNull() ?: 0L
-                val startMs = match.groupValues[4].padEnd(3, '0').take(3).toLongOrNull() ?: 0L
-
-                val endH = match.groupValues[5].toLongOrNull() ?: 0L
-                val endM = match.groupValues[6].toLongOrNull() ?: 0L
-                val endS = match.groupValues[7].toLongOrNull() ?: 0L
-                val endMs = match.groupValues[8].padEnd(3, '0').take(3).toLongOrNull() ?: 0L
-
-                val totalStart = (startH * 3600_000L) + (startM * 60_000L) + (startS * 1000L) + startMs
-                val totalEnd = (endH * 3600_000L) + (endM * 60_000L) + (endS * 1000L) + endMs
-
-                val textLines = lines.drop(timeLineIdx + 1)
-                if (textLines.isNotEmpty()) {
-                    val clean = cleanHtmlText(textLines.joinToString("\n"))
-                    if (clean.isNotEmpty()) {
-                        cues.add(SubtitleCue(totalStart, totalEnd, clean))
-                    }
-                }
-            }
-        }
-        return cues
-    }
+    fun parseSrtOrVttContent(raw: String): List<SubtitleCue> =
+        com.primeott.app.presentation.player.SubtitleEngine.parseSubtitleContent(raw)
 
     private val bgRefreshInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
     private val configRefreshInFlight = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -1095,9 +890,29 @@ object OttRepository {
     }
 
     fun toggleFavorite(channelId: String, context: Context? = null) {
-        if (favoriteChannelIds.contains(channelId)) favoriteChannelIds.remove(channelId)
-        else favoriteChannelIds.add(channelId)
+        context?.let { initFavorites(it) }
+        if (favoriteChannelIds.contains(channelId)) {
+            favoriteChannelIds.remove(channelId)
+            context?.let { SessionManager.removeFavoriteVod(it, channelId) }
+        } else {
+            favoriteChannelIds.add(channelId)
+        }
         context?.let { SessionManager.saveFavoriteIds(it, favoriteChannelIds) }
+    }
+
+    fun toggleFavoriteVod(vod: VodItem, context: Context): Boolean {
+        initFavorites(context)
+        val nowFav = if (favoriteChannelIds.contains(vod.id)) {
+            favoriteChannelIds.remove(vod.id)
+            SessionManager.removeFavoriteVod(context, vod.id)
+            false
+        } else {
+            favoriteChannelIds.add(vod.id)
+            SessionManager.saveFavoriteVod(context, vod)
+            true
+        }
+        SessionManager.saveFavoriteIds(context, favoriteChannelIds)
+        return nowFav
     }
 
     fun isChannelFavorite(channelId: String): Boolean = favoriteChannelIds.contains(channelId)

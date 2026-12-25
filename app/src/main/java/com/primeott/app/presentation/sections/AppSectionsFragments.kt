@@ -517,12 +517,14 @@ class HomeFragment : Fragment() {
         val sectionTitleTypeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
 
         binding.tvRecentHeader.typeface = sectionTitleTypeface
+        binding.tvFavoritesHeader.typeface = sectionTitleTypeface
         refreshAnnouncementBanner(binding)
         view.postDelayed({ _binding?.let { refreshAnnouncementBanner(it) } }, 1500L)
 
         binding.rvHomeChannels.layoutManager = LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false)
         binding.rvHomeSeries.layoutManager = LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false)
         binding.rvRecentWatched.layoutManager = LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false)
+        binding.rvHomeFavorites.layoutManager = LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false)
 
         binding.rvHomeChannels.adapter = PrimeSkeletonHelper.VodSkeletonAdapter(6, isGrid = false, isSeries = false)
         binding.rvHomeSeries.adapter = PrimeSkeletonHelper.VodSkeletonAdapter(6, isGrid = false, isSeries = false)
@@ -621,12 +623,19 @@ class HomeFragment : Fragment() {
         AnimUtils.attachPressBounce(binding.btnHeroFavorite)
 
         loadRecentHistorySection(binding)
+        loadFavoritesSection(binding)
 
         binding.recentHeaderRow.setOnClickListener {
             showWatchHistoryFullDialog()
         }
         binding.btnClearHistory.setOnClickListener {
             showWatchHistoryFullDialog()
+        }
+        binding.favHeaderRow.setOnClickListener {
+            showFavoritesFullDialog()
+        }
+        binding.btnSeeAllFavorites.setOnClickListener {
+            showFavoritesFullDialog()
         }
 
         binding.btnHomeSearch.setOnClickListener {
@@ -693,8 +702,11 @@ class HomeFragment : Fragment() {
             if (heroItems.isNotEmpty()) {
                 val realIdx = binding.heroViewPager.currentItem % heroItems.size
                 val vod = heroItems[realIdx]
-                OttRepository.toggleFavorite(vod.id, requireContext())
+                val nowFav = OttRepository.toggleFavoriteVod(vod, requireContext())
                 updateHeroFavoriteButtonIcon(binding)
+                loadFavoritesSection(binding)
+                val msg = if (nowFav) getString(R.string.fav_added) else getString(R.string.fav_removed)
+                Toast.makeText(requireContext(), msg, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -757,6 +769,9 @@ class HomeFragment : Fragment() {
         val isFav = OttRepository.isChannelFavorite(vod.id)
         binding.btnHeroFavorite.setImageResource(
             if (isFav) R.drawable.ic_heart_filled else R.drawable.ic_heart_outline
+        )
+        binding.btnHeroFavorite.setColorFilter(
+            if (isFav) Color.parseColor("#FF2E3B") else Color.WHITE
         )
     }
 
@@ -853,6 +868,7 @@ class HomeFragment : Fragment() {
     }
 
     private fun openVodDetail(vod: VodItem) {
+        com.primeott.app.data.repository.PrimeVodExtractor.prefetchForVod(vod)
         startActivity(Intent(requireContext(), ContentDetailActivity::class.java).apply {
             putExtra(ContentDetailActivity.EXTRA_VOD, vod)
         })
@@ -872,6 +888,7 @@ class HomeFragment : Fragment() {
             savedPositionMs = entry.positionMs,
             totalDurationMs = entry.durationMs
         )
+        com.primeott.app.data.repository.PrimeVodExtractor.prefetchForVod(vod)
         startActivity(Intent(requireContext(), ContentDetailActivity::class.java).apply {
             putExtra(ContentDetailActivity.EXTRA_VOD, vod)
         })
@@ -1173,11 +1190,73 @@ class HomeFragment : Fragment() {
         }
     }
 
+    private fun loadFavoritesSection(binding: FragmentHomeBinding) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val favList = withContext(Dispatchers.IO) {
+                OttRepository.initFavorites(requireContext())
+                SessionManager.getFavoriteVodList(requireContext())
+            }
+            if (favList.isEmpty()) {
+                binding.favHeaderRow.visibility = View.GONE
+                binding.rvHomeFavorites.visibility = View.GONE
+                return@launch
+            }
+            binding.favHeaderRow.visibility = View.VISIBLE
+            binding.rvHomeFavorites.visibility = View.VISIBLE
+            binding.rvHomeFavorites.adapter = VodGridAdapter(favList, isGrid = false) { vod ->
+                openVodDetail(vod)
+            }
+        }
+    }
+
+    private fun showFavoritesFullDialog() {
+        val ctx = requireContext()
+        val favList = SessionManager.getFavoriteVodList(ctx).toMutableList()
+        if (favList.isEmpty()) {
+            Toast.makeText(ctx, getString(R.string.fav_empty_list), Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val dialog = Dialog(ctx, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val root = layoutInflater.inflate(R.layout.dialog_see_all_grid, null, false)
+        root.background = com.primeott.app.FlixVisionStandardBgDrawable()
+
+        val btnBack = root.findViewById<ImageView>(R.id.btnSeeAllBack)
+        val tvHeader = root.findViewById<TextView>(R.id.tvSeeAllHeaderTitle)
+        val rvGrid = root.findViewById<RecyclerView>(R.id.rvSeeAllGrid)
+
+        tvHeader.text = getString(R.string.home_my_favorites)
+        btnBack.setOnClickListener { dialog.dismiss() }
+        rvGrid.layoutManager = GridLayoutManager(ctx, com.primeott.app.presentation.common.DeviceDisplayUtils.vodGridSpanCount(ctx))
+        rvGrid.adapter = VodGridAdapter(favList, isGrid = true) { vod ->
+            dialog.dismiss()
+            openVodDetail(vod)
+        }
+
+        dialog.setContentView(root)
+        applyTrueFullscreenDialog(dialog, root)
+        dialog.show()
+    }
+
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (!hidden) {
+            _binding?.let {
+                refreshAnnouncementBanner(it)
+                loadRecentHistorySection(it)
+                loadFavoritesSection(it)
+                updateHeroFavoriteButtonIcon(it)
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         _binding?.let {
             refreshAnnouncementBanner(it)
             loadRecentHistorySection(it)
+            loadFavoritesSection(it)
             updateHeroFavoriteButtonIcon(it)
         }
     }
@@ -1452,6 +1531,7 @@ class VodFragment : Fragment() {
         }
 
         val gridAdapter = VodGridAdapter(catalogList, isGrid = true) { vod ->
+            com.primeott.app.data.repository.PrimeVodExtractor.prefetchForVod(vod)
             startActivity(Intent(ctx, ContentDetailActivity::class.java).apply {
                 putExtra(ContentDetailActivity.EXTRA_VOD, vod)
             })
@@ -1490,6 +1570,20 @@ class VodFragment : Fragment() {
             catalogList.clear()
             usedInitialPages.clear()
             gridAdapter.resetAnimationTracking()
+
+            if (selectedGenreCode == "FAVORITES") {
+                binding.rvVodGrid.adapter = gridAdapter
+                val favItems = SessionManager.getFavoriteVodList(ctx).filter { it.isSeries == isSeries }
+                if (favItems.isNotEmpty()) {
+                    catalogList.addAll(favItems)
+                    gridAdapter.notifyItemRangeInserted(0, favItems.size)
+                    syncFirstItemAmbientColor(favItems.firstOrNull())
+                } else {
+                    Toast.makeText(ctx, getString(R.string.fav_empty_list), Toast.LENGTH_SHORT).show()
+                }
+                isLoadingMore = false
+                return
+            }
 
             binding.rvVodGrid.adapter = PrimeSkeletonHelper.VodSkeletonAdapter(
                 itemCountToShow = 12,
@@ -1539,7 +1633,7 @@ class VodFragment : Fragment() {
         }
 
         fun loadNextCatalogPage() {
-            if (isLoadingMore) return
+            if (isLoadingMore || selectedGenreCode == "FAVORITES") return
             isLoadingMore = true
             while (usedInitialPages.contains(currentPage)) {
                 currentPage++
@@ -1565,9 +1659,11 @@ class VodFragment : Fragment() {
             }
         }
 
+        val favChipTitle = "♥ ${getString(R.string.profile_stat_favorites)}"
         val genres = if (isSeries) {
             listOf(
                 "ALL" to "All",
+                "FAVORITES" to favChipTitle,
                 "10759" to "Action & Adventure",
                 "16" to "Animation",
                 "35" to "Comedy",
@@ -1583,6 +1679,7 @@ class VodFragment : Fragment() {
         } else {
             listOf(
                 "ALL" to "All",
+                "FAVORITES" to favChipTitle,
                 "28" to "Action",
                 "12" to "Adventure",
                 "16" to "Animation",
@@ -1637,6 +1734,7 @@ class VodFragment : Fragment() {
                 scope = viewLifecycleOwner.lifecycleScope,
                 filterType = if (isSeries) "SERIES" else "MOVIES"
             ) { vod ->
+                com.primeott.app.data.repository.PrimeVodExtractor.prefetchForVod(vod)
                 startActivity(Intent(ctx, ContentDetailActivity::class.java).apply {
                     putExtra(ContentDetailActivity.EXTRA_VOD, vod)
                 })

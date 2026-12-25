@@ -63,7 +63,7 @@
             android:textSize="13sp" />
     </LinearLayout>
 
-    <!-- القسم 1: قائمة اللغات المتوفرة (نظيفة بدون WEB-DL...) -->
+    <!-- القسم 1: قائمة اللغات المتوفرة -->
     <LinearLayout
         android:id="@+id/tracksPanel"
         android:layout_width="match_parent"
@@ -100,7 +100,7 @@
                 android:gravity="center"
                 android:paddingHorizontal="12dp"
                 android:paddingVertical="6dp"
-                android:text="+ Local File"
+                android:text="+ Local SRT / VTT"
                 android:textColor="#FFFFFF"
                 android:textSize="11.5sp" />
 
@@ -132,7 +132,7 @@
         <ScrollView
             android:id="@+id/tracksScroll"
             android:layout_width="match_parent"
-            android:layout_height="180dp">
+            android:layout_height="200dp">
 
             <LinearLayout
                 android:id="@+id/tracksContainer"
@@ -142,160 +142,241 @@
         </ScrollView>
     </LinearLayout>
 
-    <!-- القسم 2: إعدادات الحجم والخلفية ومكان الترجمة (رفع/إنزال) والمزامنة -->
-    <LinearLayout
-        android:id="@+id/settingsPanel"
+    <!-- القسم 2: المعاينة الحية + الحجم + اللون + الخلفية + الموقع + المزامنة الدقيقة -->
+    <ScrollView
+        android:id="@+id/settingsScrollWrapper"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingHorizontal="2dp"
-        android:paddingVertical="4dp"
-        android:visibility="gone">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="@font/product_sans_bold"
-            android:paddingBottom="6dp"
-            android:text="FONT SIZE"
-            android:textColor="#94A3B8"
-            android:textSize="10.5sp" />
+        android:scrollbars="none">
 
         <LinearLayout
-            android:id="@+id/sizeOptionsRow"
+            android:id="@+id/settingsPanel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginBottom="10dp"
-            android:orientation="horizontal" />
+            android:orientation="vertical"
+            android:paddingHorizontal="2dp"
+            android:paddingVertical="4dp"
+            android:visibility="gone">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="@font/product_sans_bold"
-            android:paddingBottom="6dp"
-            android:text="TEXT BACKGROUND STYLE"
-            android:textColor="#94A3B8"
-            android:textSize="10.5sp" />
+            <!-- معاينة حية لمظهر الترجمة -->
+            <FrameLayout
+                android:id="@+id/subtitlePreviewBox"
+                android:layout_width="match_parent"
+                android:layout_height="62dp"
+                android:layout_marginBottom="10dp"
+                android:padding="6dp">
 
-        <LinearLayout
-            android:id="@+id/bgOptionsRow"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="10dp"
-            android:orientation="horizontal" />
-
-        <!-- التحكم في رفع وإنزال مكان الترجمة على الشاشة -->
-        <LinearLayout
-            android:id="@+id/positionRow"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="8dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="7dp">
+                <TextView
+                    android:id="@+id/tvSubtitlePreview"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:gravity="center"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="3dp"
+                    android:text="معاينة الترجمة • Subtitle Preview"
+                    android:textColor="#FFFFFF"
+                    android:textDirection="anyRtl"
+                    android:textSize="16sp" />
+            </FrameLayout>
 
             <TextView
-                android:id="@+id/tvPositionStatus"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:fontFamily="@font/product_sans_bold"
-                android:text="Position: +0dp"
-                android:textColor="#FFFFFF"
-                android:textSize="12sp" />
-
-            <TextView
-                android:id="@+id/btnSubPosDown"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:fontFamily="@font/product_sans_bold"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="5dp"
-                android:text="Down ↓"
-                android:textColor="#FFFFFF"
-                android:textSize="11.5sp" />
-
-            <TextView
-                android:id="@+id/btnSubPosReset"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:fontFamily="@font/product_sans_bold"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="5dp"
-                android:text="Reset"
-                android:textColor="#0E1015"
-                android:textSize="11.5sp" />
-
-            <TextView
-                android:id="@+id/btnSubPosUp"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/product_sans_bold"
+                android:paddingBottom="5dp"
+                android:text="FONT SIZE"
+                android:textColor="#94A3B8"
+                android:textSize="10sp" />
+
+            <LinearLayout
+                android:id="@+id/sizeOptionsRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="9dp"
+                android:orientation="horizontal" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/product_sans_bold"
+                android:paddingBottom="5dp"
+                android:text="TEXT COLOR"
+                android:textColor="#94A3B8"
+                android:textSize="10sp" />
+
+            <LinearLayout
+                android:id="@+id/colorOptionsRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="9dp"
+                android:orientation="horizontal" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/product_sans_bold"
+                android:paddingBottom="5dp"
+                android:text="BACKGROUND STYLE"
+                android:textColor="#94A3B8"
+                android:textSize="10sp" />
+
+            <LinearLayout
+                android:id="@+id/bgOptionsRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="9dp"
+                android:orientation="horizontal" />
+
+            <!-- التحكم في رفع وإنزال مكان الترجمة -->
+            <LinearLayout
+                android:id="@+id/positionRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
                 android:paddingHorizontal="10dp"
-                android:paddingVertical="5dp"
-                android:text="Up ↑"
-                android:textColor="#FFFFFF"
-                android:textSize="11.5sp" />
+                android:paddingVertical="7dp">
+
+                <TextView
+                    android:id="@+id/tvPositionStatus"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:text="Position: +0dp"
+                    android:textColor="#FFFFFF"
+                    android:textSize="11.5sp" />
+
+                <TextView
+                    android:id="@+id/btnSubPosDown"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="5dp"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:paddingHorizontal="9dp"
+                    android:paddingVertical="5dp"
+                    android:text="Down ↓"
+                    android:textColor="#FFFFFF"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/btnSubPosReset"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="5dp"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:paddingHorizontal="9dp"
+                    android:paddingVertical="5dp"
+                    android:text="Reset"
+                    android:textColor="#0E1015"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/btnSubPosUp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:paddingHorizontal="9dp"
+                    android:paddingVertical="5dp"
+                    android:text="Up ↑"
+                    android:textColor="#FFFFFF"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <!-- التحكم الدقيق في مزامنة توقيت الترجمة (-0.5s / -0.1s / Reset / +0.1s / +0.5s) -->
+            <LinearLayout
+                android:id="@+id/syncRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="7dp">
+
+                <TextView
+                    android:id="@+id/tvSyncStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="6dp"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:text="Sync Offset: +0.0s"
+                    android:textColor="#FFFFFF"
+                    android:textSize="11.5sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btnMinusHalf"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:gravity="center"
+                        android:paddingVertical="5dp"
+                        android:text="-0.5s"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/btnMinusFine"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:gravity="center"
+                        android:paddingVertical="5dp"
+                        android:text="-0.1s"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/btnResetSync"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:gravity="center"
+                        android:paddingVertical="5dp"
+                        android:text="0.0s"
+                        android:textColor="#0E1015"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/btnPlusFine"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="4dp"
+                        android:layout_weight="1"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:gravity="center"
+                        android:paddingVertical="5dp"
+                        android:text="+0.1s"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/btnPlusHalf"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:gravity="center"
+                        android:paddingVertical="5dp"
+                        android:text="+0.5s"
+                        android:textColor="#FFFFFF"
+                        android:textSize="11sp" />
+                </LinearLayout>
+            </LinearLayout>
         </LinearLayout>
-
-        <!-- التحكم في مزامنة توقيت الترجمة -->
-        <LinearLayout
-            android:id="@+id/syncRow"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="7dp">
-
-            <TextView
-                android:id="@+id/tvSyncStatus"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:fontFamily="@font/product_sans_bold"
-                android:text="Offset: +0.0s"
-                android:textColor="#FFFFFF"
-                android:textSize="12sp" />
-
-            <TextView
-                android:id="@+id/btnMinusHalf"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:fontFamily="@font/product_sans_bold"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="5dp"
-                android:text="-0.5s"
-                android:textColor="#FFFFFF"
-                android:textSize="11.5sp" />
-
-            <TextView
-                android:id="@+id/btnResetSync"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:fontFamily="@font/product_sans_bold"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="5dp"
-                android:text="Reset"
-                android:textColor="#0E1015"
-                android:textSize="11.5sp" />
-
-            <TextView
-                android:id="@+id/btnPlusHalf"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:fontFamily="@font/product_sans_bold"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="5dp"
-                android:text="+0.5s"
-                android:textColor="#FFFFFF"
-                android:textSize="11.5sp" />
-        </LinearLayout>
-    </LinearLayout>
+    </ScrollView>
 
 </LinearLayout>

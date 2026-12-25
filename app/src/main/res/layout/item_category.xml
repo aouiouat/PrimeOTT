@@ -1,40 +1,50 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/categoryRoot"
-    android:layout_width="match_parent"
-    android:layout_height="52dp"
-    android:layout_marginVertical="2dp"
+    android:layout_width="wrap_content"
+    android:layout_height="38dp"
+    android:layout_marginEnd="8dp"
+    android:background="@drawable/live_bg_cat_pill"
     android:gravity="center_vertical"
-    android:layoutDirection="ltr"
     android:orientation="horizontal"
-    android:paddingEnd="8dp">
+    android:paddingStart="6dp"
+    android:paddingEnd="12dp">
 
-    <View
-        android:id="@+id/selectedIndicatorBar"
-        android:layout_width="3dp"
-        android:layout_height="24dp"
-        android:layout_marginStart="6dp"
-        android:background="#E50914"
-        android:visibility="invisible" />
+    <FrameLayout
+        android:id="@+id/catIconWrap"
+        android:layout_width="26dp"
+        android:layout_height="26dp"
+        android:background="@drawable/live_bg_logo_box"
+        android:padding="2dp">
 
-    <ImageView
-        android:id="@+id/ivCategoryIcon"
-        android:layout_width="30dp"
-        android:layout_height="30dp"
-        android:layout_marginStart="8dp"
-        android:background="@drawable/bg_search_box_dark"
-        android:scaleType="centerCrop"
-        android:src="@drawable/ic_header_packages" />
+        <ImageView
+            android:id="@+id/ivCategoryIcon"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerCrop"
+            android:src="@drawable/ic_header_packages" />
+    </FrameLayout>
 
     <TextView
         android:id="@+id/tvCategoryName"
-        android:layout_width="match_parent"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
-        android:ellipsize="end"
+        android:layout_marginStart="8dp"
+        android:fontFamily="@font/product_sans_bold"
         android:maxLines="1"
+        android:singleLine="true"
         android:text="beIN SPORTS"
-        android:textColor="#F1F5F9"
-        android:textSize="14sp" />
+        android:textColor="#E2E8F0"
+        android:textSize="12.5sp" />
+
+    <TextView
+        android:id="@+id/tvCategoryCount"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:fontFamily="@font/product_sans_bold"
+        android:textColor="#94A3B8"
+        android:textSize="10.5sp"
+        android:visibility="gone" />
 
 </LinearLayout>

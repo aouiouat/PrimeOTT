@@ -206,7 +206,7 @@ class PlayerActivity : AppCompatActivity() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val target = request?.url?.toString() ?: return true
                 // السماح فقط بنطاقات مشغلات الفيديو الرسمية وحظر أي نافذة إعلانية منبثقة
-                val allowed = listOf("vidsrc", "vidlink", "multiembed", "autoembed", " cloudnestra", "tmstr", "rabbitstream", "megacloud")
+                val allowed = listOf("vidsrc", "vidlink", "multiembed", "autoembed", "cloudnestra", "tmstr", "rabbitstream", "megacloud")
                 return !allowed.any { target.contains(it, ignoreCase = true) }
             }
 
@@ -245,8 +245,7 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         binding.btnBack.setOnClickListener {
-            resetAutoHideTimer()
-            showServersQualityDialog()
+            finish()
         }
 
         binding.btnExitFullscreen.setOnClickListener { finish() }
@@ -268,6 +267,7 @@ class PlayerActivity : AppCompatActivity() {
             binding.btnPlayPause,
             binding.btnSwitchServer,
             binding.btnQualityBadge,
+            binding.btnAudioTrack,
             binding.btnAspectRatio,
             binding.btnWatchPartyFull
         ).forEach { ctrl ->
@@ -291,7 +291,7 @@ class PlayerActivity : AppCompatActivity() {
 
         binding.btnAudioTrack.setOnClickListener {
             resetAutoHideTimer()
-            Toast.makeText(this, getString(R.string.player_default_audio), Toast.LENGTH_SHORT).show()
+            showAudioTracksDialog()
         }
 
         binding.btnWatchPartyFull.setOnClickListener {
@@ -462,6 +462,69 @@ class PlayerActivity : AppCompatActivity() {
             row.addView(labelTv)
             row.addView(checkTv)
             root.addView(row)
+        }
+
+        dialog.setContentView(root)
+        dialog.show()
+        dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
+    private fun showAudioTracksDialog() {
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        val widthPx = (310 * resources.displayMetrics.density).toInt()
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_servers_dialog_card)
+            setPadding(48, 36, 48, 28)
+            layoutParams = ViewGroup.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+
+        val titleView = TextView(this).apply {
+            text = getString(R.string.player_audio_title)
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            setPadding(0, 0, 0, 24)
+        }
+        root.addView(titleView)
+
+        val tracks = playerEngine.getAvailableAudioTracks()
+        if (tracks.isEmpty()) {
+            root.addView(TextView(this).apply {
+                text = "✓  Default Audio"
+                textSize = 15.5f
+                setTextColor(Color.parseColor("#FF2A2A"))
+                setPadding(12, 20, 12, 20)
+                setOnClickListener { dialog.dismiss() }
+            })
+        } else {
+            tracks.forEach { tr ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(12, 22, 12, 22)
+                    setOnClickListener {
+                        playerEngine.selectAudioTrack(tr)
+                        dialog.dismiss()
+                    }
+                }
+                row.addView(TextView(this).apply {
+                    text = tr.label
+                    textSize = 15.5f
+                    setTextColor(if (tr.isSelected) Color.parseColor("#FF2A2A") else Color.WHITE)
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                if (tr.isSelected) {
+                    row.addView(TextView(this).apply {
+                        text = "✓"
+                        textSize = 17f
+                        setTextColor(Color.parseColor("#FF2A2A"))
+                    })
+                }
+                root.addView(row)
+            }
         }
 
         dialog.setContentView(root)

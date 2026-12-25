@@ -19,6 +19,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
@@ -27,14 +28,20 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.res.ResourcesCompat
 import androidx.fragment.app.Fragment
+import com.bumptech.glide.Glide
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.primeott.app.R
 import com.primeott.app.core.AppConfig
 import com.primeott.app.data.remote.SessionManager
 import com.primeott.app.data.repository.OttRepository
+import com.primeott.app.data.repository.PrimeVodExtractor
+import com.primeott.app.domain.model.VodItem
+import com.primeott.app.presentation.detail.ContentDetailActivity
 import com.primeott.app.presentation.friends.FriendsBottomSheet
 import com.primeott.app.presentation.friends.FriendsManager
+import com.primeott.app.presentation.player.DownloadStatus
+import com.primeott.app.presentation.player.MovieDownloadManager
 import com.primeott.app.presentation.watch.WatchRoomUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -227,6 +234,7 @@ object ProfileSettingsBinder {
         val tvSubNotifPrefs = rootView.findViewById<TextView>(R.id.tvSubNotifPrefs)
         val tvSubPlayback = rootView.findViewById<TextView>(R.id.tvSubPlayback)
         val tvSubAudio = rootView.findViewById<TextView>(R.id.tvSubAudio)
+        val tvSubDownloads = rootView.findViewById<TextView>(R.id.tvSubDownloads)
         val tvSubLang = rootView.findViewById<TextView>(R.id.tvSubLang)
         val tvSubSupport = rootView.findViewById<TextView>(R.id.tvSubSupport)
 
@@ -334,6 +342,17 @@ object ProfileSettingsBinder {
             // Refresh live stats & setting subtitles
             tvStatFav?.text = "${SessionManager.getFavoriteIds(hostContext).size}"
             tvStatHistory?.text = "${SessionManager.getWatchHistoryList(hostContext).size}"
+
+            val dlRecords = SessionManager.getDownloadedMovies(hostContext)
+                .filter { MovieDownloadManager.isRecordPlayable(hostContext, it) }
+            val activeDlCount = MovieDownloadManager.activeDownloads.value.values.count {
+                it.status == DownloadStatus.PREPARING || it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.MERGING
+            }
+            tvSubDownloads?.text = when {
+                activeDlCount > 0 -> "${hostContext.getString(R.string.dl_in_progress_short)} ($activeDlCount) • ${dlRecords.size}"
+                dlRecords.isNotEmpty() -> "${dlRecords.size} • ${hostContext.getString(R.string.dl_ready_offline)}"
+                else -> hostContext.getString(R.string.profile_sec_downloads_sub)
+            }
 
             val qIdx = acc?.optInt("prefQualityIdx", 0) ?: 0
             val qFull = when (qIdx) {
@@ -956,6 +975,325 @@ object ProfileSettingsBinder {
             )
 
             sheet.show()
+        }
+
+        // Favorites Sheet (Movies & Series with Posters + Open / Remove)
+        rootView.findViewById<View>(R.id.tileQuickFavorites)?.apply {
+            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
+                view = this,
+                scaleOnFocus = 1.04f,
+                cornerRadiusDp = 12f,
+                makeFocusable = true
+            )
+            setOnClickListener {
+                val (sheet, root) = createStyledSheet(hostContext)
+                addSheetHeader(root, hostContext.getString(R.string.home_my_favorites))
+                val scroll = ScrollView(hostContext).apply {
+                    isVerticalScrollBarEnabled = false
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                }
+                val listCol = LinearLayout(hostContext).apply { orientation = LinearLayout.VERTICAL }
+                scroll.addView(listCol)
+                root.addView(scroll)
+
+                fun renderFavorites() {
+                    listCol.removeAllViews()
+                    val favs = SessionManager.getFavoriteVodList(hostContext)
+                    if (favs.isEmpty()) {
+                        listCol.addView(TextView(hostContext).apply {
+                            text = hostContext.getString(R.string.fav_empty_list)
+                            setTextColor(Color.parseColor("#94A3B8"))
+                            textSize = 13.5f
+                            typeface = fontRegular ?: Typeface.DEFAULT
+                            gravity = Gravity.CENTER
+                            setPadding(dp(12), dp(24), dp(12), dp(24))
+                        })
+                        return
+                    }
+                    favs.forEach { vod ->
+                        val row = LinearLayout(hostContext).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            setBackgroundResource(R.drawable.wt_bg_glass_card)
+                            setPadding(dp(10), dp(10), dp(10), dp(10))
+                            layoutParams = LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT
+                            ).apply { bottomMargin = dp(8) }
+                        }
+                        val ivPoster = ImageView(hostContext).apply {
+                            scaleType = ImageView.ScaleType.CENTER_CROP
+                            layoutParams = LinearLayout.LayoutParams(dp(46), dp(64)).apply { marginEnd = dp(12) }
+                        }
+                        if (vod.posterUrl.isNotBlank()) {
+                            Glide.with(hostContext).load(vod.posterUrl).centerCrop().into(ivPoster)
+                        }
+                        val infoCol = LinearLayout(hostContext).apply {
+                            orientation = LinearLayout.VERTICAL
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        }
+                        infoCol.addView(TextView(hostContext).apply {
+                            text = vod.title
+                            setTextColor(Color.WHITE)
+                            textSize = 14f
+                            maxLines = 1
+                            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                        })
+                        infoCol.addView(TextView(hostContext).apply {
+                            text = "${if (vod.isSeries) "TV" else "Film"}  •  ${vod.year}  •  ★ ${vod.rating}"
+                            setTextColor(Color.parseColor("#94A3B8"))
+                            textSize = 11.5f
+                            typeface = fontRegular ?: Typeface.DEFAULT
+                            setPadding(0, dp(3), 0, 0)
+                        })
+                        val btnRemove = TextView(hostContext).apply {
+                            text = "✕"
+                            setTextColor(Color.parseColor("#FF6B73"))
+                            textSize = 14f
+                            gravity = Gravity.CENTER
+                            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+                            setOnClickListener {
+                                OttRepository.toggleFavoriteVod(vod, hostContext)
+                                refreshProfileHeader()
+                                renderFavorites()
+                            }
+                        }
+                        row.addView(ivPoster)
+                        row.addView(infoCol)
+                        row.addView(btnRemove)
+                        row.setOnClickListener {
+                            sheet.dismiss()
+                            PrimeVodExtractor.prefetchForVod(vod)
+                            hostContext.startActivity(Intent(hostContext, ContentDetailActivity::class.java).apply {
+                                putExtra(ContentDetailActivity.EXTRA_VOD, vod)
+                            })
+                        }
+                        listCol.addView(row)
+                    }
+                }
+                renderFavorites()
+                sheet.show()
+            }
+        }
+
+        // Watch History Sheet
+        rootView.findViewById<View>(R.id.tileQuickHistory)?.apply {
+            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
+                view = this,
+                scaleOnFocus = 1.04f,
+                cornerRadiusDp = 12f,
+                makeFocusable = true
+            )
+            setOnClickListener {
+                val (sheet, root) = createStyledSheet(hostContext)
+                addSheetHeader(root, hostContext.getString(R.string.home_continue_watching))
+                val scroll = ScrollView(hostContext).apply { isVerticalScrollBarEnabled = false }
+                val listCol = LinearLayout(hostContext).apply { orientation = LinearLayout.VERTICAL }
+                scroll.addView(listCol)
+                root.addView(scroll)
+
+                val history = SessionManager.getWatchHistoryList(hostContext)
+                if (history.isEmpty()) {
+                    listCol.addView(TextView(hostContext).apply {
+                        text = hostContext.getString(R.string.live_empty_recent)
+                        setTextColor(Color.parseColor("#94A3B8"))
+                        textSize = 13.5f
+                        gravity = Gravity.CENTER
+                        setPadding(dp(12), dp(24), dp(12), dp(24))
+                    })
+                } else {
+                    history.take(25).forEach { entry ->
+                        val vod = VodItem(
+                            id = entry.id,
+                            title = entry.title,
+                            category = if (entry.isSeries) "Series" else "Movie",
+                            rating = entry.rating,
+                            year = entry.year,
+                            posterUrl = entry.posterUrl,
+                            backdropUrl = entry.backdropUrl,
+                            streamUrls = emptyList(),
+                            isSeries = entry.isSeries,
+                            savedPositionMs = entry.positionMs,
+                            totalDurationMs = entry.durationMs
+                        )
+                        listCol.addView(makeSheetOption("▶  ${entry.title}  (${entry.year})") {
+                            sheet.dismiss()
+                            PrimeVodExtractor.prefetchForVod(vod)
+                            hostContext.startActivity(Intent(hostContext, ContentDetailActivity::class.java).apply {
+                                putExtra(ContentDetailActivity.EXTRA_VOD, vod)
+                            })
+                        })
+                    }
+                }
+                sheet.show()
+            }
+        }
+
+        // Downloads Manager Sheet (Active Downloads + Play Offline + Delete)
+        rootView.findViewById<View>(R.id.cardSectionDownloads)?.apply {
+            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
+                view = this,
+                scaleOnFocus = 1.02f,
+                cornerRadiusDp = 12f,
+                makeFocusable = true
+            )
+            setOnClickListener {
+                val (sheet, root) = createStyledSheet(hostContext)
+                addSheetHeader(root, hostContext.getString(R.string.profile_sec_downloads))
+                val scroll = ScrollView(hostContext).apply { isVerticalScrollBarEnabled = false }
+                val listCol = LinearLayout(hostContext).apply { orientation = LinearLayout.VERTICAL }
+                scroll.addView(listCol)
+                root.addView(scroll)
+
+                fun renderDownloads() {
+                    listCol.removeAllViews()
+                    val activeList = MovieDownloadManager.activeDownloads.value.values.filter {
+                        it.status == DownloadStatus.PREPARING || it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.MERGING
+                    }
+                    val savedList = SessionManager.getDownloadedMovies(hostContext)
+                        .filter { MovieDownloadManager.isRecordPlayable(hostContext, it) }
+
+                    if (activeList.isEmpty() && savedList.isEmpty()) {
+                        listCol.addView(TextView(hostContext).apply {
+                            text = hostContext.getString(R.string.dl_empty_list)
+                            setTextColor(Color.parseColor("#94A3B8"))
+                            textSize = 13.5f
+                            typeface = fontRegular ?: Typeface.DEFAULT
+                            gravity = Gravity.CENTER
+                            setPadding(dp(12), dp(24), dp(12), dp(24))
+                        })
+                        return
+                    }
+
+                    activeList.forEach { dl ->
+                        val row = LinearLayout(hostContext).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            setBackgroundResource(R.drawable.wt_bg_feature_crimson)
+                            setPadding(dp(14), dp(12), dp(12), dp(12))
+                            layoutParams = LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT
+                            ).apply { bottomMargin = dp(8) }
+                        }
+                        val info = LinearLayout(hostContext).apply {
+                            orientation = LinearLayout.VERTICAL
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        }
+                        info.addView(TextView(hostContext).apply {
+                            text = dl.title
+                            setTextColor(Color.WHITE)
+                            textSize = 13.5f
+                            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                        })
+                        info.addView(TextView(hostContext).apply {
+                            val sizePart = if (dl.downloadedBytes > 0L) " • ${MovieDownloadManager.formatBytes(dl.downloadedBytes)}" else ""
+                            text = "${dl.qualityLabel} • ${dl.progressPercent}%$sizePart"
+                            setTextColor(Color.parseColor("#FCA5A5"))
+                            textSize = 11.5f
+                            typeface = fontRegular ?: Typeface.DEFAULT
+                        })
+                        val btnCancel = TextView(hostContext).apply {
+                            text = hostContext.getString(R.string.common_cancel)
+                            setTextColor(Color.WHITE)
+                            textSize = 12f
+                            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                            setPadding(dp(10), dp(6), dp(10), dp(6))
+                            setOnClickListener {
+                                MovieDownloadManager.cancelDownload(dl.key)
+                                refreshProfileHeader()
+                                renderDownloads()
+                            }
+                        }
+                        row.addView(info)
+                        row.addView(btnCancel)
+                        listCol.addView(row)
+                    }
+
+                    savedList.forEach { rec ->
+                        val row = LinearLayout(hostContext).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            setBackgroundResource(R.drawable.wt_bg_glass_card)
+                            setPadding(dp(10), dp(10), dp(10), dp(10))
+                            layoutParams = LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT
+                            ).apply { bottomMargin = dp(8) }
+                        }
+                        val ivPoster = ImageView(hostContext).apply {
+                            scaleType = ImageView.ScaleType.CENTER_CROP
+                            layoutParams = LinearLayout.LayoutParams(dp(46), dp(64)).apply { marginEnd = dp(12) }
+                        }
+                        if (rec.posterUrl.isNotBlank()) {
+                            Glide.with(hostContext).load(rec.posterUrl).centerCrop().into(ivPoster)
+                        }
+                        val info = LinearLayout(hostContext).apply {
+                            orientation = LinearLayout.VERTICAL
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        }
+                        info.addView(TextView(hostContext).apply {
+                            text = rec.title
+                            setTextColor(Color.WHITE)
+                            textSize = 14f
+                            maxLines = 1
+                            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                        })
+                        info.addView(TextView(hostContext).apply {
+                            text = "✓ ${rec.qualityLabel}  •  ${MovieDownloadManager.formatBytes(rec.fileSizeBytes)}"
+                            setTextColor(Color.parseColor("#34D399"))
+                            textSize = 11.5f
+                            typeface = fontRegular ?: Typeface.DEFAULT
+                            setPadding(0, dp(3), 0, 0)
+                        })
+                        val btnDel = TextView(hostContext).apply {
+                            text = "✕"
+                            setTextColor(Color.parseColor("#FF6B73"))
+                            textSize = 14f
+                            gravity = Gravity.CENTER
+                            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+                            setOnClickListener {
+                                MovieDownloadManager.deleteDownloadedRecord(hostContext, rec)
+                                refreshProfileHeader()
+                                renderDownloads()
+                            }
+                        }
+                        row.addView(ivPoster)
+                        row.addView(info)
+                        row.addView(btnDel)
+                        row.setOnClickListener {
+                            val playableUri = MovieDownloadManager.getPlayableUriForRecord(hostContext, rec)
+                            if (playableUri != null) {
+                                sheet.dismiss()
+                                val vod = VodItem(
+                                    id = rec.vodId,
+                                    title = rec.title,
+                                    category = if (rec.isSeries) "Series" else "Movie",
+                                    rating = rec.rating,
+                                    year = rec.year,
+                                    posterUrl = rec.posterUrl,
+                                    backdropUrl = rec.backdropUrl,
+                                    streamUrls = emptyList(),
+                                    isSeries = rec.isSeries
+                                )
+                                hostContext.startActivity(Intent(hostContext, ContentDetailActivity::class.java).apply {
+                                    putExtra(ContentDetailActivity.EXTRA_VOD, vod)
+                                    putExtra("offline_local_uri", playableUri)
+                                    putExtra("offline_quality_label", rec.qualityLabel)
+                                })
+                            }
+                        }
+                        listCol.addView(row)
+                    }
+                }
+                renderDownloads()
+                sheet.show()
+            }
         }
 
         // Friends Card

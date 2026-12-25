@@ -3,6 +3,7 @@ package com.primeott.app.presentation.detail
 import android.animation.ArgbEvaluator
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -18,6 +19,7 @@ import android.graphics.PorterDuff
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -35,6 +37,7 @@ import android.transition.TransitionSet
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.webkit.CookieManager
@@ -158,16 +161,24 @@ class ContentDetailActivity : AppCompatActivity() {
     private var triedServersCount: Int = 0
     @Volatile
     private var hasLockedPrimaryStream: Boolean = false
+    @Volatile
+    private var isSilentHdUpgradeInProgress: Boolean = false
+    private var silentHdUpgradeAttemptedCount: Int = 0
+    private val attemptedUpgradeProviderIndices = HashSet<Int>()
     private var isPlayerModeActive: Boolean = false
     private var isSnifferInitialized: Boolean = false
 
     private var selectedSeason: Int = 1
     private var selectedEpisode: Int = 1
+    private var currentSeasonEpisodes: List<SeriesEpisode> = emptyList()
 
     private var isOverviewExpanded: Boolean = false
     private var fullOverviewRawText: String = ""
 
     private var snifferTimeoutJob: Job? = null
+    private var snifferGraceLaunchJob: Job? = null
+    private var silentHdUpgradeTimeoutJob: Job? = null
+    private var subtitlePrefetchJob: Job? = null
     private var detailsFetchJob: Job? = null
     private var streamFetchJob: Job? = null
     private var coverResolveJob: Job? = null
@@ -206,6 +217,8 @@ class ContentDetailActivity : AppCompatActivity() {
     private lateinit var btnWatchPartyBox: LinearLayout
     private lateinit var btnTrailerBox: LinearLayout
     private lateinit var btnDownloadBox: FrameLayout
+    private lateinit var ivDownloadIcon: ImageView
+    private lateinit var tvDownloadProgressPct: TextView
 
     private lateinit var seriesContainer: LinearLayout
     private lateinit var seasonTabsRow: LinearLayout
@@ -332,10 +345,14 @@ class ContentDetailActivity : AppCompatActivity() {
                                 fullDetails?.imdbId.orEmpty(),
                                 vod.isSeries,
                                 selectedSeason,
-                                selectedEpisode
+                                selectedEpisode,
+                                forceRefresh = true
                             )
                         }
-                        onResult(fresh)
+                        val existingEmbedded = moviePlayerController.getAvailableSubtitles()
+                            .filter { it.id.startsWith("hls_sub_") || it.id.startsWith("stream_sync_") || it.id.startsWith("local_") }
+                        val merged = com.primeott.app.presentation.player.SubtitleEngine.dedupeAndRankTracks(existingEmbedded + fresh)
+                        onResult(merged)
                     }
                 } else {
                     onResult(emptyList())
@@ -343,7 +360,12 @@ class ContentDetailActivity : AppCompatActivity() {
             },
             onDownloadSubtitleTrack = { track ->
                 withContext(Dispatchers.IO) {
-                    OttRepository.downloadAndParseSubtitles(track)
+                    val hdrs = if (track.id.startsWith("hls_sub_") || track.id.startsWith("stream_sync_")) {
+                        playerEngine.getActiveStreamHeaders()
+                    } else {
+                        emptyMap()
+                    }
+                    OttRepository.downloadAndParseSubtitles(track, hdrs)
                 }
             },
             onPickLocalSubtitleFile = {
@@ -354,6 +376,17 @@ class ContentDetailActivity : AppCompatActivity() {
                     pendingResumePositionMs = pos
                     SessionManager.saveWatchProgress(this@ContentDetailActivity, v, pos, dur)
                 }
+            },
+            onRetryPlayback = {
+                val vod = currentVod
+                if (vod != null) {
+                    val cacheKey = "${vod.id}_${selectedSeason}_$selectedEpisode"
+                    resolvedStreamCache.remove(cacheKey)
+                    startStreamExtractionForEpisodeOrMovie(vod, selectedSeason, selectedEpisode, runWebViewNow = true)
+                }
+            },
+            onNextEpisodeRequested = {
+                playNextEpisodeIfAvailable()
             }
         )
 
@@ -394,6 +427,53 @@ class ContentDetailActivity : AppCompatActivity() {
                     tryNextProviderInBackground()
                 }
             },
+            onEmbeddedSubtitlesFound = { embeddedTracks ->
+                lifecycleScope.launch(Dispatchers.IO) {
+                    val merged = com.primeott.app.presentation.player.SubtitleEngine.dedupeAndRankTracks(
+                        embeddedTracks + moviePlayerController.getAvailableSubtitles()
+                    )
+                    withContext(Dispatchers.Main) {
+                        moviePlayerController.updateAvailableSubtitles(merged)
+                    }
+                    // إذا وُجدت ترجمة عربية مدمجة في البث أو لم يتم تحميل ترجمة بعد، نفعّلها تلقائياً
+                    val preferredEmbedded = embeddedTracks.firstOrNull { it.languageCode == "ar" }
+                        ?: embeddedTracks.firstOrNull()
+                    if (preferredEmbedded != null &&
+                        (preferredEmbedded.languageCode == "ar" || moviePlayerController.getActiveSubtitleCues().isEmpty()) &&
+                        moviePlayerController.getSelectedSubtitleId() != "NONE"
+                    ) {
+                        val cues = OttRepository.downloadAndParseSubtitles(
+                            preferredEmbedded,
+                            playerEngine.getActiveStreamHeaders()
+                        )
+                        if (cues.size > 5) {
+                            withContext(Dispatchers.Main) {
+                                moviePlayerController.updateAvailableSubtitles(merged, cues, preferredEmbedded.id)
+                            }
+                        }
+                    }
+                }
+            },
+            onStreamQualityAnalyzed = { maxAvailableHeight, variantCount ->
+                runOnUiThread {
+                    val v = currentVod ?: return@runOnUiThread
+                    val activeSrc = resolvedDirectStreams.firstOrNull()
+                    if (activeSrc != null && maxAvailableHeight > 0) {
+                        PrimeVodExtractor.cacheDirectStream(
+                            v.id,
+                            v.isSeries,
+                            selectedSeason,
+                            selectedEpisode,
+                            activeSrc,
+                            knownMaxHeight = maxAvailableHeight
+                        )
+                    }
+                    // إذا كان السيرفر المختار يبث SD فقط (<= 480p بدون جودات أعلى) نبحث في الخلفية بصمت عن سيرفر FHD/HD ونرقّيه تلقائياً!
+                    if (maxAvailableHeight in 1..480 && variantCount <= 1) {
+                        trySilentUpgradeFromSdInBackground()
+                    }
+                }
+            },
             onReconnectStateChanged = { attempt, maxAttempts, failed ->
                 val hasMoreProviders = currentProviderIndex < providerTargets.lastIndex
                 if (failed && hasMoreProviders) {
@@ -410,9 +490,18 @@ class ContentDetailActivity : AppCompatActivity() {
             getCurrentProviderIdx = { currentProviderIndex }
         )
 
-        // فتح صفحة الفيلم فوراً في 0ms عند الضغط على الكرت، وتهيئة الـ WebView في الإطار التالي بعد رسم الواجهة
+        // فتح صفحة الفيلم فوراً في 0ms عند الضغط على الكرت، وبدء التسخين المسبق فوراً
         loadVodItemIntoScreen(item, resetScroll = true, animatePageEntry = false)
         moviePlayerController.startProgressAndNetworkLoop(playerEngine)
+        observeActiveDownloadState()
+
+        val offlineUri = intent.getStringExtra("offline_local_uri").orEmpty()
+        if (offlineUri.isNotBlank()) {
+            val offlineLabel = intent.getStringExtra("offline_quality_label").orEmpty().ifBlank { "Offline" }
+            btnDownloadBox.post {
+                playDownloadedLocalVideo(offlineUri, offlineLabel)
+            }
+        }
     }
 
     private fun ensureSnifferReady() {
@@ -540,6 +629,8 @@ class ContentDetailActivity : AppCompatActivity() {
         btnWatchPartyBox = findViewById(R.id.btnWatchPartyBox)
         btnTrailerBox = findViewById(R.id.btnTrailerBox)
         btnDownloadBox = findViewById(R.id.btnDownloadBox)
+        ivDownloadIcon = findViewById(R.id.ivDownloadIcon)
+        tvDownloadProgressPct = findViewById(R.id.tvDownloadProgressPct)
 
         seriesContainer = findViewById(R.id.seriesContainer)
         seasonTabsRow = findViewById(R.id.seasonTabsRow)
@@ -578,14 +669,19 @@ class ContentDetailActivity : AppCompatActivity() {
         btnTopBackHero.setOnClickListener { handleSmartBackNavigation() }
         btnFavBox.setOnClickListener {
             val vod = currentVod ?: return@setOnClickListener
-            OttRepository.toggleFavorite(vod.id, this)
-            val nowFav = OttRepository.isChannelFavorite(vod.id)
+            val enrichedVod = fullDetails?.let { d ->
+                vod.copy(
+                    description = d.overview.ifEmpty { vod.description },
+                    rating = d.rating.ifEmpty { vod.rating },
+                    year = d.year.ifEmpty { vod.year }
+                )
+            } ?: vod
+            val nowFav = OttRepository.toggleFavoriteVod(enrichedVod, this)
             updateFavoriteIcon(vod.id)
-            val msg = if (nowFav) {
-                "Added \"${vod.title}\" to Favorites"
-            } else {
-                "Removed \"${vod.title}\" from Favorites"
-            }
+            btnFavBox.animate().scaleX(1.22f).scaleY(1.22f).setDuration(110L).withEndAction {
+                btnFavBox.animate().scaleX(1f).scaleY(1f).setDuration(110L).start()
+            }.start()
+            val msg = if (nowFav) getString(R.string.fav_added) else getString(R.string.fav_removed)
             Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
         }
 
@@ -1062,7 +1158,6 @@ class ContentDetailActivity : AppCompatActivity() {
     }
 
     private fun activateInlinePlayerSmoothly() {
-        ensureSnifferReady()
         isPlayerModeActive = true
         fullScreenAmbientDrawable.setPlayerModeActive(true)
 
@@ -1079,9 +1174,9 @@ class ContentDetailActivity : AppCompatActivity() {
 
         if (resolvedDirectStreams.isNotEmpty()) {
             moviePlayerController.playerView.onResume()
-            if (playerEngine.player != null && moviePlayerController.playerView.player == playerEngine.player) {
-                moviePlayerController.setLoadingState(false)
-                playerEngine.resume()
+            if (playerEngine.player != null) {
+                val readyNow = playerEngine.attachPlayerViewAndResume(moviePlayerController.playerView)
+                moviePlayerController.setLoadingState(!readyNow)
                 moviePlayerController.updatePlayPauseVectorIcon(true)
             } else {
                 moviePlayerController.setLoadingState(true)
@@ -1094,9 +1189,10 @@ class ContentDetailActivity : AppCompatActivity() {
                 )
             }
         } else {
+            ensureSnifferReady()
             moviePlayerController.setLoadingState(true)
             val vod = currentVod ?: return
-            if (streamFetchJob?.isActive == true || snifferTimeoutJob?.isActive == true) {
+            if (streamFetchJob?.isActive == true || snifferTimeoutJob?.isActive == true || snifferGraceLaunchJob?.isActive == true) {
                 return
             }
             if (providerTargets.isEmpty()) {
@@ -1165,32 +1261,428 @@ class ContentDetailActivity : AppCompatActivity() {
         detailsScrollView.smoothScrollTo(0, 0)
     }
 
-    private fun handleDirectMovieDownload() {
-        ensureSnifferReady()
-        val directUrl = resolvedDirectStreams.firstOrNull()?.url
-        if (!directUrl.isNullOrEmpty() && !directUrl.contains(".m3u8", ignoreCase = true)) {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(directUrl)))
-        } else if (!directUrl.isNullOrEmpty()) {
-            Toast.makeText(this, "Opening External Downloader...", Toast.LENGTH_SHORT).show()
-            runCatching {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(directUrl)))
-            }
-        } else {
-            Toast.makeText(this, "Preparing 1080p Direct Link... Tap again in 2 seconds", Toast.LENGTH_SHORT).show()
-            val vod = currentVod ?: return
-            if (providerTargets.isNotEmpty() && !hasLockedPrimaryStream) {
-                loadProviderInHeadlessSniffer(currentProviderIndex)
-            } else if (providerTargets.isEmpty()) {
-                startStreamExtractionForEpisodeOrMovie(vod, selectedSeason, selectedEpisode, runWebViewNow = true)
+    private fun currentDownloadKey(): String {
+        val vod = currentVod ?: return ""
+        return com.primeott.app.presentation.player.MovieDownloadManager.buildDownloadKey(
+            vod.id,
+            vod.isSeries,
+            selectedSeason,
+            selectedEpisode
+        )
+    }
+
+    private fun observeActiveDownloadState() {
+        lifecycleScope.launch {
+            com.primeott.app.presentation.player.MovieDownloadManager.activeDownloads.collect { map ->
+                val key = currentDownloadKey()
+                if (key.isNotEmpty()) {
+                    refreshDownloadButtonVisualState(map[key])
+                }
             }
         }
+    }
+
+    private fun refreshDownloadButtonVisualState(
+        activeState: com.primeott.app.presentation.player.ActiveDownloadState? = null
+    ) {
+        if (!this::ivDownloadIcon.isInitialized || !this::tvDownloadProgressPct.isInitialized) return
+        val key = currentDownloadKey()
+        val state = activeState ?: com.primeott.app.presentation.player.MovieDownloadManager.getStateForKey(key)
+        val vod = currentVod
+        val savedRec = if (vod != null) {
+            SessionManager.findDownloadedMovie(this, vod.id, vod.isSeries, selectedSeason, selectedEpisode)
+                ?.takeIf { com.primeott.app.presentation.player.MovieDownloadManager.isRecordPlayable(this, it) }
+        } else null
+
+        when {
+            state != null && (
+                state.status == com.primeott.app.presentation.player.DownloadStatus.PREPARING ||
+                    state.status == com.primeott.app.presentation.player.DownloadStatus.DOWNLOADING ||
+                    state.status == com.primeott.app.presentation.player.DownloadStatus.MERGING
+                ) -> {
+                ivDownloadIcon.visibility = View.GONE
+                tvDownloadProgressPct.visibility = View.VISIBLE
+                tvDownloadProgressPct.text = if (state.status == com.primeott.app.presentation.player.DownloadStatus.PREPARING) {
+                    "..."
+                } else {
+                    "${state.progressPercent}%"
+                }
+            }
+            savedRec != null || state?.status == com.primeott.app.presentation.player.DownloadStatus.COMPLETED -> {
+                tvDownloadProgressPct.visibility = View.GONE
+                ivDownloadIcon.visibility = View.VISIBLE
+                ivDownloadIcon.setColorFilter("#10B981".toColorInt())
+            }
+            else -> {
+                tvDownloadProgressPct.visibility = View.GONE
+                ivDownloadIcon.visibility = View.VISIBLE
+                ivDownloadIcon.setColorFilter("#16181E".toColorInt())
+            }
+        }
+    }
+
+    private fun playDownloadedLocalVideo(localUriOrPath: String, qualityLabel: String) {
+        val vod = currentVod ?: return
+        stopAllSniffersSafely()
+        hasLockedPrimaryStream = true
+        val offlineSource = StreamSource(
+            label = "Offline • $qualityLabel",
+            url = localUriOrPath,
+            isDirectStream = true
+        )
+        resolvedDirectStreams.clear()
+        resolvedDirectStreams.add(offlineSource)
+        moviePlayerController.setServerBadgeLabel("Offline")
+        if (!isPlayerModeActive) {
+            activateInlinePlayerSmoothly()
+        }
+        playerEngine.playSources(
+            moviePlayerController.playerView,
+            listOf(offlineSource),
+            0,
+            pendingResumePositionMs,
+            autoPlay = true
+        )
+        Toast.makeText(this, getString(R.string.dl_playing_offline), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun handleDirectMovieDownload() {
+        val vod = currentVod ?: return
+        val key = currentDownloadKey()
+        val activeState = com.primeott.app.presentation.player.MovieDownloadManager.getStateForKey(key)
+
+        // 1) إذا كان الفيلم قيد التحميل حالياً، نعرض نافذة التقدم الحي مع زر الإلغاء
+        if (activeState != null && (
+                activeState.status == com.primeott.app.presentation.player.DownloadStatus.PREPARING ||
+                    activeState.status == com.primeott.app.presentation.player.DownloadStatus.DOWNLOADING ||
+                    activeState.status == com.primeott.app.presentation.player.DownloadStatus.MERGING
+                )
+        ) {
+            showActiveDownloadProgressSheet(key)
+            return
+        }
+
+        // 2) إذا كان محمّلاً مسبقاً على الجهاز، نعرض خيار التشغيل الفوري بدون إنترنت أو الحذف أو إعادة التحميل
+        val savedRecord = SessionManager.findDownloadedMovie(this, vod.id, vod.isSeries, selectedSeason, selectedEpisode)
+            ?.takeIf { com.primeott.app.presentation.player.MovieDownloadManager.isRecordPlayable(this, it) }
+        if (savedRecord != null) {
+            showDownloadedOptionsSheet(savedRecord)
+            return
+        }
+
+        // 3) بدء تجهيز روابط وجودات التحميل الحقيقية (مع انتظار تلقائي إذا كان الاستخراج ما زال جارياً)
+        openDownloadQualityPickerFlow(vod)
+    }
+
+    private fun showActiveDownloadProgressSheet(downloadKey: String) {
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        val widthPx = (resources.displayMetrics.widthPixels * 0.88).toInt().coerceAtMost(dp(360))
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = makeRoundedBg("#F50E1119".toColorInt(), 20f, "#2EFFFFFF".toColorInt(), 1f)
+            setPadding(dp(20), dp(18), dp(20), dp(18))
+            layoutParams = ViewGroup.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        val tvTitle = TextView(this).apply {
+            text = getString(R.string.dl_downloading_title)
+            setTextColor(Color.WHITE)
+            textSize = 16.5f
+            typeface = fontProductBold
+        }
+        val tvStatus = TextView(this).apply {
+            setTextColor("#94A3B8".toColorInt())
+            textSize = 13f
+            typeface = fontProductRegular
+            setPadding(0, dp(6), 0, dp(12))
+        }
+        val progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8)).apply {
+                bottomMargin = dp(16)
+            }
+        }
+        val btnCancelDl = TextView(this).apply {
+            text = getString(R.string.dl_cancel_btn)
+            setTextColor(Color.WHITE)
+            textSize = 13.5f
+            typeface = fontProductBold
+            gravity = Gravity.CENTER
+            background = makeRoundedBg("#33E50914".toColorInt(), 12f, "#80FF4D57".toColorInt(), 1f)
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            setOnClickListener {
+                com.primeott.app.presentation.player.MovieDownloadManager.cancelDownload(downloadKey)
+                dialog.dismiss()
+            }
+        }
+        root.addView(tvTitle)
+        root.addView(tvStatus)
+        root.addView(progressBar)
+        root.addView(btnCancelDl)
+
+        val collectJob = lifecycleScope.launch {
+            com.primeott.app.presentation.player.MovieDownloadManager.activeDownloads.collect { map ->
+                val st = map[downloadKey]
+                if (st == null || st.status == com.primeott.app.presentation.player.DownloadStatus.CANCELED) {
+                    if (dialog.isShowing) dialog.dismiss()
+                    return@collect
+                }
+                progressBar.progress = st.progressPercent
+                val bytesInfo = if (st.downloadedBytes > 0L) {
+                    val dlStr = com.primeott.app.presentation.player.MovieDownloadManager.formatBytes(st.downloadedBytes)
+                    val totStr = if (st.totalBytes > 0L) " / ${com.primeott.app.presentation.player.MovieDownloadManager.formatBytes(st.totalBytes)}" else ""
+                    " ($dlStr$totStr)"
+                } else ""
+                tvStatus.text = "${st.qualityLabel}  •  ${st.progressPercent}%$bytesInfo"
+                if (st.status == com.primeott.app.presentation.player.DownloadStatus.COMPLETED) {
+                    Toast.makeText(this@ContentDetailActivity, getString(R.string.dl_completed_saved), Toast.LENGTH_LONG).show()
+                    if (dialog.isShowing) dialog.dismiss()
+                } else if (st.status == com.primeott.app.presentation.player.DownloadStatus.FAILED) {
+                    Toast.makeText(this@ContentDetailActivity, getString(R.string.dl_failed_retry), Toast.LENGTH_LONG).show()
+                    if (dialog.isShowing) dialog.dismiss()
+                }
+            }
+        }
+        dialog.setOnDismissListener { collectJob.cancel() }
+        dialog.setContentView(root)
+        dialog.show()
+        dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
+    private fun showDownloadedOptionsSheet(record: com.primeott.app.data.remote.DownloadedVodRecord) {
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        val widthPx = (resources.displayMetrics.widthPixels * 0.88).toInt().coerceAtMost(dp(360))
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = makeRoundedBg("#F50E1119".toColorInt(), 20f, "#2EFFFFFF".toColorInt(), 1f)
+            setPadding(dp(20), dp(18), dp(20), dp(18))
+            layoutParams = ViewGroup.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        root.addView(TextView(this).apply {
+            text = "✓  ${record.title}"
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            typeface = fontProductBold
+        })
+        root.addView(TextView(this).apply {
+            text = "${record.qualityLabel}  •  ${com.primeott.app.presentation.player.MovieDownloadManager.formatBytes(record.fileSizeBytes)}"
+            setTextColor("#34D399".toColorInt())
+            textSize = 12.5f
+            typeface = fontProductRegular
+            setPadding(0, dp(4), 0, dp(14))
+        })
+
+        fun addActionBtn(label: String, bgHex: String, strokeHex: String, onClick: () -> Unit) {
+            root.addView(TextView(this).apply {
+                text = label
+                setTextColor(Color.WHITE)
+                textSize = 14f
+                typeface = fontProductBold
+                gravity = Gravity.CENTER
+                background = makeRoundedBg(bgHex.toColorInt(), 12f, strokeHex.toColorInt(), 1f)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) }
+                setOnClickListener {
+                    dialog.dismiss()
+                    onClick()
+                }
+            })
+        }
+
+        addActionBtn("▶  ${getString(R.string.dl_play_offline)}", "#E50914", "#80FF6B73") {
+            val uri = com.primeott.app.presentation.player.MovieDownloadManager.getPlayableUriForRecord(this, record)
+            if (uri != null) playDownloadedLocalVideo(uri, record.qualityLabel)
+        }
+        addActionBtn(getString(R.string.dl_redownload_other), "#1EFFFFFF", "#33FFFFFF") {
+            currentVod?.let { openDownloadQualityPickerFlow(it) }
+        }
+        addActionBtn(getString(R.string.common_delete), "#28E50914", "#55FF4D57") {
+            com.primeott.app.presentation.player.MovieDownloadManager.deleteDownloadedRecord(this, record)
+            refreshDownloadButtonVisualState(null)
+            Toast.makeText(this, getString(R.string.dl_deleted_ok), Toast.LENGTH_SHORT).show()
+        }
+
+        dialog.setContentView(root)
+        dialog.show()
+        dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
+    private fun openDownloadQualityPickerFlow(vod: VodItem) {
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        val widthPx = (resources.displayMetrics.widthPixels * 0.90).toInt().coerceAtMost(dp(370))
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = makeRoundedBg("#F50E1119".toColorInt(), 20f, "#2EFFFFFF".toColorInt(), 1f)
+            setPadding(dp(20), dp(18), dp(20), dp(18))
+            layoutParams = ViewGroup.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        root.addView(TextView(this).apply {
+            text = getString(R.string.dl_select_quality_title)
+            setTextColor(Color.WHITE)
+            textSize = 17f
+            typeface = fontProductBold
+        })
+        val tvSub = TextView(this).apply {
+            text = getString(R.string.dl_preparing)
+            setTextColor("#94A3B8".toColorInt())
+            textSize = 12.5f
+            typeface = fontProductRegular
+            setPadding(0, dp(4), 0, dp(12))
+        }
+        root.addView(tvSub)
+
+        val optionsCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        val spinner = ProgressBar(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(32), dp(32)).apply {
+                topMargin = dp(8)
+                bottomMargin = dp(12)
+            }
+        }
+        optionsCol.addView(spinner)
+        root.addView(optionsCol)
+
+        dialog.setContentView(root)
+        dialog.show()
+        dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
+
+        val fetchJob = lifecycleScope.launch {
+            var activeSrc = playerEngine.getActiveStreamSource() ?: resolvedDirectStreams.firstOrNull()
+            if (activeSrc == null) {
+                ensureSnifferReady()
+                if (providerTargets.isNotEmpty() && !hasLockedPrimaryStream) {
+                    loadProviderInHeadlessSniffer(currentProviderIndex)
+                } else if (providerTargets.isEmpty()) {
+                    startStreamExtractionForEpisodeOrMovie(vod, selectedSeason, selectedEpisode, runWebViewNow = true)
+                }
+                // ننتظر تلقائياً حتى 8 ثوانٍ لحين التقاط رابط السيرفر
+                repeat(32) {
+                    activeSrc = playerEngine.getActiveStreamSource() ?: resolvedDirectStreams.firstOrNull()
+                    if (activeSrc != null) return@repeat
+                    delay(250L)
+                }
+            }
+
+            val resolvedSource = activeSrc
+            if (resolvedSource == null) {
+                if (dialog.isShowing) {
+                    optionsCol.removeAllViews()
+                    tvSub.text = getString(R.string.player_stream_unavailable)
+                }
+                return@launch
+            }
+
+            val headers = playerEngine.getActiveStreamHeaders()
+            val durationMs = playerEngine.player?.duration?.takeIf { it > 0L } ?: 0L
+            val qualities = com.primeott.app.presentation.player.MovieDownloadManager.inspectDownloadQualities(
+                resolvedSource,
+                headers,
+                durationMs
+            )
+
+            if (!dialog.isShowing || isDestroyed || isFinishing) return@launch
+            optionsCol.removeAllViews()
+            tvSub.text = "${vod.title}  •  ${resolvedSource.label}"
+
+            qualities.forEachIndexed { idx, opt ->
+                val row = LinearLayout(this@ContentDetailActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = makeRoundedBg(
+                        if (idx == 0) "#33E50914".toColorInt() else "#1CFFFFFF".toColorInt(),
+                        12f,
+                        if (idx == 0) "#99FF4D57".toColorInt() else "#2EFFFFFF".toColorInt(),
+                        1f
+                    )
+                    setPadding(dp(14), dp(13), dp(14), dp(13))
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(8) }
+                }
+                val tvLabel = TextView(this@ContentDetailActivity).apply {
+                    text = "⬇  ${opt.label}"
+                    setTextColor(Color.WHITE)
+                    textSize = 14f
+                    typeface = fontProductBold
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                row.addView(tvLabel)
+                if (opt.estimatedSizeText.isNotBlank()) {
+                    row.addView(TextView(this@ContentDetailActivity).apply {
+                        text = opt.estimatedSizeText
+                        setTextColor("#CBD5E1".toColorInt())
+                        textSize = 11.5f
+                        typeface = fontProductRegular
+                    })
+                }
+                row.setOnClickListener {
+                    dialog.dismiss()
+                    val startedKey = com.primeott.app.presentation.player.MovieDownloadManager.startDownload(
+                        context = this@ContentDetailActivity,
+                        vod = vod,
+                        season = selectedSeason,
+                        episode = selectedEpisode,
+                        option = opt,
+                        source = resolvedSource,
+                        extraHeaders = headers
+                    )
+                    Toast.makeText(
+                        this@ContentDetailActivity,
+                        getString(R.string.dl_started_toast),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    showActiveDownloadProgressSheet(startedKey)
+                }
+                optionsCol.addView(row)
+            }
+
+            // زر نسخ الرابط لمن يفضّل استخدام برنامج تحميل خارجي (ADM / 1DM)
+            optionsCol.addView(TextView(this@ContentDetailActivity).apply {
+                text = getString(R.string.dl_copy_link)
+                setTextColor("#93C5FD".toColorInt())
+                textSize = 12.5f
+                typeface = fontProductBold
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(10), dp(12), dp(6))
+                setOnClickListener {
+                    val cb = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cb.setPrimaryClip(android.content.ClipData.newPlainText("REYZO Stream", resolvedSource.url))
+                    Toast.makeText(this@ContentDetailActivity, getString(R.string.dl_link_copied), Toast.LENGTH_SHORT).show()
+                    dialog.dismiss()
+                }
+            })
+        }
+        dialog.setOnDismissListener { fetchJob.cancel() }
     }
 
     private fun isLikelyPlayableStreamUrl(rawUrl: String): Boolean {
         val lower = rawUrl.lowercase(Locale.ROOT)
         val decoded = runCatching { Uri.decode(lower) }.getOrDefault(lower)
         if (AD_BLOCK_KEYWORDS.any { decoded.contains(it) }) return false
-        if (decoded.contains("netnaija.film/wp-content") || decoded.contains("promo") || decoded.contains("trailer")) {
+        if (decoded.contains("netnaija.film/wp-content") ||
+            decoded.contains("promo") ||
+            decoded.contains("trailer") ||
+            decoded.contains("preview.mp4") ||
+            decoded.contains("sample.mp4") ||
+            decoded.contains("/240p/") ||
+            decoded.contains("_240p.") ||
+            decoded.contains("/360p/") ||
+            decoded.contains("_360p.")
+        ) {
             return false
         }
         val cleanPath = lower.substringBefore("?").substringBefore("#")
@@ -1229,6 +1721,10 @@ class ContentDetailActivity : AppCompatActivity() {
                 clean.endsWith(".gif") ||
                 clean.endsWith(".svg") ||
                 clean.endsWith(".ico") ||
+                clean.endsWith(".ts") ||
+                clean.endsWith(".m4s") ||
+                clean.endsWith(".mp3") ||
+                clean.endsWith(".aac") ||
                 lowerUrl.contains("fonts.googleapis.com") ||
                 lowerUrl.contains("fonts.gstatic.com")
     }
@@ -1256,6 +1752,22 @@ class ContentDetailActivity : AppCompatActivity() {
                     } catch(e) {}
                 }
             }
+
+            try {
+                var mediaDesc = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'src');
+                if (mediaDesc && mediaDesc.set) {
+                    var origMediaSet = mediaDesc.set;
+                    Object.defineProperty(HTMLMediaElement.prototype, 'src', {
+                        set: function(val) {
+                            if (typeof val === 'string' && val.indexOf('http') === 0) {
+                                reportUrl(val, true);
+                            }
+                            return origMediaSet.call(this, val);
+                        },
+                        get: mediaDesc.get
+                    });
+                }
+            } catch(e) {}
 
             var origOpen = XMLHttpRequest.prototype.open;
             var origSend = XMLHttpRequest.prototype.send;
@@ -1310,7 +1822,7 @@ class ContentDetailActivity : AppCompatActivity() {
             var count = 0;
             var timer = setInterval(function() {
                 count++;
-                if (count > 16) { clearInterval(timer); return; }
+                if (count > 22) { clearInterval(timer); return; }
                 if (window.Hls && window.Hls.prototype && !window.Hls.prototype.__hooked) {
                     window.Hls.prototype.__hooked = true;
                     var origLoadSource = window.Hls.prototype.loadSource;
@@ -1343,11 +1855,11 @@ class ContentDetailActivity : AppCompatActivity() {
                         return;
                     }
                 }
-                var btns = document.querySelectorAll('.play-btn, .jw-icon-display, .vjs-big-play-button, [aria-label="Play"], #play-button, .plyr__control--overlaid, button');
-                for (var i = 0; i < btns.length && i < 8; i++) {
+                var btns = document.querySelectorAll('.play-btn, .jw-icon-display, .vjs-big-play-button, [aria-label="Play"], #play-button, .plyr__control--overlaid, .art-state, [data-testid="play-button"]');
+                for (var i = 0; i < btns.length && i < 6; i++) {
                     try { btns[i].click(); } catch(e) {}
                 }
-            }, 220);
+            }, 180);
         })();
     """.trimIndent()
 
@@ -1395,7 +1907,8 @@ class ContentDetailActivity : AppCompatActivity() {
                         origin = validOrigin,
                         userAgent = SNIFFER_UA,
                         explicitLabel = label,
-                        winningProviderIndex = slotIdx
+                        winningProviderIndex = slotIdx,
+                        fromBackupWebView = !isPrimaryWebView
                     )
                 }
             }
@@ -1426,7 +1939,8 @@ class ContentDetailActivity : AppCompatActivity() {
                     origin = validOrigin,
                     userAgent = SNIFFER_UA,
                     explicitLabel = label,
-                    winningProviderIndex = slotIdx
+                    winningProviderIndex = slotIdx,
+                    fromBackupWebView = !isPrimaryWebView
                 )
             }
 
@@ -1453,18 +1967,21 @@ class ContentDetailActivity : AppCompatActivity() {
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
-                if (hasLockedPrimaryStream || url.isNullOrEmpty() || url == "about:blank") return
+                val allowUpgradePass = !isPrimaryWebView && isSilentHdUpgradeInProgress
+                if ((hasLockedPrimaryStream && !allowUpgradePass) || url.isNullOrEmpty() || url == "about:blank") return
                 view?.evaluateJavascript(hookJs, null)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                if (hasLockedPrimaryStream || url.isNullOrEmpty() || url == "about:blank") return
+                val allowUpgradePass = !isPrimaryWebView && isSilentHdUpgradeInProgress
+                if ((hasLockedPrimaryStream && !allowUpgradePass) || url.isNullOrEmpty() || url == "about:blank") return
                 view?.evaluateJavascript(hookJs, null)
             }
 
             override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? {
-                if (hasLockedPrimaryStream) {
+                val allowUpgradePass = !isPrimaryWebView && isSilentHdUpgradeInProgress
+                if (hasLockedPrimaryStream && !allowUpgradePass) {
                     return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                 }
                 val reqUrl = request?.url?.toString() ?: return null
@@ -1482,33 +1999,32 @@ class ContentDetailActivity : AppCompatActivity() {
                         lower.contains("span") || Regex("([/_.-])(es|spa)([/_.-]|\\.)").containsMatchIn(lower) -> "es"
                         else -> "en"
                     }
+                    val reqHeaders = request.requestHeaders ?: emptyMap()
                     lifecycleScope.launch(Dispatchers.IO) {
                         val tempTrack = SubtitleTrack(
                             id = "stream_sync_${reqUrl.hashCode()}",
                             languageCode = urlCode,
-                            languageLabel = if (urlCode == "ar") "Arabic" else "English",
-                            releaseName = "",
+                            languageLabel = com.primeott.app.presentation.player.SubtitleEngine.formatLangDisplayName(urlCode),
+                            releaseName = "Stream Synced",
                             url = reqUrl
                         )
-                        val cues = OttRepository.downloadAndParseSubtitles(tempTrack)
+                        val cues = OttRepository.downloadAndParseSubtitles(tempTrack, reqHeaders)
                         if (cues.isNotEmpty()) {
                             val hasArabicScript = cues.take(10).any { cue ->
-                                cue.text.any { ch -> ch in '\u0600'..'\u06FF' }
+                                com.primeott.app.presentation.player.SubtitleEngine.containsArabic(cue.text)
                             }
                             val finalCode = if (hasArabicScript) "ar" else urlCode
-                            val finalLabel = when (finalCode) {
-                                "ar" -> "Arabic"
-                                "fr" -> "French"
-                                "tr" -> "Turkish"
-                                "es" -> "Spanish"
-                                else -> "English"
-                            }
+                            val finalLabel = "${com.primeott.app.presentation.player.SubtitleEngine.getCleanShortLangName(finalCode)} • ⚡"
                             val verifiedTrack = tempTrack.copy(languageCode = finalCode, languageLabel = finalLabel)
                             withContext(Dispatchers.Main) {
                                 val existing = moviePlayerController.getAvailableSubtitles()
                                 if (existing.none { it.url == reqUrl }) {
-                                    val updated = listOf(verifiedTrack) + existing
-                                    if (finalCode == "ar" || moviePlayerController.getActiveSubtitleCues().isEmpty()) {
+                                    val updated = com.primeott.app.presentation.player.SubtitleEngine.dedupeAndRankTracks(
+                                        listOf(verifiedTrack) + existing
+                                    )
+                                    if (moviePlayerController.getSelectedSubtitleId() != "NONE" &&
+                                        (finalCode == "ar" || moviePlayerController.getActiveSubtitleCues().isEmpty())
+                                    ) {
                                         moviePlayerController.updateAvailableSubtitles(updated, cues, verifiedTrack.id)
                                     } else {
                                         moviePlayerController.updateAvailableSubtitles(updated)
@@ -1523,7 +2039,7 @@ class ContentDetailActivity : AppCompatActivity() {
                     val headers = request.requestHeaders
                     val slotIdx = if (isPrimaryWebView) currentProviderIndex else parallelSnifferProviderIndex
                     val currentProvider = providerTargets.getOrNull(slotIdx)
-                    val ref = headers["Referer"] ?: headers["referer"] ?: currentProvider?.referer ?: "https://vidlink.pro/"
+                    val ref = headers["Referer"] ?: headers["referer"] ?: currentProvider?.referer ?: "https://vidfast.pro/"
                     val derivedOrigin = runCatching {
                         val u = Uri.parse(ref)
                         if (!u.scheme.isNullOrEmpty() && !u.host.isNullOrEmpty()) "${u.scheme}://${u.host}" else ""
@@ -1531,7 +2047,9 @@ class ContentDetailActivity : AppCompatActivity() {
                     val orig = headers["Origin"] ?: headers["origin"] ?: derivedOrigin.ifBlank { currentProvider?.origin.orEmpty() }
                     val ua = headers["User-Agent"] ?: headers["user-agent"] ?: SNIFFER_UA
                     val label = currentProvider?.label ?: "REYZO ${slotIdx + 1}"
-                    onRawStreamIntercepted(reqUrl, ref, orig, ua, label, slotIdx)
+                    onRawStreamIntercepted(reqUrl, ref, orig, ua, label, slotIdx, fromBackupWebView = !isPrimaryWebView)
+                    // نوقف تحميل الملف في WebView فوراً لتوفير الشبكة بالكامل لـ ExoPlayer
+                    return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                 }
 
                 return super.shouldInterceptRequest(view, request)
@@ -1542,9 +2060,11 @@ class ContentDetailActivity : AppCompatActivity() {
     private fun setupInvisibleStreamSniffer() {
         configureSnifferWebViewInstance(headlessSnifferWebView, isPrimaryWebView = true)
         val backupWv = WebView(this).apply {
-            visibility = View.GONE
-            alpha = 0.01f
-            layoutParams = FrameLayout.LayoutParams(dp(2), dp(2))
+            visibility = View.INVISIBLE
+            alpha = 0f
+            isClickable = false
+            isFocusable = false
+            layoutParams = FrameLayout.LayoutParams(dp(360), dp(200))
         }
         rootFrameWrapper.addView(backupWv, 0)
         configureSnifferWebViewInstance(backupWv, isPrimaryWebView = false)
@@ -1552,11 +2072,43 @@ class ContentDetailActivity : AppCompatActivity() {
     }
 
     private fun stopParallelBackupSniffer() {
+        isSilentHdUpgradeInProgress = false
+        silentHdUpgradeTimeoutJob?.cancel()
         parallelSnifferProviderIndex = -1
         parallelBackupSnifferWebView?.let { wv ->
             wv.stopLoading()
             wv.loadUrl("about:blank")
             wv.onPause()
+        }
+    }
+
+    private fun stopAllSniffersSafely() {
+        snifferTimeoutJob?.cancel()
+        snifferGraceLaunchJob?.cancel()
+        silentHdUpgradeTimeoutJob?.cancel()
+        isSilentHdUpgradeInProgress = false
+        if (isSnifferInitialized) {
+            headlessSnifferWebView.evaluateJavascript(
+                "try { var v = document.querySelector('video'); if(v){ v.pause(); v.removeAttribute('src'); v.load(); } } catch(e){}",
+                null
+            )
+            headlessSnifferWebView.stopLoading()
+            headlessSnifferWebView.loadUrl("about:blank")
+            headlessSnifferWebView.onPause()
+            stopParallelBackupSniffer()
+            // ملاحظة هامة: لا نستدعي pauseTimers() أبداً لأنها توقف جميع WebViews في التطبيق عالمياً!
+        }
+    }
+
+    private fun normalizeCapturedStreamUrl(url: String): String {
+        return if (url.contains("vixsrc.to/playlist/", ignoreCase = true)) {
+            var fixed = url.replace("?b=1&", "?").replace("&b=1", "").replace("?b=1", "")
+            if (!fixed.contains("h=1")) {
+                fixed += if (fixed.contains("?")) "&h=1" else "?h=1"
+            }
+            fixed
+        } else {
+            url
         }
     }
 
@@ -1566,39 +2118,45 @@ class ContentDetailActivity : AppCompatActivity() {
         origin: String,
         userAgent: String,
         explicitLabel: String? = null,
-        winningProviderIndex: Int = currentProviderIndex
+        winningProviderIndex: Int = currentProviderIndex,
+        fromBackupWebView: Boolean = false
     ) {
+        val normalizedStreamUrl = normalizeCapturedStreamUrl(url)
+
+        val shouldHandleAsSilentUpgrade: Boolean
         synchronized(this) {
-            if (hasLockedPrimaryStream) return
-            hasLockedPrimaryStream = true
+            if (hasLockedPrimaryStream) {
+                shouldHandleAsSilentUpgrade = fromBackupWebView && isSilentHdUpgradeInProgress
+                if (!shouldHandleAsSilentUpgrade) return
+                isSilentHdUpgradeInProgress = false
+            } else {
+                hasLockedPrimaryStream = true
+                shouldHandleAsSilentUpgrade = false
+            }
         }
 
-        val normalizedStreamUrl = if (url.contains("vixsrc.to/playlist/", ignoreCase = true)) {
-            var fixed = url.replace("?b=1&", "?").replace("&b=1", "").replace("?b=1", "")
-            if (!fixed.contains("h=1")) {
-                fixed += if (fixed.contains("?")) "&h=1" else "?h=1"
-            }
-            fixed
-        } else {
-            url
+        if (shouldHandleAsSilentUpgrade) {
+            val providerLabel = explicitLabel
+                ?: providerTargets.getOrNull(winningProviderIndex)?.label
+                ?: "REYZO ${winningProviderIndex + 1}"
+            val candidate = StreamSource(
+                label = providerLabel,
+                url = normalizedStreamUrl,
+                referer = referer,
+                origin = origin,
+                userAgent = userAgent,
+                isDirectStream = true
+            )
+            handleSilentHdUpgradeCandidate(candidate, winningProviderIndex)
+            return
         }
 
         runOnUiThread {
-            snifferTimeoutJob?.cancel()
+            stopAllSniffersSafely()
             if (winningProviderIndex in providerTargets.indices) {
                 currentProviderIndex = winningProviderIndex
             }
-            if (isSnifferInitialized) {
-                headlessSnifferWebView.evaluateJavascript(
-                    "try { var v = document.querySelector('video'); if(v){ v.pause(); v.removeAttribute('src'); v.load(); } } catch(e){}",
-                    null
-                )
-                headlessSnifferWebView.stopLoading()
-                headlessSnifferWebView.loadUrl("about:blank")
-                headlessSnifferWebView.onPause()
-                stopParallelBackupSniffer()
-                headlessSnifferWebView.pauseTimers()
-            }
+            attemptedUpgradeProviderIndices.add(currentProviderIndex)
 
             val providerLabel = explicitLabel
                 ?: providerTargets.getOrNull(currentProviderIndex)?.label
@@ -1616,6 +2174,7 @@ class ContentDetailActivity : AppCompatActivity() {
             currentVod?.let { v ->
                 val cacheKey = "${v.id}_${selectedSeason}_$selectedEpisode"
                 resolvedStreamCache[cacheKey] = currentProviderIndex to newDirectSource
+                PrimeVodExtractor.cacheDirectStream(v.id, v.isSeries, selectedSeason, selectedEpisode, newDirectSource)
             }
 
             resolvedDirectStreams.clear()
@@ -1636,6 +2195,118 @@ class ContentDetailActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * ترقية صامتة من سيرفر SD فقط إلى سيرفر HD/FHD في الخلفية بدون انقطاع أو إزعاج للمستخدم
+     */
+    private fun trySilentUpgradeFromSdInBackground() {
+        if (isDestroyed || isFinishing || isSilentHdUpgradeInProgress) return
+        if (silentHdUpgradeAttemptedCount >= 2 || providerTargets.size < 2) return
+        val ordered = if (smartRankedIndices.isNotEmpty()) smartRankedIndices else providerTargets.indices.toList()
+        val nextIdx = ordered.firstOrNull { idx ->
+            idx in providerTargets.indices &&
+                idx != currentProviderIndex &&
+                idx !in attemptedUpgradeProviderIndices
+        } ?: return
+
+        attemptedUpgradeProviderIndices.add(nextIdx)
+        silentHdUpgradeAttemptedCount++
+        val candidateProvider = providerTargets[nextIdx]
+
+        if (candidateProvider.isDirectStream) {
+            handleSilentHdUpgradeCandidate(candidateProvider, nextIdx)
+            return
+        }
+
+        ensureSnifferReady()
+        val backupWv = parallelBackupSnifferWebView ?: return
+        isSilentHdUpgradeInProgress = true
+        parallelSnifferProviderIndex = nextIdx
+        backupWv.onResume()
+        val hdrs = if (candidateProvider.referer.isNotEmpty()) mapOf("Referer" to candidateProvider.referer) else emptyMap()
+        backupWv.loadUrl(candidateProvider.url, hdrs)
+
+        silentHdUpgradeTimeoutJob?.cancel()
+        silentHdUpgradeTimeoutJob = lifecycleScope.launch {
+            delay(4_500L)
+            if (isSilentHdUpgradeInProgress) {
+                stopParallelBackupSniffer()
+                trySilentUpgradeFromSdInBackground()
+            }
+        }
+    }
+
+    private fun handleSilentHdUpgradeCandidate(candidate: StreamSource, slotIdx: Int) {
+        val vodSnapshot = currentVod ?: return
+        val activeUrl = resolvedDirectStreams.firstOrNull()?.url
+        if (candidate.url == activeUrl) {
+            runOnUiThread { stopParallelBackupSniffer() }
+            return
+        }
+        lifecycleScope.launch(Dispatchers.IO) {
+            val detectedMaxHeight = probeStreamMaxHeightFast(candidate)
+            withContext(Dispatchers.Main) {
+                if (isDestroyed || isFinishing || currentVod?.id != vodSnapshot.id) return@withContext
+                stopParallelBackupSniffer()
+                if (detectedMaxHeight >= 720) {
+                    currentProviderIndex = slotIdx.coerceIn(0, (providerTargets.size - 1).coerceAtLeast(0))
+                    val cacheKey = "${vodSnapshot.id}_${selectedSeason}_$selectedEpisode"
+                    resolvedStreamCache[cacheKey] = currentProviderIndex to candidate
+                    PrimeVodExtractor.cacheDirectStream(
+                        vodSnapshot.id,
+                        vodSnapshot.isSeries,
+                        selectedSeason,
+                        selectedEpisode,
+                        candidate,
+                        knownMaxHeight = detectedMaxHeight
+                    )
+                    resolvedDirectStreams.removeAll { it.url == candidate.url }
+                    resolvedDirectStreams.add(0, candidate)
+                    moviePlayerController.setServerBadgeLabel(candidate.label)
+                    playerEngine.seamlesslyUpgradeSource(candidate)
+                } else {
+                    // هذا السيرفر أيضاً SD — نجرّب السيرفر الأعلى التالي بصمت
+                    trySilentUpgradeFromSdInBackground()
+                }
+            }
+        }
+    }
+
+    private fun probeStreamMaxHeightFast(source: StreamSource): Int {
+        return try {
+            val reqBuilder = okhttp3.Request.Builder()
+                .url(source.url)
+                .header("User-Agent", source.userAgent.ifBlank { SNIFFER_UA })
+            if (source.referer.isNotBlank()) reqBuilder.header("Referer", source.referer)
+            if (source.origin.isNotBlank()) reqBuilder.header("Origin", source.origin)
+            val isM3u8 = source.url.contains(".m3u8", true) || source.url.contains("/playlist/", true)
+            if (!isM3u8) reqBuilder.header("Range", "bytes=0-1024")
+
+            PrimePlayerEngine.vodOkHttpClient.newCall(reqBuilder.build()).execute().use { resp ->
+                if (!resp.isSuccessful && resp.code != 206) return 0
+                if (!isM3u8) {
+                    // رابط MP4 مباشر شغّال — نعتبره على الأقل 720p إذا تجاوز حجمه 250MB
+                    val contentRange = resp.header("Content-Range").orEmpty()
+                    val totalBytes = contentRange.substringAfter("/", "").toLongOrNull()
+                        ?: resp.header("Content-Length")?.toLongOrNull() ?: 0L
+                    return if (totalBytes > 250L * 1024L * 1024L) 1080 else 720
+                }
+                val body = resp.body?.string().orEmpty()
+                if (!body.contains("#EXTM3U", ignoreCase = true)) return 0
+                val heights = Regex("RESOLUTION=\\d+x(\\d+)", RegexOption.IGNORE_CASE)
+                    .findAll(body)
+                    .mapNotNull { it.groupValues[1].toIntOrNull() }
+                    .toList()
+                when {
+                    heights.isNotEmpty() -> heights.max()
+                    body.contains("#EXT-X-STREAM-INF", ignoreCase = true) -> 720
+                    else -> 480
+                }
+            }
+        } catch (_: Exception) {
+            0
+        }
+    }
+
     private fun startStreamExtractionForEpisodeOrMovie(
         vod: VodItem,
         season: Int = 1,
@@ -1643,8 +2314,13 @@ class ContentDetailActivity : AppCompatActivity() {
         runWebViewNow: Boolean = true
     ) {
         snifferTimeoutJob?.cancel()
+        snifferGraceLaunchJob?.cancel()
+        silentHdUpgradeTimeoutJob?.cancel()
         streamFetchJob?.cancel()
         hasLockedPrimaryStream = false
+        isSilentHdUpgradeInProgress = false
+        silentHdUpgradeAttemptedCount = 0
+        attemptedUpgradeProviderIndices.clear()
         triedServersCount = 0
         currentRankPointer = 0
 
@@ -1655,13 +2331,7 @@ class ContentDetailActivity : AppCompatActivity() {
         providerTargets = emptyList()
         smartRankedIndices = emptyList()
 
-        if (isSnifferInitialized) {
-            headlessSnifferWebView.stopLoading()
-            headlessSnifferWebView.loadUrl("about:blank")
-            headlessSnifferWebView.onPause()
-            stopParallelBackupSniffer()
-            headlessSnifferWebView.pauseTimers()
-        }
+        stopAllSniffersSafely()
 
         moviePlayerController.resetForNewStream(
             isActiveMode = isPlayerModeActive,
@@ -1669,6 +2339,21 @@ class ContentDetailActivity : AppCompatActivity() {
         )
 
         val cacheKey = "${vod.id}_${season}_$episode"
+
+        // 0. فحص الكاش فوراً في 0ms قبل أي طلب شبكة!
+        val instantCached = resolvedStreamCache[cacheKey]
+            ?: PrimeVodExtractor.getCachedDirectStream(vod.id, vod.isSeries, season, episode)?.let { 0 to it }
+        if (instantCached != null) {
+            val (cachedIdx, cachedSource) = instantCached
+            onRawStreamIntercepted(
+                url = cachedSource.url,
+                referer = cachedSource.referer,
+                origin = cachedSource.origin,
+                userAgent = cachedSource.userAgent,
+                explicitLabel = cachedSource.label,
+                winningProviderIndex = cachedIdx
+            )
+        }
 
         streamFetchJob = lifecycleScope.launch {
             val smartSelection = withContext(Dispatchers.IO) {
@@ -1690,6 +2375,29 @@ class ContentDetailActivity : AppCompatActivity() {
                                 winningProviderIndex = winIdx
                             )
                         }
+                    },
+                    onServersListReady = { earlyServers, fastBest, fastSecond ->
+                        runOnUiThread {
+                            if (isDestroyed || isFinishing || currentVod?.id != vod.id) return@runOnUiThread
+                            if (providerTargets.isEmpty() && earlyServers.isNotEmpty()) {
+                                providerTargets = earlyServers
+                            }
+                            if (!hasLockedPrimaryStream && (runWebViewNow || isPlayerModeActive) && earlyServers.isNotEmpty()) {
+                                // نمنح المستخرج المباشر (VixSrc/HTTP) نافذة 550ms فقط ثم نطلق سباق الـ WebView بالتوازي فوراً!
+                                snifferGraceLaunchJob?.cancel()
+                                snifferGraceLaunchJob = lifecycleScope.launch {
+                                    delay(550L)
+                                    if (!hasLockedPrimaryStream && !isDestroyed && !isFinishing && providerTargets.isNotEmpty()) {
+                                        ensureSnifferReady()
+                                        loadProviderInHeadlessSniffer(
+                                            index = fastBest.coerceIn(0, providerTargets.lastIndex),
+                                            allowParallelRace = true,
+                                            backupRaceIndex = fastSecond
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 )
             }
@@ -1698,22 +2406,10 @@ class ContentDetailActivity : AppCompatActivity() {
             smartRankedIndices = smartSelection.rankedWorkingIndices
 
             if (panelServers.isEmpty()) {
-                moviePlayerController.onAllServersExhausted()
-                return@launch
-            }
-
-            resolvedStreamCache[cacheKey]?.let { (cachedIdx, cachedSource) ->
-                if (!hasLockedPrimaryStream && cachedIdx in panelServers.indices) {
-                    onRawStreamIntercepted(
-                        url = cachedSource.url,
-                        referer = cachedSource.referer,
-                        origin = cachedSource.origin,
-                        userAgent = cachedSource.userAgent,
-                        explicitLabel = panelServers[cachedIdx].label,
-                        winningProviderIndex = cachedIdx
-                    )
-                    return@launch
+                if (!hasLockedPrimaryStream) {
+                    moviePlayerController.onAllServersExhausted()
                 }
+                return@launch
             }
 
             if (hasLockedPrimaryStream) {
@@ -1728,27 +2424,31 @@ class ContentDetailActivity : AppCompatActivity() {
                 return@launch
             }
 
-            val bestIdx = smartSelection.bestStartIndex.coerceIn(0, panelServers.lastIndex)
-            currentProviderIndex = bestIdx
-            val chosenServer = panelServers[bestIdx]
-            moviePlayerController.setServerBadgeLabel(chosenServer.label)
+            // إذا كان السباق لم يبدأ بعد، نطلقه الآن على أفضل سيرفرين
+            if (snifferTimeoutJob?.isActive != true) {
+                snifferGraceLaunchJob?.cancel()
+                val bestIdx = smartSelection.bestStartIndex.coerceIn(0, panelServers.lastIndex)
+                currentProviderIndex = bestIdx
+                val chosenServer = panelServers[bestIdx]
+                moviePlayerController.setServerBadgeLabel(chosenServer.label)
 
-            if (chosenServer.isDirectStream) {
-                onRawStreamIntercepted(
-                    url = chosenServer.url,
-                    referer = chosenServer.referer,
-                    origin = chosenServer.origin,
-                    userAgent = chosenServer.userAgent,
-                    explicitLabel = chosenServer.label,
-                    winningProviderIndex = bestIdx
-                )
-            } else if (runWebViewNow || isPlayerModeActive) {
-                ensureSnifferReady()
-                loadProviderInHeadlessSniffer(
-                    index = bestIdx,
-                    allowParallelRace = true,
-                    backupRaceIndex = smartSelection.secondBestIndex
-                )
+                if (chosenServer.isDirectStream) {
+                    onRawStreamIntercepted(
+                        url = chosenServer.url,
+                        referer = chosenServer.referer,
+                        origin = chosenServer.origin,
+                        userAgent = chosenServer.userAgent,
+                        explicitLabel = chosenServer.label,
+                        winningProviderIndex = bestIdx
+                    )
+                } else if (runWebViewNow || isPlayerModeActive) {
+                    ensureSnifferReady()
+                    loadProviderInHeadlessSniffer(
+                        index = bestIdx,
+                        allowParallelRace = true,
+                        backupRaceIndex = smartSelection.secondBestIndex
+                    )
+                }
             }
         }
     }
@@ -1766,7 +2466,6 @@ class ContentDetailActivity : AppCompatActivity() {
         moviePlayerController.setLoadingState(isPlayerModeActive)
 
         headlessSnifferWebView.onResume()
-        headlessSnifferWebView.resumeTimers()
         val headers = if (target.referer.isNotEmpty()) mapOf("Referer" to target.referer) else emptyMap()
         headlessSnifferWebView.loadUrl(target.url, headers)
 
@@ -1792,7 +2491,7 @@ class ContentDetailActivity : AppCompatActivity() {
 
         snifferTimeoutJob?.cancel()
         snifferTimeoutJob = lifecycleScope.launch {
-            delay(3400L)
+            delay(4200L)
             if (!hasLockedPrimaryStream && !playerEngine.isPlaying()) {
                 tryNextProviderInBackground()
             }
@@ -1807,14 +2506,7 @@ class ContentDetailActivity : AppCompatActivity() {
         val orderedList = if (smartRankedIndices.isNotEmpty()) smartRankedIndices else providerTargets.indices.toList()
 
         if (triedServersCount >= orderedList.size) {
-            snifferTimeoutJob?.cancel()
-            if (isSnifferInitialized) {
-                headlessSnifferWebView.stopLoading()
-                headlessSnifferWebView.loadUrl("about:blank")
-                headlessSnifferWebView.onPause()
-                stopParallelBackupSniffer()
-                headlessSnifferWebView.pauseTimers()
-            }
+            stopAllSniffersSafely()
             if (isPlayerModeActive) {
                 moviePlayerController.onAllServersExhausted()
             } else {
@@ -2028,6 +2720,7 @@ class ContentDetailActivity : AppCompatActivity() {
         renderOverviewWithInlineMore(initialPlot, expanded = false)
 
         updateFavoriteIcon(vod.id)
+        refreshDownloadButtonVisualState()
         loadPosterAndExtractPalette(vod)
 
         renderSmallLuxuryInfoCards(
@@ -2085,10 +2778,26 @@ class ContentDetailActivity : AppCompatActivity() {
                 .start()
         }
 
-        // تأجيل تهيئة الـ WebView لجزء من الثانية بعد رسم الصفحة باش كي تضغط على الكرت تفتح الصفحة فوراً بلا أي ثقل
-        window.decorView.post {
-            if (!isDestroyed && !isFinishing && currentVod?.id == vod.id) {
-                startStreamExtractionForEpisodeOrMovie(vod, 1, 1, runWebViewNow = true)
+        // بدء استخراج البث وجلب الترجمات فوراً بالتوازي بدون انتظار تفاصيل TMDB
+        startStreamExtractionForEpisodeOrMovie(vod, 1, 1, runWebViewNow = true)
+
+        subtitlePrefetchJob?.cancel()
+        subtitlePrefetchJob = lifecycleScope.launch(Dispatchers.IO) {
+            val earlySubs = OttRepository.fetchRealSubtitlesForMovie(
+                vod.id,
+                cachedDetails?.imdbId.orEmpty(),
+                vod.isSeries,
+                selectedSeason,
+                selectedEpisode
+            )
+            if (earlySubs.isNotEmpty() && currentVod?.id == vod.id) {
+                val merged = com.primeott.app.presentation.player.SubtitleEngine.dedupeAndRankTracks(
+                    moviePlayerController.getAvailableSubtitles() + earlySubs
+                )
+                withContext(Dispatchers.Main) {
+                    moviePlayerController.updateAvailableSubtitles(merged)
+                }
+                autoSelectPreferredSubtitle(merged)
             }
         }
 
@@ -2100,19 +2809,31 @@ class ContentDetailActivity : AppCompatActivity() {
             fullDetails = details
             if (cachedDetails == null) {
                 bindMovieFullDetailsToUi(vod, details)
-            }
-
-            withContext(Dispatchers.IO) {
-                val subs = OttRepository.fetchRealSubtitlesForMovie(
-                    vod.id,
-                    details.imdbId,
-                    vod.isSeries,
-                    selectedSeason,
-                    selectedEpisode
-                )
-                if (subs.isNotEmpty()) {
-                    moviePlayerController.updateAvailableSubtitles(subs)
-                    autoSelectPreferredSubtitle(subs)
+                // إذا توفّر IMDb ID ولم يتم تفعيل ترجمة عربية بعد، نُعزّز الترجمات فوراً من OpenSubtitles/Wyzie
+                if (details.imdbId.isNotBlank() && currentVod?.id == vod.id) {
+                    val hasArabicNow = moviePlayerController.getAvailableSubtitles()
+                        .any { it.languageCode.startsWith("ar", ignoreCase = true) }
+                    if (!hasArabicNow) {
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            val imdbSubs = OttRepository.fetchRealSubtitlesForMovie(
+                                vod.id,
+                                details.imdbId,
+                                vod.isSeries,
+                                selectedSeason,
+                                selectedEpisode,
+                                forceRefresh = true
+                            )
+                            if (imdbSubs.isNotEmpty() && currentVod?.id == vod.id) {
+                                val merged = com.primeott.app.presentation.player.SubtitleEngine.dedupeAndRankTracks(
+                                    moviePlayerController.getAvailableSubtitles() + imdbSubs
+                                )
+                                withContext(Dispatchers.Main) {
+                                    moviePlayerController.updateAvailableSubtitles(merged)
+                                }
+                                autoSelectPreferredSubtitle(merged)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -2253,6 +2974,57 @@ class ContentDetailActivity : AppCompatActivity() {
         }
     }
 
+    private fun playSeriesEpisode(seasonNum: Int, ep: SeriesEpisode) {
+        val vod = currentVod ?: return
+        selectedSeason = seasonNum
+        selectedEpisode = ep.episodeNumber
+        pendingResumePositionMs = 0L
+        val epTitle = "${vod.title}  •  S${seasonNum}:E${ep.episodeNumber}"
+        moviePlayerController.setTitle(epTitle)
+        updateNextEpisodeAvailability()
+        startStreamExtractionForEpisodeOrMovie(vod, seasonNum, ep.episodeNumber, runWebViewNow = true)
+        activateInlinePlayerSmoothly()
+
+        // تسخين مسبق للحلقة التالية في الخلفية لفتحها فوراً
+        val nextEp = currentSeasonEpisodes.firstOrNull { it.episodeNumber == ep.episodeNumber + 1 }
+        if (nextEp != null) {
+            PrimeVodExtractor.prefetchForVod(vod, seasonNum, nextEp.episodeNumber)
+        }
+
+        subtitlePrefetchJob?.cancel()
+        subtitlePrefetchJob = lifecycleScope.launch(Dispatchers.IO) {
+            val subs = OttRepository.fetchRealSubtitlesForMovie(
+                vod.id,
+                fullDetails?.imdbId.orEmpty(),
+                true,
+                seasonNum,
+                ep.episodeNumber
+            )
+            withContext(Dispatchers.Main) {
+                moviePlayerController.updateAvailableSubtitles(subs, emptyList(), "")
+            }
+            autoSelectPreferredSubtitle(subs)
+        }
+    }
+
+    private fun updateNextEpisodeAvailability() {
+        val hasNext = currentVod?.isSeries == true &&
+                currentSeasonEpisodes.any { it.episodeNumber > selectedEpisode }
+        moviePlayerController.setHasNextEpisode(hasNext)
+    }
+
+    private fun playNextEpisodeIfAvailable() {
+        val nextEp = currentSeasonEpisodes.firstOrNull { it.episodeNumber > selectedEpisode } ?: return
+        playSeriesEpisode(selectedSeason, nextEp)
+        (rvEpisodes.adapter as? EpisodesHorizontalAdapter)?.let {
+            rvEpisodes.adapter = EpisodesHorizontalAdapter(
+                items = currentSeasonEpisodes,
+                selectedEpNum = selectedEpisode,
+                boldFont = fontProductBold
+            ) { clicked -> playSeriesEpisode(selectedSeason, clicked) }
+        }
+    }
+
     private fun renderSeasonsAndEpisodes(seriesId: String, totalSeasons: Int) {
         seasonTabsRow.removeAllViews()
         val maxSeasons = totalSeasons.coerceIn(1, 15)
@@ -2271,28 +3043,14 @@ class ContentDetailActivity : AppCompatActivity() {
                 val episodes = withContext(Dispatchers.IO) {
                     PrimeVodExtractor.fetchSeasonEpisodes(seriesId, seasonNum)
                 }
+                currentSeasonEpisodes = episodes
+                updateNextEpisodeAvailability()
                 rvEpisodes.adapter = EpisodesHorizontalAdapter(
                     items = episodes,
                     selectedEpNum = selectedEpisode,
                     boldFont = fontProductBold
                 ) { ep ->
-                    selectedEpisode = ep.episodeNumber
-                    val vod = currentVod ?: return@EpisodesHorizontalAdapter
-                    val epTitle = "${vod.title}  •  S${seasonNum}:E${ep.episodeNumber}"
-                    moviePlayerController.setTitle(epTitle)
-                    startStreamExtractionForEpisodeOrMovie(vod, seasonNum, ep.episodeNumber, runWebViewNow = true)
-                    activateInlinePlayerSmoothly()
-                    lifecycleScope.launch(Dispatchers.IO) {
-                        val subs = OttRepository.fetchRealSubtitlesForMovie(
-                            vod.id,
-                            fullDetails?.imdbId.orEmpty(),
-                            true,
-                            seasonNum,
-                            ep.episodeNumber
-                        )
-                        moviePlayerController.updateAvailableSubtitles(subs, emptyList(), "")
-                        autoSelectPreferredSubtitle(subs)
-                    }
+                    playSeriesEpisode(seasonNum, ep)
                 }
             }
         }
@@ -2322,14 +3080,24 @@ class ContentDetailActivity : AppCompatActivity() {
 
     private suspend fun autoSelectPreferredSubtitle(subs: List<SubtitleTrack>) {
         if (subs.isEmpty()) return
+        if (moviePlayerController.getSelectedSubtitleId() == "NONE") return
+        val appLang = SessionManager.getLanguage(this)
+        val primaryLangTracks = subs.filter { it.languageCode.startsWith(appLang, true) }
         val arabicTracks = subs.filter { it.languageCode.startsWith("ar", true) }
-        val candidates = if (arabicTracks.isNotEmpty()) arabicTracks else subs
+        val candidates = when {
+            primaryLangTracks.isNotEmpty() -> primaryLangTracks
+            arabicTracks.isNotEmpty() -> arabicTracks
+            else -> subs
+        }
         if (moviePlayerController.getSelectedSubtitleId().isEmpty() ||
             moviePlayerController.getActiveSubtitleCues().isEmpty()
         ) {
             for (track in candidates.take(4)) {
-                val parsed = OttRepository.downloadAndParseSubtitles(track)
-                if (parsed.size > 15) {
+                val hdrs = if (track.id.startsWith("hls_sub_") || track.id.startsWith("stream_sync_")) {
+                    playerEngine.getActiveStreamHeaders()
+                } else emptyMap()
+                val parsed = OttRepository.downloadAndParseSubtitles(track, hdrs)
+                if (parsed.size > 10) {
                     withContext(Dispatchers.Main) {
                         moviePlayerController.updateAvailableSubtitles(subs, parsed, track.id)
                     }
@@ -2340,9 +3108,11 @@ class ContentDetailActivity : AppCompatActivity() {
     }
 
     private fun updateFavoriteIcon(id: String) {
-        val isFav = OttRepository.isChannelFavorite(id)
+        OttRepository.initFavorites(this)
+        val isFav = OttRepository.isChannelFavorite(id) || SessionManager.getFavoriteIds(this).contains(id)
         val resId = if (isFav) R.drawable.ic_heart_filled else R.drawable.ic_heart_outline
         btnFavBox.setImageResource(resId)
+        btnFavBox.setColorFilter(if (isFav) "#FF2E3B".toColorInt() else Color.WHITE)
     }
 
     private fun createWatchTogetherRoom() {
@@ -2421,6 +3191,8 @@ class ContentDetailActivity : AppCompatActivity() {
         detailsFetchJob?.cancel()
         streamFetchJob?.cancel()
         snifferTimeoutJob?.cancel()
+        snifferGraceLaunchJob?.cancel()
+        subtitlePrefetchJob?.cancel()
         coverResolveJob?.cancel()
         colorExtractionAnimator?.cancel()
         moviePlayerController.release()

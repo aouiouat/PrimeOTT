@@ -346,3 +346,31 @@
 - [x] **WatchRoom Portrait Keyboard (IME) Root-Cause Fix (`KeyboardInsetsHelper.kt`, `WatchRoomActivity.kt`, `activity_watch_room.xml`):**
   - اعتماد رصد مزدوج للكيبورد (`WindowInsetsCompat.Type.ime()` + `OnGlobalLayoutListener` عبر `getWindowVisibleDisplayFrame`) على الحاوية الجذرية الظاهرة دائماً `rootWatchTogether` بدلاً من الحاوية المخفية عند البداية.
   - عند فتح الكيبورد في الوضع العمودي: إخفاء `participantsScrollRow` و`roomInfoRow` (وشريط الإيموجي إن كان مفتوحاً)، وتقليص ارتفاع مشغّل الفيديو ديناميكياً حسب الارتفاع المرئي الفعلي فوق الكيبورد لضمان `minHeight >= 176dp` للدردشة وبقاء `chatComposerBar` (حقل `Write a message...` + زر الإرسال) ظاهراً 100% فوق لوحة المفاتيح مع عودة سلسة عند إغلاق الكيبورد.
+
+---
+
+## REYZO v3.3.0 — Merged Ultra-Fast Player, FHD Auto-Upgrade, Pro Subtitle Engine, Live TV Redesign, Full Favorites & Offline Movie Downloader COMPLETED ✅
+- **Branch:** `cleanup/restructure`
+- **Current App Version:** `v3.3.0` (`versionCode = 29`)
+- **Admin Panel URL (Cloudflare Pages):** https://reyzo-admin.pages.dev
+- **Unified Standalone API URL:** `https://reyzo-api.reyzo-app.workers.dev` (`version: 3.3.0`, Zero-KV D1 + Durable Objects)
+- **APK Size:** `10.1 MB` (`10,595,592` bytes, `isMinifyEnabled = false`)
+- **APK SHA-256:** `575c1ff4023348b2f7ede693aee211b621c997e5872c608dc0f2339c8fdaf171`
+- **APK Signing SHA-1 (VM Debug Keystore — أعد التوقيع محلياً بمفتاح `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73` + `secrets.properties` للتحديث المباشر فوق `v3.2.2` وتفعيل Google Sign-In):** `7D:EB:DE:39:FF:5B:9C:B0:07:FF:BE:49:48:B4:DC:5F:3A:CB:79:A5`
+- **Direct APK Link (HTTP 200):** https://github.com/makhloufadel2002-dotcom/PrimeOTT/raw/v3.3.0/REYZO-v3.3.0.apk
+- **GitHub Release:** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/tag/v3.3.0
+- **Zero-Loss Merge Guarantee:** تم دمج كل تطويرات `v3.2.2` (الشعار المنحوت الجديد، الدخلة السينمائية، `reyzo-api` المستقل، `SmartCacheManager`، `InAppUpdater`، `ReyzoNotificationCenter`، `KeyboardInsetsHelper`، `PlayerReconnectOverlay`، `DeviceDisplayUtils` لـ Android TV / D-Pad والتابلت، نوافذ الدعم، شريط الإعلان، وتحديثات لوحة التحكم) مع كامل ترقيات المشغل والترجمة والبث المباشر والمفضلة والتحميل بدون أي خسارة من الطرفين.
+- [x] **1. Sub-Second Movie Startup & Smart FHD Auto-Upgrade (`PrimePlayerEngine.kt`, `PrimeVodExtractor.kt`, `ContentDetailActivity.kt`, `MovieInlinePlayerController.kt`):**
+  - كاش محلي مشترك `SimpleCache` بحجم `120MB` (`media3-database`) + عميل `OkHttp` موسّع (`64/16`) + `DefaultLoadControl` بإقلاع في `250ms` + تقدير سرعة أولي `6.5 Mbps` لبدء الفيديو فوراً بجودة `1080p/720p` بدلاً من `SD` + الحفاظ على الشاشة عبر `PlayerView.keepScreenOn` (بدون `setWakeMode`) مع الإبقاء على إعادة الاتصال التلقائي المتدرجة (`3 محاولات` + `PlayerReconnectOverlay`).
+  - تسخين مسبق `prefetchForVod` عند النقر من كل شاشات التطبيق + سباق `t=0ms` متوازٍ مع احترام `OttRepository.isVodHidden` و`AppConfig.REYZO_API_URL` (`reyzo-api`) + إصلاح خلل استحواذ السيرفرات المعطلة على روابط `vidlink.pro` + ترقية صامتة في الخلفية من `SD` إلى `FHD/HD` دون إشعار المستخدم بانقطاع (`seamlesslyUpgradeSource`).
+  - إصلاح `headlessSnifferWebView` (`360x200dp INVISIBLE`) مع حظر `.ts/.m4s` وحقن `HTMLMediaElement.src` + دعم كامل لمفاتيح ريموت Android TV (`onKeyDown` + `attachTvFocusEffect`) وإيماءات اللمس (القفز التراكمي بالنقر المزدوج، السحب الأفقي للتقديم/التأخير، اختيار المسار الصوتي، وزر الحلقة التالية).
+- [x] **2. Pro Multi-Source Subtitle Engine (`SubtitleEngine.kt`, `OttRepository.kt`, `dialog_subtitles_sheet.xml`, `WatchRoomSubtitleManager.kt`):**
+  - جلب متوازٍ من `reyzo-api/api/v2/subtitles` + Wyzie + Stremio OpenSubtitles v3 + استخراج تلقائي لترجمات HLS المدمجة (`#EXT-X-MEDIA:TYPE=SUBTITLES`)، فك ضغط GZIP/ZIP، كشف تلقائي لترميز العربية (`UTF-8`/`UTF-16`/`Windows-1256`)، دعم SRT/VTT/ASS، بحث ثنائي `O(log N)` مع تنسيق RTL BiDi (`\u200F`)، ومعاينة حية للون/حجم/خلفية ومزامنة `±0.1s`.
+- [x] **3. Complete Live TV Redesign & Fast Zapping (`LiveTvFragment.kt`, `LiveTvAdapters.kt`, `LiveTvPlayerEngine.kt`, `fragment_live_tv.xml`, `item_channel*.xml`, `item_category.xml`):**
+  - واجهة Live TV احترافية مع مشغّل متكيف للهواتف والتابلت والتلفاز (`DeviceDisplayUtils.adaptivePlayerHeightPx`)، إقلاع سريع `400ms` و`5 Mbps` مع HLS Chunkless + DASH + `PlayerReconnectOverlay`، درج قنوات سريع في ملء الشاشة، قفل شاشة حقيقي، إيماءات السطوع والصوت، شريط "يُعرض الآن"، بحث شامل فوري، تبويبات (الكل / المفضلة / الأخيرة)، تبديل القائمة/الشبكة المرنة (`matchGridSpanCount`)، وتأثير تركيز D-Pad كامل لأجهزة Android TV.
+- [x] **4. Persistent Favorites & Built-In Offline Movie Downloader (`MovieDownloadManager.kt`, `SessionManager.kt`, `AppSectionsFragments.kt`, `fragment_home.xml`, `ProfileSettingsActivity.kt`, `fragment_profile_settings.xml`, `ProfileFragment.kt`):**
+  - إصلاح حفظ المفضلة بـ CSV + JSON كامل (`favorite_vod_items_v2_json`) مع صف «مفضلتي» الحي في الرئيسية، شريحة `♥ المفضلة` في الأفلام والمسلسلات، ونوافذ المفضلة والسجل التفاعلية في البروفايل (مع الإبقاء على هيدر الرئيسية النظيف وشريط الإعلان وتصميم الإعدادات ذي الـ 5 أقسام بالكامل).
+  - محرّك تحميل داخلي حقيقي للأفلام والحلقات يدعم الروابط المباشرة وHLS `.m3u8` متعددة الجودات (4 عمال متوازين + `#EXT-X-MAP` + فك تشفير AES-128)، الحفظ في `Downloads/REYZO`، شريط تقدم وإشعار آمن، ومدير التحميلات في البروفايل مع التشغيل بدون إنترنت (`Play Offline`).
+- [x] **5. 3-Language i18n (`AR / FR / EN`) & Build Verification:**
+  - دمج `46` مفتاح ترجمة جديد مع `432` مفتاحاً موجوداً (`478` مفتاحاً مطابقاً في اللغات الثلاث بدون أي تضارب)، والتحقق من `assembleRelease` (`BUILD SUCCESSFUL`) و`apksigner verify` و`aapt2 dump badging`.
+

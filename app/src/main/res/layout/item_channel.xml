@@ -2,47 +2,101 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/channelRoot"
     android:layout_width="match_parent"
-    android:layout_height="50dp"
-    android:layout_marginVertical="2dp"
+    android:layout_height="wrap_content"
+    android:layout_marginBottom="8dp"
+    android:background="@drawable/live_bg_channel_card"
     android:gravity="center_vertical"
-    android:layoutDirection="ltr"
+    android:minHeight="66dp"
     android:orientation="horizontal"
-    android:paddingHorizontal="12dp">
+    android:paddingHorizontal="12dp"
+    android:paddingVertical="9dp">
 
-    <TextView
-        android:id="@+id/tvPlayingArrow"
-        android:layout_width="wrap_content"
+    <!-- شعار القناة داخل إطار زجاجي فاخر مع حرف مختصر بديل عند عدم توفر الشعار -->
+    <FrameLayout
+        android:id="@+id/channelLogoContainer"
+        android:layout_width="46dp"
+        android:layout_height="46dp"
+        android:background="@drawable/live_bg_logo_box"
+        android:clipToOutline="true"
+        android:padding="4dp">
+
+        <TextView
+            android:id="@+id/tvChannelMonogram"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fontFamily="@font/product_sans_bold"
+            android:gravity="center"
+            android:text="TV"
+            android:textColor="#CBD5E1"
+            android:textSize="13sp" />
+
+        <ImageView
+            android:id="@+id/ivChannelLogo"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="fitCenter" />
+    </FrameLayout>
+
+    <!-- اسم القناة والمعلومات (الجودة وعدد السيرفرات) -->
+    <LinearLayout
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
         android:layout_marginEnd="8dp"
-        android:text="▶"
-        android:textColor="#E50914"
-        android:textSize="11sp"
-        android:visibility="gone" />
-
-    <ImageView
-        android:id="@+id/ivChannelLogo"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:visibility="gone" />
-
-    <TextView
-        android:id="@+id/tvChannelName"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:text="beIN SPORTS 1 HD"
-        android:textColor="#F1F5F9"
-        android:textSize="14.5sp" />
+        android:orientation="vertical">
 
-    <TextView
+        <TextView
+            android:id="@+id/tvChannelName"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="@font/product_sans_bold"
+            android:maxLines="1"
+            android:text="beIN SPORTS 1 HD"
+            android:textColor="#FFFFFF"
+            android:textSize="14.5sp" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvPlayingBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/wt_bg_live_pill"
+                android:fontFamily="@font/product_sans_bold"
+                android:paddingHorizontal="7dp"
+                android:paddingVertical="1.5dp"
+                android:text="● LIVE"
+                android:textColor="#FF4D57"
+                android:textSize="9.5sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tvChannelMeta"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="@font/product_sans_egular"
+                android:maxLines="1"
+                android:text="FHD • 3 Servers"
+                android:textColor="#94A3B8"
+                android:textSize="11.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- زر المفضلة بأيقونة Vector احترافية -->
+    <ImageView
         android:id="@+id/btnFavorite"
-        android:layout_width="32dp"
-        android:layout_height="32dp"
-        android:gravity="center"
-        android:text="♡"
-        android:textColor="#94A3B8"
-        android:textSize="17sp" />
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:padding="7dp"
+        android:src="@drawable/ic_heart_outline" />
 
 </LinearLayout>

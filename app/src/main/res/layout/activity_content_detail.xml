@@ -27,13 +27,15 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- WebView مخفي لاستخراج الروابط -->
+    <!-- WebView مخفي بأبعاد حقيقية INVISIBLE حتى لا يبطّئ Chromium تنفيذ JavaScript و IntersectionObserver -->
     <WebView
         android:id="@+id/headlessSnifferWebView"
-        android:layout_width="1dp"
-        android:layout_height="1dp"
+        android:layout_width="360dp"
+        android:layout_height="200dp"
         android:alpha="0"
-        android:visibility="gone" />
+        android:clickable="false"
+        android:focusable="false"
+        android:visibility="invisible" />
 
     <!-- 3. العمود الرئيسي (المشغل + تفاصيل الفيلم) -->
     <LinearLayout
@@ -232,7 +234,7 @@
                                 android:textSize="13.5sp" />
                         </LinearLayout>
 
-                        <!-- 4. Download (أيقونة مكبرة وواضحة) -->
+                        <!-- 4. Download (أيقونة واضحة + مؤشر نسبة التحميل الحية) -->
                         <FrameLayout
                             android:id="@+id/btnDownloadBox"
                             android:layout_width="48dp"
@@ -241,11 +243,23 @@
                             android:elevation="3dp">
 
                             <ImageView
+                                android:id="@+id/ivDownloadIcon"
                                 android:layout_width="23dp"
                                 android:layout_height="23dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/ic_download_cloud"
                                 app:tint="#16181E" />
+
+                            <TextView
+                                android:id="@+id/tvDownloadProgressPct"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="center"
+                                android:fontFamily="@font/product_sans_bold"
+                                android:text="0%"
+                                android:textColor="#E50914"
+                                android:textSize="11sp"
+                                android:visibility="gone" />
                         </FrameLayout>
                     </LinearLayout>
 

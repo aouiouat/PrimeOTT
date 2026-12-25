@@ -8,6 +8,24 @@ import com.primeott.app.domain.model.WatchHistoryEntry
 import org.json.JSONArray
 import org.json.JSONObject
 
+data class DownloadedVodRecord(
+    val key: String,
+    val vodId: String,
+    val title: String,
+    val posterUrl: String,
+    val backdropUrl: String,
+    val rating: String,
+    val year: String,
+    val isSeries: Boolean,
+    val season: Int,
+    val episode: Int,
+    val qualityLabel: String,
+    val localPath: String,
+    val contentUri: String,
+    val fileSizeBytes: Long,
+    val downloadedAt: Long
+)
+
 object SessionManager {
     private const val PREF_NAME = "prime_ott_secure_prefs"
     private const val KEY_TOKEN = "session_token"
@@ -16,6 +34,9 @@ object SessionManager {
     private const val KEY_ONBOARDED = "onboarding_done_v3"
     private const val KEY_USER_NAME = "user_display_name"
     private const val KEY_FAV_IDS = "favorite_stream_ids"
+    private const val KEY_FAV_IDS_CSV = "favorite_stream_ids_v2_csv"
+    private const val KEY_FAV_VOD_JSON = "favorite_vod_items_v2_json"
+    private const val KEY_DOWNLOADS_JSON = "downloaded_movies_v1_json"
     private const val KEY_RECENT_IDS = "recent_stream_ids"
     private const val KEY_WATCH_HISTORY_JSON = "watch_history_v2_json"
 
@@ -210,11 +231,184 @@ object SessionManager {
     fun getExpireDate(context: Context): String =
         prefs(context).getString(KEY_EXPIRE, "Free Mode") ?: "Free Mode"
 
-    fun getFavoriteIds(context: Context): Set<String> =
-        prefs(context).getStringSet(KEY_FAV_IDS, emptySet()) ?: emptySet()
+    fun getFavoriteIds(context: Context): Set<String> {
+        val p = prefs(context)
+        val merged = LinkedHashSet<String>()
+        val csv = p.getString(KEY_FAV_IDS_CSV, null)
+        if (csv != null) {
+            csv.split(",").map { it.trim() }.filter { it.isNotEmpty() }.forEach { merged.add(it) }
+        } else {
+            p.getStringSet(KEY_FAV_IDS, emptySet())?.forEach { if (it.isNotBlank()) merged.add(it) }
+        }
+        getFavoriteVodList(context).forEach { if (it.id.isNotBlank()) merged.add(it.id) }
+        return merged
+    }
 
     fun saveFavoriteIds(context: Context, ids: Set<String>) {
-        prefs(context).edit().putStringSet(KEY_FAV_IDS, ids.toSet()).apply()
+        val clean = ids.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        prefs(context).edit()
+            .putString(KEY_FAV_IDS_CSV, clean.joinToString(","))
+            .putStringSet(KEY_FAV_IDS, HashSet(clean))
+            .apply()
+    }
+
+    fun getFavoriteVodList(context: Context): List<VodItem> {
+        val raw = prefs(context).getString(KEY_FAV_VOD_JSON, "[]") ?: "[]"
+        val list = ArrayList<VodItem>()
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id", "").trim()
+                if (id.isEmpty()) continue
+                list.add(
+                    VodItem(
+                        id = id,
+                        title = o.optString("title", "Unknown"),
+                        category = o.optString("category", if (o.optBoolean("isSeries", false)) "Series" else "Movie"),
+                        rating = o.optString("rating", "7.5"),
+                        year = o.optString("year", "2026"),
+                        posterUrl = o.optString("posterUrl", ""),
+                        backdropUrl = o.optString("backdropUrl", ""),
+                        description = o.optString("description", ""),
+                        streamUrls = emptyList(),
+                        isSeries = o.optBoolean("isSeries", false)
+                    )
+                )
+            }
+        } catch (_: Exception) {}
+        return list
+    }
+
+    fun saveFavoriteVod(context: Context, vod: VodItem) {
+        val current = getFavoriteVodList(context).toMutableList()
+        current.removeAll { it.id == vod.id }
+        current.add(0, vod)
+        persistFavoriteVodList(context, current.take(120))
+        val ids = getFavoriteIds(context).toMutableSet()
+        ids.add(vod.id)
+        saveFavoriteIds(context, ids)
+    }
+
+    fun removeFavoriteVod(context: Context, vodId: String) {
+        val current = getFavoriteVodList(context).filterNot { it.id == vodId }
+        persistFavoriteVodList(context, current)
+        val ids = getFavoriteIds(context).toMutableSet()
+        ids.remove(vodId)
+        saveFavoriteIds(context, ids)
+    }
+
+    fun toggleFavoriteVod(context: Context, vod: VodItem): Boolean {
+        val exists = getFavoriteIds(context).contains(vod.id)
+        return if (exists) {
+            removeFavoriteVod(context, vod.id)
+            false
+        } else {
+            saveFavoriteVod(context, vod)
+            true
+        }
+    }
+
+    private fun persistFavoriteVodList(context: Context, list: List<VodItem>) {
+        val arr = JSONArray()
+        list.forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", item.id)
+                    put("title", item.title)
+                    put("category", item.category)
+                    put("rating", item.rating)
+                    put("year", item.year)
+                    put("posterUrl", item.posterUrl)
+                    put("backdropUrl", item.backdropUrl.ifEmpty { item.posterUrl })
+                    put("description", item.description.take(300))
+                    put("isSeries", item.isSeries)
+                }
+            )
+        }
+        prefs(context).edit().putString(KEY_FAV_VOD_JSON, arr.toString()).apply()
+    }
+
+    fun getDownloadedMovies(context: Context): List<DownloadedVodRecord> {
+        val raw = prefs(context).getString(KEY_DOWNLOADS_JSON, "[]") ?: "[]"
+        val list = ArrayList<DownloadedVodRecord>()
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val key = o.optString("key", "")
+                if (key.isBlank()) continue
+                list.add(
+                    DownloadedVodRecord(
+                        key = key,
+                        vodId = o.optString("vodId", ""),
+                        title = o.optString("title", ""),
+                        posterUrl = o.optString("posterUrl", ""),
+                        backdropUrl = o.optString("backdropUrl", ""),
+                        rating = o.optString("rating", "7.5"),
+                        year = o.optString("year", "2026"),
+                        isSeries = o.optBoolean("isSeries", false),
+                        season = o.optInt("season", 1),
+                        episode = o.optInt("episode", 1),
+                        qualityLabel = o.optString("qualityLabel", "HD"),
+                        localPath = o.optString("localPath", ""),
+                        contentUri = o.optString("contentUri", ""),
+                        fileSizeBytes = o.optLong("fileSizeBytes", 0L),
+                        downloadedAt = o.optLong("downloadedAt", 0L)
+                    )
+                )
+            }
+        } catch (_: Exception) {}
+        return list
+    }
+
+    fun saveDownloadedMovie(context: Context, record: DownloadedVodRecord) {
+        val list = getDownloadedMovies(context).toMutableList()
+        list.removeAll { it.key == record.key }
+        list.add(0, record)
+        persistDownloadedMovies(context, list.take(80))
+    }
+
+    fun removeDownloadedMovie(context: Context, key: String) {
+        val remaining = getDownloadedMovies(context).filterNot { it.key == key }
+        persistDownloadedMovies(context, remaining)
+    }
+
+    fun findDownloadedMovie(
+        context: Context,
+        vodId: String,
+        isSeries: Boolean,
+        season: Int = 1,
+        episode: Int = 1
+    ): DownloadedVodRecord? {
+        val key = if (isSeries) "${vodId}_s${season}_e$episode" else "${vodId}_movie"
+        return getDownloadedMovies(context).firstOrNull { it.key == key }
+    }
+
+    private fun persistDownloadedMovies(context: Context, list: List<DownloadedVodRecord>) {
+        val arr = JSONArray()
+        list.forEach { r ->
+            arr.put(
+                JSONObject().apply {
+                    put("key", r.key)
+                    put("vodId", r.vodId)
+                    put("title", r.title)
+                    put("posterUrl", r.posterUrl)
+                    put("backdropUrl", r.backdropUrl)
+                    put("rating", r.rating)
+                    put("year", r.year)
+                    put("isSeries", r.isSeries)
+                    put("season", r.season)
+                    put("episode", r.episode)
+                    put("qualityLabel", r.qualityLabel)
+                    put("localPath", r.localPath)
+                    put("contentUri", r.contentUri)
+                    put("fileSizeBytes", r.fileSizeBytes)
+                    put("downloadedAt", r.downloadedAt)
+                }
+            )
+        }
+        prefs(context).edit().putString(KEY_DOWNLOADS_JSON, arr.toString()).apply()
     }
 
     /**
