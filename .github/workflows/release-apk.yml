@@ -106,7 +106,7 @@ jobs:
           fi
           CERT_OUT=$("$APKSIGNER" verify --print-certs "$APK")
           echo "$CERT_OUT"
-          ACTUAL_SHA1=$(echo "$CERT_OUT" | grep -i "Signer #1 certificate SHA-1 digest:" | awk '{print tolower($NF)}' | tr -d ':')
+          ACTUAL_SHA1=$(echo "$CERT_OUT" | grep -i "certificate SHA-1 digest:" | head -n 1 | awk '{print tolower($NF)}' | tr -d ':')
           if [ "$ACTUAL_SHA1" != "$EXPECTED_SHA1" ]; then
             echo "::error::APK SHA-1 mismatch! Expected ${EXPECTED_SHA1}, got ${ACTUAL_SHA1}"
             exit 1
