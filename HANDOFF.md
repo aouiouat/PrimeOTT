@@ -401,6 +401,28 @@
 
 ---
 
+## REYZO v3.3.2 — Dedicated Native LibVLC IPTV Live Player, Pure OLED Black Live TV Split-Screen, Official TMDB Platform Logos, Full-Screen StreamingPlatformActivity & Smooth 3D Tilted Home Carousel COMPLETED ✅
+- **Branch:** `cleanup/restructure`
+- **Current App Version:** `v3.3.2` (`versionCode = 31`)
+- **Admin Panel URL (Cloudflare Pages):** https://reyzo-admin.pages.dev
+- **Unified Standalone API URL:** `https://reyzo-api.reyzo-app.workers.dev`
+- **APK Signing SHA-1 (Official Signed Original Key via GitHub Actions):** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73`
+- **Direct APK Link (Official Signed GitHub Release — جاهز لـ `update_url`):** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/download/v3.3.2/REYZO-v3.3.2.apk
+- **GitHub Release:** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/tag/v3.3.2
+- [x] **1. Dedicated Native LibVLC IPTV Live TV Player (`LiveTvPlayerEngine.kt`, `app/build.gradle.kts`, `fragment_live_tv.xml`, `LiveTvFragment.kt`):**
+  - استبدال محرّك البث المباشر بمحرك **`org.videolan.android:libvlc-all:3.6.5` (VLC + FFmpeg)** المستقل 100% خصيصاً لقنوات البث المباشر (`.ts` / `.m3u8` / `.mpd` / `4K HEVC` / `Interlaced H.264 50fps`) عبر **`VLCVideoLayout` (`SurfaceView`)** للقضاء التام على تجمّد الصورة بعد 3 ثوانٍ وتداخل الإطارات مع استمرار الصوت.
+  - ضبط خيارات IPTV الاحترافية (`--network-caching=1500`, `--live-caching=1500`, `--http-reconnect`, `--clock-jitter=0`, `--clock-synchro=0`, `--deinterlace=-1`, `--deinterlace-mode=yadif`, `--drop-late-frames`, `--skip-frames`)، فك تشفير هجين (`HW+ Auto` مع تحويل تلقائي لـ `FFmpeg SW` عند أي خلل + زر تبديل يدوي داخل نافذة السيرفرات)، وإغلاق غير حاجز للمقابس القديمة بالخلفية عند تقليب القنوات.
+  - حصر المكتبات الأصلية في `arm64-v8a` و`armeabi-v7a` مع تفعيل `jniLibs.useLegacyPackaging = true` لتقليص حجم الـ APK بأكثر من 50%.
+- [x] **2. Pure OLED Black Live TV Split-Screen & Brand Logos (`fragment_live_tv.xml`, `LiveTvAdapters.kt`, `LiveBrandLogoResolver.kt`, `item_category.xml`, `item_channel.xml`, `item_channel_grid.xml`, `live_bg_*.xml`):**
+  - إزالة اللون الرمادي بالكامل واعتماد الأسود الخالص `#000000`، وتقسيم الشاشة بنظافة (`43%` باقات يساراً | خط فاصل `1dp` | `57%` قنوات يميناً) مع رأس `● LIVE TV [count]`، إبراز القسم النشط باللون الأحمر وشريط جانبي أحمر، وإضافة [`LiveBrandLogoResolver.kt`](app/src/main/java/com/primeott/app/presentation/livetv/LiveBrandLogoResolver.kt) لتوليد شعارات باقات وقنوات مميزة وواضحة تلقائياً عند فراغ شعار البانل.
+- [x] **3. Official TMDB Platform Logos & True Full-Screen `StreamingPlatformActivity` (`StreamingPlatformHub.kt`, `activity_streaming_platform.xml`, `AndroidManifest.xml`, `res/drawable-nodpi/ic_platform_*.png`):**
+  - استبدال الرسم اليدوي بـ 9 شعارات أصلية رسمية مجمّعة من TMDB (`NETFLIX`, `HBO Max`, `Disney+`, `Prime Video`, `Apple TV+`, `Paramount+`, `Hulu`, `SHAHID`, `Crunchyroll`).
+  - تحويل شاشة المنصة من `Dialog` إلى **`StreamingPlatformActivity`** حقيقية Edge-to-Edge بملء الشاشة الكامل على جميع الهواتف والتابلت وAndroid TV، مع خلفية سوداء تتلاشى من لون المنصة في الأعلى، شارة تقييم بنجمة ذهبية `★`، وشبكة بوسترات متناسقة بنسبة `2:3` مضبوطة ديناميكياً حسب عرض الشاشة.
+- [x] **4. Home Hero Carousel 3D Tilt & Original Buttons Restored (`fragment_home.xml`, `AppSectionsFragments.kt`):**
+  - استرجاع أزرار `Watch Now` البيضاء الفاخرة وزر المفضلة الزجاجي الأصلي كما طلب المالك، مع إعادة التأثير الثلاثي الأبعاد المائل للبطاقتين اليمنى واليسرى في بانر الرئيسية (`rotation` + `rotationY` + `translationY`) ومنع `ScrollView` من سرقة السحب الأفقي لتجربة سحب ناعمة جداً بإصبع واحد.
+
+---
+
 ## Automated Official-Key APK Signing & Release CI/CD (GitHub Actions) COMPLETED ✅
 - **Workflow File:** `.github/workflows/release-apk.yml` (**Build & Publish Signed REYZO APK**)
 - **Verified Original Keystore SHA-1 Gate:** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73` (الـ workflow يتحقق تلقائياً عبر `apksigner` ويفشل فوراً إذا لم تطابق البصمة المفتاح الأصلي).

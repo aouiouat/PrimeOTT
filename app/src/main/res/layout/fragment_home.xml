@@ -117,64 +117,64 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
-        <!-- 2. Smooth Hero Banner Carousel (مطابق 100% للتصميم المرجعي) -->
+        <!-- 2. Smooth 3D Tilted Hero Banner Carousel (واحد في الوسط وواحد يمين ويسار مائل بسحب ناعم بالإصبع) -->
         <androidx.viewpager2.widget.ViewPager2
             android:id="@+id/heroViewPager"
             android:layout_width="match_parent"
-            android:layout_height="388dp"
+            android:layout_height="384dp"
             android:layout_marginTop="4dp"
             android:clipChildren="false"
             android:clipToPadding="false"
-            android:paddingHorizontal="56dp"
-            android:paddingTop="4dp"
-            android:paddingBottom="6dp" />
+            android:paddingHorizontal="64dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="10dp" />
 
-        <!-- 3. Crimson Watch Now Button + Sleek Outlined Favorite Button -->
+        <!-- 3. Watch Now Button + Glass Favorite Button (نفس تصميمك الأصلي بالضبط) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="10dp"
             android:gravity="center"
             android:orientation="horizontal">
 
             <LinearLayout
                 android:id="@+id/btnWatchFeatured"
-                android:layout_width="196dp"
-                android:layout_height="48dp"
-                android:background="@drawable/bg_btn_watch_now_crimson"
+                android:layout_width="184dp"
+                android:layout_height="46dp"
+                android:background="@drawable/bg_btn_play_white_luxury"
                 android:clickable="true"
-                android:elevation="4dp"
+                android:elevation="3dp"
                 android:focusable="true"
                 android:gravity="center"
                 android:orientation="horizontal"
-                android:paddingHorizontal="20dp">
+                android:paddingHorizontal="18dp">
 
                 <ImageView
-                    android:layout_width="15dp"
-                    android:layout_height="15dp"
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
                     android:src="@drawable/ic_play_watch_now"
-                    app:tint="#FFFFFF" />
+                    app:tint="#16181E" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="9dp"
+                    android:layout_marginStart="8dp"
                     android:fontFamily="@font/product_sans_bold"
                     android:letterSpacing="0.02"
                     android:text="@string/home_watch_now"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp" />
+                    android:textColor="#16181E"
+                    android:textSize="14.5sp" />
             </LinearLayout>
 
             <ImageView
                 android:id="@+id/btnHeroFavorite"
-                android:layout_width="68dp"
-                android:layout_height="48dp"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
                 android:layout_marginStart="12dp"
-                android:background="@drawable/bg_btn_hero_fav_dark"
+                android:background="@drawable/bg_btn_favorite_glass"
                 android:clickable="true"
                 android:focusable="true"
-                android:padding="13dp"
+                android:padding="12dp"
                 android:src="@drawable/ic_heart_outline" />
         </LinearLayout>
 

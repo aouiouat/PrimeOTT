@@ -35,7 +35,7 @@ import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.AspectRatioFrameLayout
+import org.videolan.libvlc.MediaPlayer
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.bumptech.glide.Glide
@@ -94,10 +94,10 @@ class LiveTvFragment : Fragment() {
     private var isInlineFullscreen: Boolean = false
     private var isPlayerLocked: Boolean = false
     private var resizeModeIndex: Int = 0
-    private val resizeModes = listOf(
-        AspectRatioFrameLayout.RESIZE_MODE_FIT,
-        AspectRatioFrameLayout.RESIZE_MODE_FILL,
-        AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+    private val vlcScaleTypes = listOf(
+        MediaPlayer.ScaleType.SURFACE_BEST_FIT,
+        MediaPlayer.ScaleType.SURFACE_FILL,
+        MediaPlayer.ScaleType.SURFACE_FIT_SCREEN
     )
     private val resizeLabels = listOf("Fit", "Fill", "Zoom")
 
@@ -244,84 +244,11 @@ class LiveTvFragment : Fragment() {
         b.inlineControlsOverlay.postDelayed(autoHideRunnable, 3600L)
     }
 
-    private fun createLiveTvLuxuryBackdrop(): Drawable {
-        return object : Drawable() {
-            private val basePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.DITHER_FLAG)
-            private val topGlowPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.DITHER_FLAG)
-            private val sideGlowPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG or android.graphics.Paint.DITHER_FLAG)
-
-            override fun draw(canvas: android.graphics.Canvas) {
-                val b = bounds
-                val w = b.width().toFloat().coerceAtLeast(1f)
-                val h = b.height().toFloat().coerceAtLeast(1f)
-
-                basePaint.shader = android.graphics.LinearGradient(
-                    0f, 0f, w * 0.4f, h,
-                    intArrayOf(
-                        Color.parseColor("#180911"),
-                        Color.parseColor("#0A0D18"),
-                        Color.parseColor("#05070E"),
-                        Color.parseColor("#020306")
-                    ),
-                    floatArrayOf(0f, 0.28f, 0.65f, 1f),
-                    android.graphics.Shader.TileMode.CLAMP
-                )
-                canvas.drawRect(0f, 0f, w, h, basePaint)
-
-                // توهج سينمائي قرمزي ناعم خلف المشغل في الأعلى
-                topGlowPaint.shader = android.graphics.RadialGradient(
-                    w * 0.50f,
-                    h * 0.10f,
-                    max(w, h) * 0.55f,
-                    intArrayOf(
-                        Color.parseColor("#52E50914"),
-                        Color.parseColor("#1CE50914"),
-                        Color.TRANSPARENT
-                    ),
-                    floatArrayOf(0f, 0.45f, 1f),
-                    android.graphics.Shader.TileMode.CLAMP
-                )
-                canvas.drawRect(0f, 0f, w, h * 0.55f, topGlowPaint)
-
-                // لمعان أزرق ليلي عميق في أسفل منطقة القنوات
-                sideGlowPaint.shader = android.graphics.RadialGradient(
-                    w * 0.85f,
-                    h * 0.78f,
-                    max(w, h) * 0.50f,
-                    intArrayOf(
-                        Color.parseColor("#241D4ED8"),
-                        Color.TRANSPARENT
-                    ),
-                    null,
-                    android.graphics.Shader.TileMode.CLAMP
-                )
-                canvas.drawRect(0f, h * 0.35f, w, h, sideGlowPaint)
-            }
-
-            override fun setAlpha(alpha: Int) {
-                basePaint.alpha = alpha
-                topGlowPaint.alpha = alpha
-                sideGlowPaint.alpha = alpha
-            }
-
-            override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
-                basePaint.colorFilter = colorFilter
-                topGlowPaint.colorFilter = colorFilter
-                sideGlowPaint.colorFilter = colorFilter
-            }
-
-            @Deprecated("Deprecated in Java")
-            override fun getOpacity(): Int = android.graphics.PixelFormat.OPAQUE
-        }
-    }
-
     private fun buildPortraitPlayerLayoutParams(): LinearLayout.LayoutParams {
         return LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             computeInline16By9HeightPx()
-        ).apply {
-            setMargins(dp(10), dp(8), dp(10), 0)
-        }
+        )
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -336,20 +263,11 @@ class LiveTvFragment : Fragment() {
             .getSharedPreferences(PREF_LIVE_UI, Context.MODE_PRIVATE)
             .getBoolean(KEY_GRID_MODE, false)
 
-        // خلفية سينمائية فاخرة بتوهج قرمزي/أزرق عميق
-        binding.liveTvRoot.background = createLiveTvLuxuryBackdrop()
-
-        // ضبط ارتفاع المشغل 16:9 داخل إطاره الزجاجي
+        // أسود خالص 100% بدون أي رمادي + مشغّل LibVLC بعرض الشاشة الكامل
+        binding.liveTvRoot.setBackgroundColor(Color.BLACK)
         binding.inlinePlayerContainer.layoutParams = buildPortraitPlayerLayoutParams()
-        binding.inlinePlayerContainer.setBackgroundResource(R.drawable.live_bg_player_frame)
-        binding.inlinePlayerContainer.clipToOutline = true
-
-        // توسيع العمود الأيسر للأقسام تلقائياً على التابلت وAndroid TV
-        if (com.primeott.app.presentation.common.DeviceDisplayUtils.isLargeScreen(requireContext())) {
-            binding.leftCategoriesRail.layoutParams = binding.leftCategoriesRail.layoutParams.apply {
-                width = dp(168)
-            }
-        }
+        binding.inlinePlayerContainer.setBackgroundColor(Color.BLACK)
+        binding.inlinePlayerContainer.clipToOutline = false
 
         setupVectorIconsAndGlassStyling()
         setupAdaptersAndRecyclerViews()
@@ -626,12 +544,12 @@ class LiveTvFragment : Fragment() {
                     val dx = abs(event.x - swipeStartX)
                     if (swipeMode == 0 && abs(dy) > dp(16) && abs(dy) > dx * 1.3f) {
                         v.parent?.requestDisallowInterceptTouchEvent(true)
-                        val w = binding.inlinePlayerView.width.coerceAtLeast(1)
+                        val w = binding.inlineVlcLayout.width.coerceAtLeast(1)
                         swipeMode = if (swipeStartX < w * 0.5f) 1 else 2
                         swipeStartY = event.y
                     }
                     if (swipeMode != 0) {
-                        val h = binding.inlinePlayerView.height.coerceAtLeast(dp(180)).toFloat()
+                        val h = binding.inlineVlcLayout.height.coerceAtLeast(dp(180)).toFloat()
                         val delta = (swipeStartY - event.y) / (h * 0.72f)
                         if (swipeMode == 1) {
                             val newBright = (initialBrightness + delta).coerceIn(0.05f, 1.0f)
@@ -660,7 +578,7 @@ class LiveTvFragment : Fragment() {
             true
         }
 
-        binding.inlinePlayerView.setOnTouchListener(touchListener)
+        binding.inlineVlcLayout.setOnTouchListener(touchListener)
         binding.inlineControlsOverlay.setOnTouchListener(touchListener)
 
         binding.btnTopLeftMenu.setOnClickListener {
@@ -728,8 +646,8 @@ class LiveTvFragment : Fragment() {
 
         val cycleAspect = {
             resetOverlayAutoHideTimer()
-            resizeModeIndex = (resizeModeIndex + 1) % resizeModes.size
-            binding.inlinePlayerView.resizeMode = resizeModes[resizeModeIndex]
+            resizeModeIndex = (resizeModeIndex + 1) % vlcScaleTypes.size
+            livePlayerEngine?.setVideoScaleType(vlcScaleTypes[resizeModeIndex])
             binding.tvLiveAspectLabel.text = resizeLabels[resizeModeIndex]
             Toast.makeText(requireContext(), resizeLabels[resizeModeIndex], Toast.LENGTH_SHORT).show()
         }
@@ -863,8 +781,10 @@ class LiveTvFragment : Fragment() {
             tv.setBackgroundResource(if (active) R.drawable.live_bg_cat_pill_active else R.drawable.live_bg_cat_pill)
             tv.setTextColor(if (active) Color.WHITE else Color.parseColor("#CBD5E1"))
         }
-        // شريط الباقات ظاهر في وضع "الكل" ومخفي تلقائياً في المفضلة والأخيرة لتركيز كامل على القنوات
-        b.rvCategories.visibility = if (activeFilterTab == FILTER_ALL && allCategories.isNotEmpty()) View.VISIBLE else View.GONE
+        // عمود الباقات ظاهر في وضع "الكل" ومخفي تلقائياً في المفضلة والأخيرة لتركيز كامل على القنوات
+        val showCats = activeFilterTab == FILTER_ALL && allCategories.isNotEmpty()
+        b.leftCategoriesRail.visibility = if (showCats) View.VISIBLE else View.GONE
+        b.splitVerticalDivider.visibility = if (showCats) View.VISIBLE else View.GONE
     }
 
     private fun toggleChannelFavorite(ch: Channel) {
@@ -972,8 +892,8 @@ class LiveTvFragment : Fragment() {
             WindowCompat.setDecorFitsSystemWindows(act.window, true)
             WindowInsetsControllerCompat(act.window, b.root).show(WindowInsetsCompat.Type.systemBars())
 
-            b.inlinePlayerContainer.setBackgroundResource(R.drawable.live_bg_player_frame)
-            b.inlinePlayerContainer.clipToOutline = true
+            b.inlinePlayerContainer.setBackgroundColor(Color.BLACK)
+            b.inlinePlayerContainer.clipToOutline = false
             b.inlinePlayerContainer.layoutParams = buildPortraitPlayerLayoutParams()
 
             b.btnTopLeftMenu.visibility = View.GONE
@@ -1152,30 +1072,40 @@ class LiveTvFragment : Fragment() {
                 rightQualitiesCol.addView(btnQ)
             }
 
-            val hlsQualities = livePlayerEngine?.getDetectedHlsQualities().orEmpty()
-            if (customQualities.isEmpty() && hlsQualities.size > 1) {
-                hlsQualities.forEach { hTrack ->
-                    val qKey = "HLS_${hTrack.label}"
-                    val isSel = (activeKey == qKey)
-                    val btnHlsQ = TextView(ctx).apply {
-                        text = if (isSel) "✓  ${hTrack.label}" else hTrack.label
-                        setTextColor(if (isSel) Color.WHITE else Color.parseColor("#CBD5E1"))
-                        textSize = 13f
-                        setTypeface(typeface, if (isSel) Typeface.BOLD else Typeface.NORMAL)
-                        background = makeReeznPillBg(isSel)
-                        gravity = Gravity.CENTER_VERTICAL
-                        setPadding(dp(14), dp(12), dp(14), dp(12))
-                        layoutParams = LinearLayout.LayoutParams(
-                            ViewGroup.LayoutParams.MATCH_PARENT,
-                            ViewGroup.LayoutParams.WRAP_CONTENT
-                        ).apply { bottomMargin = dp(8) }
-                        setOnClickListener {
-                            livePlayerEngine?.selectQualityForCurrentServer(qKey, hlsTrack = hTrack)
-                            dialog.dismiss()
-                        }
+            val isSwForced = livePlayerEngine?.isSoftwareDecoderForced() == true
+            val decoderHeader = TextView(ctx).apply {
+                text = "VLC Decoder"
+                setTextColor(Color.parseColor("#94A3B8"))
+                textSize = 11.5f
+                setTypeface(typeface, Typeface.BOLD)
+                setPadding(dp(4), dp(8), dp(4), dp(6))
+            }
+            rightQualitiesCol.addView(decoderHeader)
+
+            listOf(
+                Pair(false, "HW+ Auto (Recommended)"),
+                Pair(true, "SW FFmpeg (Anti-Freeze)")
+            ).forEach { (swMode, decLabel) ->
+                val isSel = (isSwForced == swMode)
+                val btnDec = TextView(ctx).apply {
+                    text = if (isSel) "✓  $decLabel" else decLabel
+                    setTextColor(if (isSel) Color.WHITE else Color.parseColor("#CBD5E1"))
+                    textSize = 12.5f
+                    setTypeface(typeface, if (isSel) Typeface.BOLD else Typeface.NORMAL)
+                    background = makeReeznPillBg(isSel)
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(12), dp(11), dp(12), dp(11))
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = dp(8) }
+                    setOnClickListener {
+                        livePlayerEngine?.setSoftwareDecoderEnabled(swMode)
+                        renderColumns()
+                        dialog.dismiss()
                     }
-                    rightQualitiesCol.addView(btnHlsQ)
                 }
+                rightQualitiesCol.addView(btnDec)
             }
         }
 
@@ -1256,6 +1186,7 @@ class LiveTvFragment : Fragment() {
             allCategories = OttRepository.fetchLiveCategories()
             allChannelsGlobal = OttRepository.fetchChannelsByCategory("ALL")
             _binding?.catalogLoadingSpinner?.visibility = View.GONE
+            _binding?.tvCategoriesCountBadge?.text = "${allCategories.size}"
 
             val countsByCat = HashMap<String, Int>()
             allChannelsGlobal.forEach { ch ->
@@ -1343,30 +1274,21 @@ class LiveTvFragment : Fragment() {
         b.tvLiveConnecting.text = ch.name
         b.liveErrorOverlay.visibility = View.GONE
 
-        val monogram = buildChannelMonogram(ch.name)
-        b.tvNowPlayingMonogram.text = monogram
-        b.tvNowPlayingMonogram.visibility = View.VISIBLE
+        val fallbackBadge = LiveBrandLogoResolver.createChannelBadge(requireContext(), ch.name)
+        b.tvNowPlayingMonogram.visibility = View.GONE
+        b.ivNowPlayingLogo.visibility = View.VISIBLE
         val cleanLogo = PrimePlayerEngine.sanitizeImageUrl(ch.logoUrl)
         if (cleanLogo.isNotEmpty()) {
-            b.ivNowPlayingLogo.visibility = View.VISIBLE
             Glide.with(this)
                 .load(cleanLogo)
                 .diskCacheStrategy(DiskCacheStrategy.DATA)
-                .listener(object : RequestListener<Drawable> {
-                    override fun onLoadFailed(e: GlideException?, model: Any?, target: Target<Drawable>, isFirstResource: Boolean): Boolean {
-                        _binding?.tvNowPlayingMonogram?.visibility = View.VISIBLE
-                        _binding?.ivNowPlayingLogo?.visibility = View.GONE
-                        return false
-                    }
-                    override fun onResourceReady(resource: Drawable, model: Any, target: Target<Drawable>?, dataSource: DataSource, isFirstResource: Boolean): Boolean {
-                        _binding?.tvNowPlayingMonogram?.visibility = View.GONE
-                        return false
-                    }
-                })
+                .circleCrop()
+                .placeholder(fallbackBadge)
+                .error(fallbackBadge)
                 .into(b.ivNowPlayingLogo)
         } else {
-            b.ivNowPlayingLogo.setImageDrawable(null)
-            b.ivNowPlayingLogo.visibility = View.GONE
+            Glide.with(this).clear(b.ivNowPlayingLogo)
+            b.ivNowPlayingLogo.setImageDrawable(fallbackBadge)
         }
 
         val isFav = OttRepository.isChannelFavorite(ch.id)
@@ -1392,7 +1314,7 @@ class LiveTvFragment : Fragment() {
         currentSourceIndex = 0
         updateNowPlayingTelemetry(currentSources.firstOrNull()?.label.orEmpty())
         b.inlineControlsOverlay.visibility = View.GONE
-        livePlayerEngine?.playSources(b.inlinePlayerView, currentSources, 0)
+        livePlayerEngine?.playSources(b.inlineVlcLayout, currentSources, 0)
         channelsAdapter.setPlayingChannelId(ch.id)
         drawerChannelsAdapter.setPlayingChannelId(ch.id)
     }

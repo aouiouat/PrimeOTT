@@ -1,43 +1,47 @@
 package com.primeott.app.presentation.sections
 
-import android.app.Dialog
 import android.content.Context
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RadialGradient
-import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Bundle
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.Window
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.annotation.DrawableRes
+import androidx.appcompat.app.AppCompatActivity
 import androidx.cardview.widget.CardView
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.doAfterTextChanged
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
@@ -46,31 +50,27 @@ import com.bumptech.glide.load.resource.drawable.DrawableTransitionOptions
 import com.primeott.app.R
 import com.primeott.app.data.repository.OttRepository
 import com.primeott.app.data.repository.PrimeVodExtractor
+import com.primeott.app.databinding.ActivityStreamingPlatformBinding
 import com.primeott.app.domain.model.VodItem
 import com.primeott.app.presentation.common.AnimUtils
 import com.primeott.app.presentation.common.DeviceDisplayUtils
 import com.primeott.app.presentation.common.LocaleHelper
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import com.primeott.app.presentation.detail.ContentDetailActivity
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlin.math.cos
 import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.sin
 
 /**
- * StreamingPlatform — تعريف منصات البث العالمية بألوانها وهويتها الحقيقية ومعرفات TMDB الدقيقة
+ * StreamingPlatform — تعريف منصات البث العالمية بشعاراتها الرسمية الأصلية (TMDB) وألوان هويتها
  */
 data class StreamingPlatform(
     val id: String,
     val displayName: String,
     val shortLabel: String,
+    @DrawableRes val logoResId: Int,
     val accentColor: Int,
     val ambientTopColor: Int,
-    val ringColor: Int,
     val activeTabTextColor: Int = Color.WHITE,
     val tmdbNetworkIds: String,
     val tmdbProviderIds: String,
@@ -86,9 +86,9 @@ object StreamingPlatformsCatalog {
             id = "netflix",
             displayName = "NETFLIX",
             shortLabel = "NETFLIX",
+            logoResId = R.drawable.ic_platform_netflix,
             accentColor = Color.parseColor("#E50914"),
-            ambientTopColor = Color.parseColor("#6E0B12"),
-            ringColor = Color.parseColor("#B91C1C"),
+            ambientTopColor = Color.parseColor("#5C070D"),
             tmdbNetworkIds = "213",
             tmdbProviderIds = "8",
             watchRegion = "US",
@@ -98,9 +98,9 @@ object StreamingPlatformsCatalog {
             id = "hbomax",
             displayName = "HBO Max",
             shortLabel = "HBO Max",
+            logoResId = R.drawable.ic_platform_hbomax,
             accentColor = Color.parseColor("#7C3AED"),
-            ambientTopColor = Color.parseColor("#35146B"),
-            ringColor = Color.parseColor("#8B5CF6"),
+            ambientTopColor = Color.parseColor("#35106B"),
             tmdbNetworkIds = "49|3186",
             tmdbProviderIds = "1899|384",
             watchRegion = "US",
@@ -110,9 +110,9 @@ object StreamingPlatformsCatalog {
             id = "disney",
             displayName = "Disney+",
             shortLabel = "Disney+",
+            logoResId = R.drawable.ic_platform_disney,
             accentColor = Color.parseColor("#0EA5E9"),
-            ambientTopColor = Color.parseColor("#063A56"),
-            ringColor = Color.parseColor("#22D3EE"),
+            ambientTopColor = Color.parseColor("#053A54"),
             tmdbNetworkIds = "2739",
             tmdbProviderIds = "337",
             watchRegion = "US",
@@ -122,9 +122,9 @@ object StreamingPlatformsCatalog {
             id = "prime",
             displayName = "Prime Video",
             shortLabel = "Prime",
+            logoResId = R.drawable.ic_platform_prime,
             accentColor = Color.parseColor("#00A8E1"),
-            ambientTopColor = Color.parseColor("#043554"),
-            ringColor = Color.parseColor("#38BDF8"),
+            ambientTopColor = Color.parseColor("#04375C"),
             tmdbNetworkIds = "1024",
             tmdbProviderIds = "9|119",
             watchRegion = "US",
@@ -134,10 +134,10 @@ object StreamingPlatformsCatalog {
             id = "appletv",
             displayName = "Apple TV+",
             shortLabel = "Apple TV+",
+            logoResId = R.drawable.ic_platform_appletv,
             accentColor = Color.parseColor("#E2E8F0"),
             ambientTopColor = Color.parseColor("#2B303B"),
-            ringColor = Color.parseColor("#CBD5E1"),
-            activeTabTextColor = Color.parseColor("#0A0C12"),
+            activeTabTextColor = Color.parseColor("#090B10"),
             tmdbNetworkIds = "2552",
             tmdbProviderIds = "350",
             watchRegion = "US",
@@ -147,9 +147,9 @@ object StreamingPlatformsCatalog {
             id = "paramount",
             displayName = "Paramount+",
             shortLabel = "Paramount+",
+            logoResId = R.drawable.ic_platform_paramount,
             accentColor = Color.parseColor("#0064FF"),
-            ambientTopColor = Color.parseColor("#06296E"),
-            ringColor = Color.parseColor("#3B82F6"),
+            ambientTopColor = Color.parseColor("#05286B"),
             tmdbNetworkIds = "4330",
             tmdbProviderIds = "531|2303|582|1853",
             watchRegion = "US",
@@ -159,9 +159,9 @@ object StreamingPlatformsCatalog {
             id = "hulu",
             displayName = "Hulu",
             shortLabel = "Hulu",
+            logoResId = R.drawable.ic_platform_hulu,
             accentColor = Color.parseColor("#1CE783"),
-            ambientTopColor = Color.parseColor("#08452A"),
-            ringColor = Color.parseColor("#1CE783"),
+            ambientTopColor = Color.parseColor("#084228"),
             activeTabTextColor = Color.parseColor("#07130D"),
             tmdbNetworkIds = "453",
             tmdbProviderIds = "15",
@@ -172,9 +172,9 @@ object StreamingPlatformsCatalog {
             id = "shahid",
             displayName = "SHAHID",
             shortLabel = "Shahid",
+            logoResId = R.drawable.ic_platform_shahid,
             accentColor = Color.parseColor("#00C896"),
-            ambientTopColor = Color.parseColor("#054032"),
-            ringColor = Color.parseColor("#10B981"),
+            ambientTopColor = Color.parseColor("#053E30"),
             activeTabTextColor = Color.parseColor("#061612"),
             tmdbNetworkIds = "3626",
             tmdbProviderIds = "1715",
@@ -186,9 +186,9 @@ object StreamingPlatformsCatalog {
             id = "crunchyroll",
             displayName = "Crunchyroll",
             shortLabel = "Crunchyroll",
+            logoResId = R.drawable.ic_platform_crunchyroll,
             accentColor = Color.parseColor("#F47521"),
-            ambientTopColor = Color.parseColor("#5C2708"),
-            ringColor = Color.parseColor("#FB923C"),
+            ambientTopColor = Color.parseColor("#572407"),
             tmdbNetworkIds = "1112",
             tmdbProviderIds = "283",
             watchRegion = "US",
@@ -197,266 +197,13 @@ object StreamingPlatformsCatalog {
             minVoteCount = 10
         )
     )
+
+    fun findById(id: String?): StreamingPlatform =
+        allPlatforms.firstOrNull { it.id == id } ?: allPlatforms.first()
 }
 
 /**
- * شعار دائري فائق الدقة لكل منصة بث مرسوم بالمتجهات (Vector/Canvas) لوضوح 100% على الهواتف والتلفاز 4K
- */
-class PlatformCircleDrawable(
-    private val platform: StreamingPlatform,
-    private val boldTypeface: Typeface? = null
-) : Drawable() {
-
-    private val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
-    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val shapePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        typeface = boldTypeface ?: Typeface.DEFAULT_BOLD
-    }
-
-    override fun draw(canvas: Canvas) {
-        val b = bounds
-        val size = min(b.width(), b.height()).toFloat().coerceAtLeast(1f)
-        val cx = b.exactCenterX()
-        val cy = b.exactCenterY()
-        val strokeW = (size * 0.036f).coerceAtLeast(2.2f)
-        val radius = (size / 2f) - strokeW
-
-        // 1. خلفية الدائرة المميزة لكل منصة
-        when (platform.id) {
-            "disney" -> {
-                bgPaint.shader = LinearGradient(
-                    cx - radius, cy - radius, cx + radius, cy + radius,
-                    intArrayOf(
-                        Color.parseColor("#0A1D4D"),
-                        Color.parseColor("#0D5E7A"),
-                        Color.parseColor("#06B6D4")
-                    ),
-                    floatArrayOf(0f, 0.55f, 1f),
-                    Shader.TileMode.CLAMP
-                )
-            }
-            "prime" -> {
-                bgPaint.shader = LinearGradient(
-                    cx, cy - radius, cx, cy + radius,
-                    intArrayOf(Color.parseColor("#00A8E1"), Color.parseColor("#0072B8")),
-                    null,
-                    Shader.TileMode.CLAMP
-                )
-            }
-            "paramount" -> {
-                bgPaint.shader = LinearGradient(
-                    cx, cy - radius, cx, cy + radius,
-                    intArrayOf(Color.parseColor("#0064FF"), Color.parseColor("#003594")),
-                    null,
-                    Shader.TileMode.CLAMP
-                )
-            }
-            "hbomax" -> {
-                bgPaint.shader = RadialGradient(
-                    cx, cy, radius,
-                    intArrayOf(Color.parseColor("#1D1138"), Color.parseColor("#0B0814")),
-                    null,
-                    Shader.TileMode.CLAMP
-                )
-            }
-            "shahid" -> {
-                bgPaint.shader = RadialGradient(
-                    cx, cy, radius,
-                    intArrayOf(Color.parseColor("#082E26"), Color.parseColor("#061210")),
-                    null,
-                    Shader.TileMode.CLAMP
-                )
-            }
-            else -> {
-                bgPaint.shader = null
-                bgPaint.color = Color.parseColor("#08090D")
-            }
-        }
-        canvas.drawCircle(cx, cy, radius, bgPaint)
-
-        // 2. رسم رمز المنصة بدقة عالية
-        when (platform.id) {
-            "netflix" -> drawNetflixRibbon(canvas, cx, cy, radius)
-            "hbomax" -> drawHboMax(canvas, cx, cy, radius)
-            "disney" -> drawDisneyPlus(canvas, cx, cy, radius)
-            "prime" -> drawPrimeVideo(canvas, cx, cy, radius)
-            "appletv" -> drawAppleTv(canvas, cx, cy, radius)
-            "paramount" -> drawParamountPlus(canvas, cx, cy, radius)
-            "hulu" -> drawHulu(canvas, cx, cy, radius)
-            "shahid" -> drawShahid(canvas, cx, cy, radius)
-            "crunchyroll" -> drawCrunchyroll(canvas, cx, cy, radius)
-        }
-
-        // 3. الإطار الدائري المتوهج بلون المنصة
-        ringPaint.strokeWidth = strokeW
-        ringPaint.color = ColorUtils.setAlphaComponent(platform.ringColor, 225)
-        canvas.drawCircle(cx, cy, radius, ringPaint)
-    }
-
-    private fun drawNetflixRibbon(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        val h = r * 1.12f
-        val w = r * 0.68f
-        val barW = w * 0.30f
-        val left = cx - w / 2f
-        val top = cy - h / 2f
-        val right = cx + w / 2f
-        val bottom = cy + h / 2f
-
-        // الساق اليسرى واليمنى (أحمر داكن سينمائي)
-        shapePaint.style = Paint.Style.FILL
-        shapePaint.color = Color.parseColor("#B1060F")
-        canvas.drawRect(left, top, left + barW, bottom, shapePaint)
-        canvas.drawRect(right - barW, top, right, bottom, shapePaint)
-
-        // الشريط المائل الأمامي المضيء
-        val diagPath = Path().apply {
-            moveTo(left, top)
-            lineTo(left + barW, top)
-            lineTo(right, bottom)
-            lineTo(right - barW, bottom)
-            close()
-        }
-        shapePaint.color = Color.parseColor("#E50914")
-        canvas.drawPath(diagPath, shapePaint)
-    }
-
-    private fun drawHboMax(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        textPaint.color = Color.WHITE
-        textPaint.isFakeBoldText = true
-        textPaint.textSize = r * 0.56f
-        canvas.drawText("HBO", cx, cy - r * 0.03f, textPaint)
-
-        textPaint.textSize = r * 0.42f
-        textPaint.isFakeBoldText = false
-        textPaint.color = Color.parseColor("#E9D5FF")
-        canvas.drawText("max", cx, cy + r * 0.44f, textPaint)
-        textPaint.isFakeBoldText = false
-    }
-
-    private fun drawDisneyPlus(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        // القوس المضيء العلوي المميز لـ Disney+
-        shapePaint.style = Paint.Style.STROKE
-        shapePaint.strokeWidth = r * 0.065f
-        shapePaint.strokeCap = Paint.Cap.ROUND
-        shapePaint.color = Color.parseColor("#CCFBF1")
-        val arcRect = RectF(cx - r * 0.66f, cy - r * 0.62f, cx + r * 0.62f, cy + r * 0.32f)
-        canvas.drawArc(arcRect, 195f, 145f, false, shapePaint)
-
-        textPaint.color = Color.WHITE
-        textPaint.isFakeBoldText = true
-        textPaint.textSize = r * 0.44f
-        canvas.drawText("Disney+", cx, cy + r * 0.22f, textPaint)
-        textPaint.isFakeBoldText = false
-    }
-
-    private fun drawPrimeVideo(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        textPaint.color = Color.WHITE
-        textPaint.isFakeBoldText = true
-        textPaint.textSize = r * 0.44f
-        canvas.drawText("prime", cx, cy - r * 0.08f, textPaint)
-
-        textPaint.textSize = r * 0.42f
-        canvas.drawText("video", cx, cy + r * 0.30f, textPaint)
-
-        // سهم الابتسامة السفلي
-        shapePaint.style = Paint.Style.STROKE
-        shapePaint.strokeWidth = r * 0.075f
-        shapePaint.strokeCap = Paint.Cap.ROUND
-        shapePaint.color = Color.WHITE
-        val smileRect = RectF(cx - r * 0.48f, cy + r * 0.16f, cx + r * 0.48f, cy + r * 0.62f)
-        canvas.drawArc(smileRect, 22f, 136f, false, shapePaint)
-        textPaint.isFakeBoldText = false
-    }
-
-    private fun drawAppleTv(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        textPaint.color = Color.WHITE
-        textPaint.isFakeBoldText = true
-        textPaint.textSize = r * 0.62f
-        canvas.drawText("tv+", cx, cy + r * 0.22f, textPaint)
-        textPaint.isFakeBoldText = false
-    }
-
-    private fun drawParamountPlus(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        // قوس النجوم
-        shapePaint.style = Paint.Style.FILL
-        shapePaint.color = Color.WHITE
-        for (i in -3..3) {
-            val angleRad = Math.toRadians((-90 + i * 24).toDouble())
-            val sx = cx + (r * 0.62f * cos(angleRad)).toFloat()
-            val sy = cy - r * 0.02f + (r * 0.56f * sin(angleRad)).toFloat()
-            canvas.drawCircle(sx, sy, r * 0.045f, shapePaint)
-        }
-        // قمة الجبل
-        val mountain = Path().apply {
-            moveTo(cx - r * 0.48f, cy + r * 0.28f)
-            lineTo(cx, cy - r * 0.34f)
-            lineTo(cx + r * 0.48f, cy + r * 0.28f)
-            close()
-        }
-        shapePaint.color = Color.parseColor("#CCE6FF")
-        canvas.drawPath(mountain, shapePaint)
-
-        textPaint.color = Color.WHITE
-        textPaint.isFakeBoldText = true
-        textPaint.textSize = r * 0.30f
-        canvas.drawText("Paramount+", cx, cy + r * 0.60f, textPaint)
-        textPaint.isFakeBoldText = false
-    }
-
-    private fun drawHulu(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        textPaint.color = Color.parseColor("#1CE783")
-        textPaint.isFakeBoldText = true
-        textPaint.textSize = r * 0.60f
-        canvas.drawText("hulu", cx, cy + r * 0.22f, textPaint)
-        textPaint.isFakeBoldText = false
-    }
-
-    private fun drawShahid(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        shapePaint.style = Paint.Style.FILL
-        shapePaint.color = Color.parseColor("#00C896")
-        canvas.drawCircle(cx, cy - r * 0.38f, r * 0.13f, shapePaint)
-
-        textPaint.color = Color.WHITE
-        textPaint.isFakeBoldText = true
-        textPaint.textSize = r * 0.36f
-        canvas.drawText("SHAHID", cx, cy + r * 0.24f, textPaint)
-        textPaint.isFakeBoldText = false
-    }
-
-    private fun drawCrunchyroll(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        shapePaint.style = Paint.Style.FILL
-        shapePaint.color = Color.parseColor("#F47521")
-        canvas.drawCircle(cx, cy, r * 0.52f, shapePaint)
-
-        shapePaint.color = Color.parseColor("#08090D")
-        canvas.drawCircle(cx + r * 0.12f, cy - r * 0.04f, r * 0.34f, shapePaint)
-
-        shapePaint.color = Color.parseColor("#F47521")
-        canvas.drawCircle(cx + r * 0.24f, cy - r * 0.10f, r * 0.14f, shapePaint)
-    }
-
-    override fun setAlpha(alpha: Int) {
-        bgPaint.alpha = alpha
-        ringPaint.alpha = alpha
-        shapePaint.alpha = alpha
-        textPaint.alpha = alpha
-    }
-
-    override fun setColorFilter(colorFilter: ColorFilter?) {
-        bgPaint.colorFilter = colorFilter
-        ringPaint.colorFilter = colorFilter
-        shapePaint.colorFilter = colorFilter
-        textPaint.colorFilter = colorFilter
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
-}
-
-/**
- * خلفية سينمائية فاخرة تتلون ديناميكياً بلون كل منصة (Netflix Red / HBO Purple / Disney Cyan-Blue / ...)
+ * خلفية سوداء فاخرة تتلاشى بسلاسة من لون المنصة في الأعلى إلى الأسود الخالص #000000 (مطابقة للصورة المرجعية)
  */
 class PlatformAmbientBackgroundDrawable(
     private val accentColor: Int,
@@ -474,29 +221,29 @@ class PlatformAmbientBackgroundDrawable(
             0f, 0f, 0f, h,
             intArrayOf(
                 topTintColor,
-                ColorUtils.blendARGB(Color.parseColor("#07080D"), topTintColor, 0.24f),
-                Color.parseColor("#05060A"),
-                Color.parseColor("#000000")
+                ColorUtils.blendARGB(Color.BLACK, topTintColor, 0.34f),
+                Color.parseColor("#060608"),
+                Color.BLACK
             ),
-            floatArrayOf(0f, 0.24f, 0.52f, 1f),
+            floatArrayOf(0f, 0.16f, 0.34f, 1f),
             Shader.TileMode.CLAMP
         )
         canvas.drawRect(0f, 0f, w, h, basePaint)
 
-        val radius = max(w, h) * 0.62f
+        val radius = max(w, h) * 0.56f
         auroraPaint.shader = RadialGradient(
             w * 0.50f,
-            h * 0.05f,
+            h * 0.04f,
             radius,
             intArrayOf(
-                ColorUtils.setAlphaComponent(accentColor, 115),
-                ColorUtils.setAlphaComponent(accentColor, 34),
+                ColorUtils.setAlphaComponent(accentColor, 92),
+                ColorUtils.setAlphaComponent(accentColor, 22),
                 Color.TRANSPARENT
             ),
-            floatArrayOf(0f, 0.45f, 1f),
+            floatArrayOf(0f, 0.42f, 1f),
             Shader.TileMode.CLAMP
         )
-        canvas.drawRect(0f, 0f, w, h * 0.65f, auroraPaint)
+        canvas.drawRect(0f, 0f, w, h * 0.48f, auroraPaint)
     }
 
     override fun setAlpha(alpha: Int) {
@@ -514,7 +261,7 @@ class PlatformAmbientBackgroundDrawable(
 }
 
 /**
- * صف المنصات الدائرية أسفل بانر الصفحة الرئيسية (مطابق 100% للصورة الأولى + دعم Android TV D-Pad)
+ * صف المنصات الدائرية أسفل بانر الصفحة الرئيسية بشعاراتها الأصلية الحقيقية من TMDB
  */
 class StreamingPlatformsRowAdapter(
     private val platforms: List<StreamingPlatform>,
@@ -578,19 +325,18 @@ class StreamingPlatformsRowAdapter(
 
     override fun onBindViewHolder(holder: VH, position: Int) {
         val platform = platforms[position]
-        val fontBold = runCatching { ResourcesCompat.getFont(holder.itemView.context, R.font.product_sans_bold) }.getOrNull()
-        holder.logoView.setImageDrawable(PlatformCircleDrawable(platform, fontBold))
+        holder.logoView.setImageResource(platform.logoResId)
         holder.labelView.text = platform.shortLabel
         holder.root.setOnClickListener { onPlatformClick(platform) }
     }
 }
 
 /**
- * بطاقة البوستر داخل صفحة المنصة (مطابقة 100% للصورة الثانية: تقييم ★ أعلى اليمين + عنوان أسفل اليسار)
+ * بطاقة بوستر بنسبة أبعاد سينمائية 2:3 مضبوطة تلقائياً لعرض الشاشة (مطابقة 100% للصورة الثانية)
  */
 private class PlatformPosterGridAdapter(
     private val items: List<VodItem>,
-    private val accentColor: Int,
+    private val spanCount: Int,
     private val onClick: (VodItem) -> Unit
 ) : RecyclerView.Adapter<PlatformPosterGridAdapter.VH>() {
 
@@ -607,15 +353,20 @@ private class PlatformPosterGridAdapter(
         fun dp(v: Int) = (v * d).toInt()
         val fontBold = runCatching { ResourcesCompat.getFont(ctx, R.font.product_sans_bold) }.getOrNull()
 
+        val parentW = (parent.measuredWidth.takeIf { it > 0 } ?: ctx.resources.displayMetrics.widthPixels)
+        val availW = (parentW - dp(20) - (spanCount * dp(10))).coerceAtLeast(dp(240))
+        val colW = availW / spanCount.coerceAtLeast(1)
+        val cardH = (colW * 1.48f).toInt().coerceIn(dp(165), dp(270))
+
         val card = CardView(ctx).apply {
-            radius = 13f * d
-            cardElevation = 3f * d
-            setCardBackgroundColor(Color.parseColor("#141720"))
+            radius = 12f * d
+            cardElevation = 2f * d
+            setCardBackgroundColor(Color.parseColor("#101014"))
             layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(186)
+                cardH
             ).apply {
-                setMargins(dp(4.5f.toInt()), dp(5), dp(4.5f.toInt()), dp(5))
+                setMargins(dp(5), dp(5), dp(5), dp(5))
             }
         }
 
@@ -639,26 +390,26 @@ private class PlatformPosterGridAdapter(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(
                     Color.TRANSPARENT,
-                    Color.parseColor("#8C000000"),
-                    Color.parseColor("#E6000000")
+                    Color.parseColor("#7A000000"),
+                    Color.parseColor("#E8000000")
                 )
             )
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(86),
+                dp(88),
                 Gravity.BOTTOM
             )
         }
 
         val tvRating = TextView(ctx).apply {
-            setTextColor(Color.parseColor("#F8FAFC"))
-            textSize = 10.5f
+            setTextColor(Color.WHITE)
+            textSize = 11f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER_VERTICAL
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = 7f * d
-                setColor(Color.parseColor("#C2080A10"))
+                setColor(Color.parseColor("#CC090A0E"))
             }
             setPadding(dp(7), dp(3), dp(7), dp(3))
             layoutParams = FrameLayout.LayoutParams(
@@ -697,7 +448,7 @@ private class PlatformPosterGridAdapter(
         DeviceDisplayUtils.attachTvFocusEffect(
             view = card,
             scaleOnFocus = 1.05f,
-            cornerRadiusDp = 13f,
+            cornerRadiusDp = 12f,
             makeFocusable = true
         )
         return VH(card, ivPoster, tvRating, tvTitle)
@@ -709,7 +460,12 @@ private class PlatformPosterGridAdapter(
         val vod = items[position]
         val ctx = holder.itemView.context
         holder.tvTitle.text = vod.title
-        holder.tvRating.text = "★ ${vod.rating.ifBlank { "7.5" }}"
+
+        val score = vod.rating.ifBlank { "7.5" }
+        val ratingSpan = SpannableString("★ $score").apply {
+            setSpan(ForegroundColorSpan(Color.parseColor("#FBBF24")), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        holder.tvRating.text = ratingSpan
 
         val placeholder = PrimeSkeletonHelper.createCardPlaceholderDrawable(
             ctx,
@@ -722,7 +478,7 @@ private class PlatformPosterGridAdapter(
             .diskCacheStrategy(DiskCacheStrategy.ALL)
             .placeholder(placeholder)
             .error(placeholder)
-            .transition(DrawableTransitionOptions.withCrossFade(180))
+            .transition(DrawableTransitionOptions.withCrossFade(160))
             .centerCrop()
             .into(holder.ivPoster)
 
@@ -731,260 +487,202 @@ private class PlatformPosterGridAdapter(
 }
 
 /**
- * فتح شاشة المنصة الكاملة (مطابقة 100% للصورة الثانية) مع تلوين ديناميكي كامل بلون المنصة
+ * شاشة المنصة الحقيقية بملء الشاشة الكامل (Edge-to-Edge Activity — مطابقة 100% للصورة الثانية)
  */
-fun showStreamingPlatformHubDialog(
-    ctx: Context,
-    scope: CoroutineScope,
-    platform: StreamingPlatform,
-    onSelectVod: (VodItem) -> Unit
-) {
-    val d = ctx.resources.displayMetrics.density
-    fun dp(v: Int) = (v * d).toInt()
-    val fontBold = runCatching { ResourcesCompat.getFont(ctx, R.font.product_sans_bold) }.getOrNull()
-    val fontReg = runCatching { ResourcesCompat.getFont(ctx, R.font.product_sans_egular) }.getOrNull()
+class StreamingPlatformActivity : AppCompatActivity() {
 
-    val dialog = Dialog(ctx, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
-    dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-    dialog.window?.setBackgroundDrawable(ColorDrawable(Color.BLACK))
+    companion object {
+        private const val EXTRA_PLATFORM_ID = "extra_platform_id"
 
-    val root = LinearLayout(ctx).apply {
-        orientation = LinearLayout.VERTICAL
-        background = PlatformAmbientBackgroundDrawable(platform.accentColor, platform.ambientTopColor)
-        layoutDirection = LocaleHelper.layoutDirection(ctx)
-        layoutParams = ViewGroup.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        )
+        fun createIntent(context: Context, platformId: String): Intent {
+            return Intent(context, StreamingPlatformActivity::class.java).apply {
+                putExtra(EXTRA_PLATFORM_ID, platformId)
+            }
+        }
     }
 
-    // 1. Top Header Bar: Circular Back Button + Platform Emblem + Brand Title
-    val headerRow = LinearLayout(ctx).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        layoutDirection = View.LAYOUT_DIRECTION_LTR
-        setPadding(dp(16), dp(14), dp(16), dp(10))
+    private lateinit var binding: ActivityStreamingPlatformBinding
+    private lateinit var platform: StreamingPlatform
+
+    private var isSeriesTab = true
+    private var currentPage = 1
+    private var isLoading = false
+    private var isSearchActive = false
+    private var loadJob: Job? = null
+    private var searchJob: Job? = null
+
+    private val displayedItems = mutableListOf<VodItem>()
+    private val loadedCatalogItems = mutableListOf<VodItem>()
+    private lateinit var posterAdapter: PlatformPosterGridAdapter
+    private lateinit var gridLm: GridLayoutManager
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleHelper.applyLocale(newBase))
     }
 
-    val btnBack = FrameLayout(ctx).apply {
-        background = GradientDrawable().apply {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        platform = StreamingPlatformsCatalog.findById(intent.getStringExtra(EXTRA_PLATFORM_ID))
+
+        // ملء الشاشة الكامل Edge-to-Edge بدون أي قص أو هوامش مكسورة على جميع الهواتف والتلفاز
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.BLACK
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+
+        binding = ActivityStreamingPlatformBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+
+        binding.platformRoot.layoutDirection = LocaleHelper.layoutDirection(this)
+        binding.platformRoot.background =
+            PlatformAmbientBackgroundDrawable(platform.accentColor, platform.ambientTopColor)
+
+        ViewCompat.setOnApplyWindowInsetsListener(binding.platformRoot) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, max(bars.bottom, ime.bottom))
+            insets
+        }
+
+        // 1. Header
+        binding.btnPlatformBack.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(Color.parseColor("#24FFFFFF"))
             setStroke(dp(1), Color.parseColor("#29FFFFFF"))
         }
-        layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
-        addView(ImageView(ctx).apply {
-            setImageResource(R.drawable.ic_back_chevron)
-            setColorFilter(Color.WHITE)
-            layoutParams = FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER)
+        binding.btnPlatformBack.setOnClickListener { finish() }
+        DeviceDisplayUtils.attachTvFocusEffect(binding.btnPlatformBack, 1.08f, 20f, true)
+
+        binding.ivPlatformLogo.setImageResource(platform.logoResId)
+        binding.tvPlatformTitle.text = platform.displayName
+
+        // 2. Search bar
+        val searchPillBg = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 23f * d
+            setColor(Color.parseColor("#14FFFFFF"))
+            setStroke(dp(1), Color.parseColor("#2EFFFFFF"))
+        }
+        binding.platformSearchBar.background = searchPillBg
+        binding.etPlatformSearch.hint = getString(R.string.platform_search_hint, platform.displayName)
+        binding.pbPlatformSearch.indeterminateTintList = ColorStateList.valueOf(platform.accentColor)
+
+        binding.etPlatformSearch.setOnFocusChangeListener { _, hasFocus ->
+            searchPillBg.setStroke(
+                dp(1),
+                if (hasFocus) ColorUtils.setAlphaComponent(platform.accentColor, 225)
+                else Color.parseColor("#2EFFFFFF")
+            )
+        }
+
+        // 3. Tabs
+        DeviceDisplayUtils.attachTvFocusEffect(binding.btnTabPlatformSeries, 1.03f, 13f, true)
+        DeviceDisplayUtils.attachTvFocusEffect(binding.btnTabPlatformMovies, 1.03f, 13f, true)
+
+        // 4. Responsive Grid (3 cols on phone, 4/5/6 on tablet & TV)
+        val spanCount = DeviceDisplayUtils.vodGridSpanCount(this)
+        gridLm = GridLayoutManager(this, spanCount)
+        binding.rvPlatformGrid.layoutManager = gridLm
+        posterAdapter = PlatformPosterGridAdapter(displayedItems, spanCount) { vod ->
+            PrimeVodExtractor.prefetchForVod(vod)
+            startActivity(Intent(this, ContentDetailActivity::class.java).apply {
+                putExtra(ContentDetailActivity.EXTRA_VOD, vod)
+            })
+        }
+
+        binding.btnTabPlatformSeries.setOnClickListener {
+            if (!isSeriesTab) {
+                isSeriesTab = true
+                if (!binding.etPlatformSearch.text.isNullOrEmpty()) binding.etPlatformSearch.setText("")
+                updateTabsStyle()
+                loadFirstPage()
+            }
+        }
+
+        binding.btnTabPlatformMovies.setOnClickListener {
+            if (isSeriesTab) {
+                isSeriesTab = false
+                if (!binding.etPlatformSearch.text.isNullOrEmpty()) binding.etPlatformSearch.setText("")
+                updateTabsStyle()
+                loadFirstPage()
+            }
+        }
+
+        binding.btnPlatformClearSearch.setOnClickListener {
+            binding.etPlatformSearch.setText("")
+        }
+
+        binding.etPlatformSearch.doAfterTextChanged { text ->
+            val q = text?.toString().orEmpty()
+            binding.btnPlatformClearSearch.visibility = if (q.isNotEmpty()) View.VISIBLE else View.GONE
+            runScopedSearch(q)
+        }
+
+        binding.etPlatformSearch.setOnEditorActionListener { _, actionId, event ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH ||
+                (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER)
+            ) {
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                imm?.hideSoftInputFromWindow(binding.etPlatformSearch.windowToken, 0)
+                runScopedSearch(binding.etPlatformSearch.text?.toString().orEmpty())
+                true
+            } else false
+        }
+
+        binding.rvPlatformGrid.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                if (dy > 0 && !isSearchActive) {
+                    val total = gridLm.itemCount
+                    val lastVisible = gridLm.findLastVisibleItemPosition()
+                    if (lastVisible >= total - 6) {
+                        loadNextPage()
+                    }
+                }
+            }
         })
-        setOnClickListener { dialog.dismiss() }
-    }
-    DeviceDisplayUtils.attachTvFocusEffect(btnBack, scaleOnFocus = 1.08f, cornerRadiusDp = 20f, makeFocusable = true)
 
-    val ivLogo = ImageView(ctx).apply {
-        setImageDrawable(PlatformCircleDrawable(platform, fontBold))
-        layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply {
-            marginStart = dp(12)
+        updateTabsStyle()
+        loadFirstPage()
+    }
+
+    private fun makeTabBg(isActive: Boolean): GradientDrawable {
+        val d = resources.displayMetrics.density
+        return GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 13f * d
+            if (isActive) {
+                setColor(platform.accentColor)
+            } else {
+                setColor(Color.parseColor("#141418"))
+                setStroke((1f * d).toInt(), Color.parseColor("#29FFFFFF"))
+            }
         }
     }
 
-    val tvBrandTitle = TextView(ctx).apply {
-        text = platform.displayName
-        setTextColor(Color.WHITE)
-        textSize = 21f
-        typeface = fontBold ?: Typeface.DEFAULT_BOLD
-        letterSpacing = 0.03f
-        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-            marginStart = dp(11)
-        }
-    }
-
-    headerRow.addView(btnBack)
-    headerRow.addView(ivLogo)
-    headerRow.addView(tvBrandTitle)
-    root.addView(headerRow)
-
-    // 2. Rounded Search Pill (Search NETFLIX...)
-    val searchPillBg = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        cornerRadius = 24f * d
-        setColor(Color.parseColor("#1A1C24"))
-        setStroke(dp(1), Color.parseColor("#33FFFFFF"))
-    }
-    val searchBar = LinearLayout(ctx).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        background = searchPillBg
-        setPadding(dp(14), 0, dp(10), 0)
-        layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            dp(46)
-        ).apply {
-            marginStart = dp(16)
-            marginEnd = dp(16)
-            topMargin = dp(4)
-        }
-    }
-
-    val ivSearch = ImageView(ctx).apply {
-        setImageResource(R.drawable.ic_search)
-        setColorFilter(Color.parseColor("#94A3B8"))
-        layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(10) }
-    }
-
-    val etSearch = EditText(ctx).apply {
-        hint = ctx.getString(R.string.platform_search_hint, platform.displayName)
-        setHintTextColor(Color.parseColor("#8892A4"))
-        setTextColor(Color.WHITE)
-        textSize = 14f
-        typeface = fontReg ?: Typeface.DEFAULT
-        background = null
-        setSingleLine(true)
-        imeOptions = EditorInfo.IME_ACTION_SEARCH
-        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-    }
-
-    val btnClearSearch = TextView(ctx).apply {
-        text = "✕"
-        setTextColor(Color.parseColor("#94A3B8"))
-        textSize = 14f
-        gravity = Gravity.CENTER
-        visibility = View.GONE
-        layoutParams = LinearLayout.LayoutParams(dp(30), dp(30))
-        setOnClickListener { etSearch.setText("") }
-    }
-
-    val searchSpinner = ProgressBar(ctx).apply {
-        visibility = View.GONE
-        indeterminateTintList = ColorStateList.valueOf(platform.accentColor)
-        layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(6) }
-    }
-
-    searchBar.addView(ivSearch)
-    searchBar.addView(etSearch)
-    searchBar.addView(searchSpinner)
-    searchBar.addView(btnClearSearch)
-    root.addView(searchBar)
-
-    etSearch.setOnFocusChangeListener { _, hasFocus ->
-        searchPillBg.setStroke(
-            dp(1),
-            if (hasFocus) ColorUtils.setAlphaComponent(platform.accentColor, 220) else Color.parseColor("#33FFFFFF")
+    private fun updateTabsStyle() {
+        binding.btnTabPlatformSeries.background = makeTabBg(isSeriesTab)
+        binding.btnTabPlatformSeries.setTextColor(
+            if (isSeriesTab) platform.activeTabTextColor else Color.parseColor("#E2E8F0")
+        )
+        binding.btnTabPlatformMovies.background = makeTabBg(!isSeriesTab)
+        binding.btnTabPlatformMovies.setTextColor(
+            if (!isSeriesTab) platform.activeTabTextColor else Color.parseColor("#E2E8F0")
         )
     }
 
-    // 3. Full-Width Equal Tabs: Series | Movies (Active Tab = Platform Signature Color)
-    val tabsRow = LinearLayout(ctx).apply {
-        orientation = LinearLayout.HORIZONTAL
-        weightSum = 2f
-        layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            dp(46)
-        ).apply {
-            marginStart = dp(16)
-            marginEnd = dp(16)
-            topMargin = dp(12)
-            bottomMargin = dp(12)
-        }
-    }
-
-    fun makeTabBg(isActive: Boolean): GradientDrawable = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        cornerRadius = 12f * d
-        if (isActive) {
-            setColor(platform.accentColor)
-        } else {
-            setColor(Color.parseColor("#181A22"))
-            setStroke(dp(1), Color.parseColor("#29FFFFFF"))
-        }
-    }
-
-    val btnTabSeries = TextView(ctx).apply {
-        text = ctx.getString(R.string.lib_series)
-        textSize = 14.5f
-        typeface = fontBold ?: Typeface.DEFAULT_BOLD
-        gravity = Gravity.CENTER
-        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-            marginEnd = dp(5)
-        }
-    }
-
-    val btnTabMovies = TextView(ctx).apply {
-        text = ctx.getString(R.string.lib_movies)
-        textSize = 14.5f
-        typeface = fontBold ?: Typeface.DEFAULT_BOLD
-        gravity = Gravity.CENTER
-        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
-            marginStart = dp(5)
-        }
-    }
-
-    DeviceDisplayUtils.attachTvFocusEffect(btnTabSeries, scaleOnFocus = 1.03f, cornerRadiusDp = 12f, makeFocusable = true)
-    DeviceDisplayUtils.attachTvFocusEffect(btnTabMovies, scaleOnFocus = 1.03f, cornerRadiusDp = 12f, makeFocusable = true)
-    tabsRow.addView(btnTabSeries)
-    tabsRow.addView(btnTabMovies)
-    root.addView(tabsRow)
-
-    // 4. Content Grid + Empty State
-    val gridContainer = FrameLayout(ctx).apply {
-        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
-    }
-
-    val spanCount = DeviceDisplayUtils.vodGridSpanCount(ctx)
-    val gridLm = GridLayoutManager(ctx, spanCount)
-    val rvGrid = RecyclerView(ctx).apply {
-        layoutManager = gridLm
-        clipToPadding = false
-        setPadding(dp(11), dp(2), dp(11), dp(28))
-        overScrollMode = View.OVER_SCROLL_NEVER
-        layoutParams = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT
-        )
-    }
-
-    val tvEmpty = TextView(ctx).apply {
-        text = ctx.getString(R.string.platform_no_results)
-        setTextColor(Color.parseColor("#94A3B8"))
-        textSize = 14f
-        typeface = fontBold ?: Typeface.DEFAULT_BOLD
-        gravity = Gravity.CENTER
-        visibility = View.GONE
-        layoutParams = FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.CENTER
-        )
-    }
-
-    gridContainer.addView(rvGrid)
-    gridContainer.addView(tvEmpty)
-    root.addView(gridContainer)
-
-    // State
-    var isSeriesTab = true
-    var currentPage = 1
-    var isLoading = false
-    var isSearchActive = false
-    var loadJob: Job? = null
-    var searchJob: Job? = null
-    val displayedItems = mutableListOf<VodItem>()
-    val loadedCatalogItems = mutableListOf<VodItem>()
-
-    val posterAdapter = PlatformPosterGridAdapter(displayedItems, platform.accentColor) { vod ->
-        PrimeVodExtractor.prefetchForVod(vod)
-        onSelectVod(vod)
-    }
-
-    fun updateTabsStyle() {
-        btnTabSeries.background = makeTabBg(isSeriesTab)
-        btnTabSeries.setTextColor(if (isSeriesTab) platform.activeTabTextColor else Color.parseColor("#E2E8F0"))
-        btnTabMovies.background = makeTabBg(!isSeriesTab)
-        btnTabMovies.setTextColor(if (!isSeriesTab) platform.activeTabTextColor else Color.parseColor("#E2E8F0"))
-    }
-
-    fun loadFirstPage() {
+    private fun loadFirstPage() {
         loadJob?.cancel()
         searchJob?.cancel()
         isSearchActive = false
@@ -992,16 +690,16 @@ fun showStreamingPlatformHubDialog(
         currentPage = 1
         displayedItems.clear()
         loadedCatalogItems.clear()
-        tvEmpty.visibility = View.GONE
-        searchSpinner.visibility = View.GONE
+        binding.tvPlatformEmpty.visibility = View.GONE
+        binding.pbPlatformSearch.visibility = View.GONE
 
-        rvGrid.adapter = PrimeSkeletonHelper.VodSkeletonAdapter(
+        binding.rvPlatformGrid.adapter = PrimeSkeletonHelper.VodSkeletonAdapter(
             itemCountToShow = 12,
             isGrid = true,
             isSeries = isSeriesTab
         )
 
-        loadJob = scope.launch {
+        loadJob = lifecycleScope.launch {
             val page1 = OttRepository.fetchPlatformCatalogPage(
                 platformId = platform.id,
                 isSeries = isSeriesTab,
@@ -1013,17 +711,16 @@ fun showStreamingPlatformHubDialog(
                 excludeTalkAndKids = platform.excludeTalkAndKids,
                 minVoteCount = platform.minVoteCount
             )
-            if (!dialog.isShowing) return@launch
+            if (isFinishing || isDestroyed) return@launch
 
-            rvGrid.adapter = posterAdapter
+            binding.rvPlatformGrid.adapter = posterAdapter
             loadedCatalogItems.addAll(page1)
             displayedItems.addAll(page1)
             posterAdapter.notifyDataSetChanged()
             currentPage = 2
             isLoading = false
-            tvEmpty.visibility = if (displayedItems.isEmpty()) View.VISIBLE else View.GONE
+            binding.tvPlatformEmpty.visibility = if (displayedItems.isEmpty()) View.VISIBLE else View.GONE
 
-            // تسخين الصفحة الثانية تلقائياً لتصفح سلس بدون توقف
             if (page1.isNotEmpty() && !isSearchActive) {
                 val page2 = OttRepository.fetchPlatformCatalogPage(
                     platformId = platform.id,
@@ -1036,7 +733,7 @@ fun showStreamingPlatformHubDialog(
                     excludeTalkAndKids = platform.excludeTalkAndKids,
                     minVoteCount = platform.minVoteCount
                 ).filter { n -> loadedCatalogItems.none { it.id == n.id } }
-                if (dialog.isShowing && !isSearchActive && page2.isNotEmpty()) {
+                if (!isFinishing && !isDestroyed && !isSearchActive && page2.isNotEmpty()) {
                     val start = displayedItems.size
                     loadedCatalogItems.addAll(page2)
                     displayedItems.addAll(page2)
@@ -1047,11 +744,11 @@ fun showStreamingPlatformHubDialog(
         }
     }
 
-    fun loadNextPage() {
+    private fun loadNextPage() {
         if (isLoading || isSearchActive) return
         isLoading = true
         val targetPage = currentPage
-        loadJob = scope.launch {
+        loadJob = lifecycleScope.launch {
             val more = OttRepository.fetchPlatformCatalogPage(
                 platformId = platform.id,
                 isSeries = isSeriesTab,
@@ -1064,7 +761,7 @@ fun showStreamingPlatformHubDialog(
                 minVoteCount = platform.minVoteCount
             ).filter { n -> loadedCatalogItems.none { it.id == n.id } }
 
-            if (dialog.isShowing && !isSearchActive && more.isNotEmpty()) {
+            if (!isFinishing && !isDestroyed && !isSearchActive && more.isNotEmpty()) {
                 val start = displayedItems.size
                 loadedCatalogItems.addAll(more)
                 displayedItems.addAll(more)
@@ -1075,38 +772,37 @@ fun showStreamingPlatformHubDialog(
         }
     }
 
-    fun runScopedSearch(query: String) {
+    private fun runScopedSearch(query: String) {
         val clean = query.trim()
         searchJob?.cancel()
         if (clean.isEmpty()) {
             isSearchActive = false
-            searchSpinner.visibility = View.GONE
+            binding.pbPlatformSearch.visibility = View.GONE
             displayedItems.clear()
             displayedItems.addAll(loadedCatalogItems)
-            rvGrid.adapter = posterAdapter
+            binding.rvPlatformGrid.adapter = posterAdapter
             posterAdapter.notifyDataSetChanged()
-            tvEmpty.visibility = if (displayedItems.isEmpty()) View.VISIBLE else View.GONE
+            binding.tvPlatformEmpty.visibility = if (displayedItems.isEmpty()) View.VISIBLE else View.GONE
             return
         }
 
         isSearchActive = true
-        // تصفية فورية في 0ms من العناصر المحملة ثم تعزيزها بنتائج TMDB الموثّقة لنفس المنصة
         val instantLocal = loadedCatalogItems.filter { it.title.contains(clean, ignoreCase = true) }
         displayedItems.clear()
         displayedItems.addAll(instantLocal)
-        rvGrid.adapter = posterAdapter
+        binding.rvPlatformGrid.adapter = posterAdapter
         posterAdapter.notifyDataSetChanged()
-        tvEmpty.visibility = View.GONE
+        binding.tvPlatformEmpty.visibility = View.GONE
 
         if (clean.length < 2) {
-            searchSpinner.visibility = View.GONE
-            tvEmpty.visibility = if (displayedItems.isEmpty()) View.VISIBLE else View.GONE
+            binding.pbPlatformSearch.visibility = View.GONE
+            binding.tvPlatformEmpty.visibility = if (displayedItems.isEmpty()) View.VISIBLE else View.GONE
             return
         }
 
-        searchSpinner.visibility = View.VISIBLE
-        searchJob = scope.launch {
-            delay(320L)
+        binding.pbPlatformSearch.visibility = View.VISIBLE
+        searchJob = lifecycleScope.launch {
+            delay(300L)
             val verified = OttRepository.searchPlatformCatalog(
                 query = clean,
                 platformId = platform.id,
@@ -1116,80 +812,14 @@ fun showStreamingPlatformHubDialog(
                 watchRegion = platform.watchRegion,
                 alreadyLoaded = loadedCatalogItems
             )
-            if (!dialog.isShowing || etSearch.text?.toString()?.trim() != clean) return@launch
-            searchSpinner.visibility = View.GONE
+            if (isFinishing || isDestroyed || binding.etPlatformSearch.text?.toString()?.trim() != clean) {
+                return@launch
+            }
+            binding.pbPlatformSearch.visibility = View.GONE
             displayedItems.clear()
             displayedItems.addAll(verified)
             posterAdapter.notifyDataSetChanged()
-            tvEmpty.visibility = if (displayedItems.isEmpty()) View.VISIBLE else View.GONE
+            binding.tvPlatformEmpty.visibility = if (displayedItems.isEmpty()) View.VISIBLE else View.GONE
         }
     }
-
-    btnTabSeries.setOnClickListener {
-        if (!isSeriesTab) {
-            isSeriesTab = true
-            etSearch.setText("")
-            updateTabsStyle()
-            loadFirstPage()
-        }
-    }
-
-    btnTabMovies.setOnClickListener {
-        if (isSeriesTab) {
-            isSeriesTab = false
-            etSearch.setText("")
-            updateTabsStyle()
-            loadFirstPage()
-        }
-    }
-
-    etSearch.doAfterTextChanged { text ->
-        val q = text?.toString().orEmpty()
-        btnClearSearch.visibility = if (q.isNotEmpty()) View.VISIBLE else View.GONE
-        runScopedSearch(q)
-    }
-
-    etSearch.setOnEditorActionListener { _, actionId, event ->
-        if (actionId == EditorInfo.IME_ACTION_SEARCH || (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER)) {
-            val imm = ctx.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            imm?.hideSoftInputFromWindow(etSearch.windowToken, 0)
-            runScopedSearch(etSearch.text?.toString().orEmpty())
-            true
-        } else false
-    }
-
-    rvGrid.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-        override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-            if (dy > 0 && !isSearchActive) {
-                val total = gridLm.itemCount
-                val lastVisible = gridLm.findLastVisibleItemPosition()
-                if (lastVisible >= total - 6) {
-                    loadNextPage()
-                }
-            }
-        }
-    })
-
-    dialog.setOnDismissListener {
-        loadJob?.cancel()
-        searchJob?.cancel()
-    }
-
-    dialog.setContentView(root)
-    dialog.window?.apply {
-        setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        statusBarColor = Color.TRANSPARENT
-        navigationBarColor = Color.BLACK
-        WindowCompat.setDecorFitsSystemWindows(this, false)
-    }
-    ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-        val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-        val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-        v.setPadding(0, bars.top, 0, max(bars.bottom, ime.bottom))
-        insets
-    }
-
-    updateTabsStyle()
-    dialog.show()
-    loadFirstPage()
 }

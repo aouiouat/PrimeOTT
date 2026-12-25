@@ -1,24 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/channelRoot"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/channelCardRoot"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:layout_marginBottom="7dp"
-    android:background="@drawable/live_bg_channel_card"
+    android:layout_height="56dp"
+    android:layout_marginHorizontal="6dp"
+    android:layout_marginVertical="2dp"
+    android:background="@drawable/live_bg_cat_rail_normal"
+    android:clickable="true"
+    android:focusable="true"
     android:gravity="center_vertical"
-    android:minHeight="60dp"
+    android:layoutDirection="ltr"
     android:orientation="horizontal"
-    android:paddingHorizontal="10dp"
-    android:paddingVertical="8dp">
+    android:paddingStart="8dp"
+    android:paddingEnd="8dp">
 
-    <!-- شعار القناة داخل إطار زجاجي فاخر مع حرف مختصر بديل عند عدم توفر الشعار -->
+    <!-- مؤشر أحمر رفيع للقناة قيد التشغيل -->
+    <View
+        android:id="@+id/viewPlayingBar"
+        android:layout_width="3dp"
+        android:layout_height="24dp"
+        android:layout_marginEnd="7dp"
+        android:background="@drawable/live_bg_cat_pill_active"
+        android:visibility="gone" />
+
+    <!-- شعار القناة الواضح -->
     <FrameLayout
-        android:id="@+id/channelLogoContainer"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:background="@drawable/live_bg_logo_box"
-        android:clipToOutline="true"
-        android:padding="4dp">
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_marginEnd="10dp">
 
         <TextView
             android:id="@+id/tvChannelMonogram"
@@ -27,8 +37,9 @@
             android:fontFamily="@font/product_sans_bold"
             android:gravity="center"
             android:text="TV"
-            android:textColor="#CBD5E1"
-            android:textSize="11.5sp" />
+            android:textColor="#E2E8F0"
+            android:textSize="11sp"
+            android:visibility="gone" />
 
         <ImageView
             android:id="@+id/ivChannelLogo"
@@ -37,12 +48,10 @@
             android:scaleType="fitCenter" />
     </FrameLayout>
 
-    <!-- اسم القناة والمعلومات (الجودة وعدد السيرفرات) -->
+    <!-- اسم القناة والشارة المصغرة -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
-        android:layout_marginEnd="6dp"
         android:layout_weight="1"
         android:orientation="vertical">
 
@@ -53,50 +62,52 @@
             android:ellipsize="end"
             android:fontFamily="@font/product_sans_bold"
             android:maxLines="1"
-            android:text="beIN SPORTS 1 HD"
-            android:textColor="#FFFFFF"
-            android:textSize="13.5sp" />
+            android:text="beIN Sports 1"
+            android:textColor="#F8FAFC"
+            android:textSize="14.5sp" />
 
-        <LinearLayout
-            android:layout_width="wrap_content"
+        <TextView
+            android:id="@+id/tvChannelMeta"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="3dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/tvPlayingBadge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="5dp"
-                android:background="@drawable/wt_bg_live_pill"
-                android:fontFamily="@font/product_sans_bold"
-                android:paddingHorizontal="6dp"
-                android:paddingVertical="1dp"
-                android:text="● LIVE"
-                android:textColor="#FF4D57"
-                android:textSize="9sp"
-                android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/tvChannelMeta"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:fontFamily="@font/product_sans_egular"
-                android:maxLines="1"
-                android:text="FHD • 3 Sources"
-                android:textColor="#94A3B8"
-                android:textSize="11sp" />
-        </LinearLayout>
+            android:layout_marginTop="1dp"
+            android:ellipsize="end"
+            android:fontFamily="@font/product_sans_egular"
+            android:maxLines="1"
+            android:text="4K • LIVE"
+            android:textColor="#64748B"
+            android:textSize="10.5sp"
+            android:visibility="gone" />
     </LinearLayout>
 
-    <!-- زر المفضلة بأيقونة Vector احترافية -->
+    <!-- شارة LIVE مصغّرة للقناة المشغّلة حالياً -->
+    <LinearLayout
+        android:id="@+id/badgeLiveNow"
+        android:layout_width="wrap_content"
+        android:layout_height="19dp"
+        android:layout_marginEnd="4dp"
+        android:background="@drawable/wt_bg_live_pill"
+        android:gravity="center"
+        android:paddingHorizontal="6dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/product_sans_bold"
+            android:text="LIVE"
+            android:textColor="#FFFFFF"
+            android:textSize="8.5sp" />
+    </LinearLayout>
+
+    <!-- زر المفضلة البسيط الأنيق -->
     <ImageView
-        android:id="@+id/btnFavorite"
+        android:id="@+id/btnChannelFavorite"
         android:layout_width="32dp"
         android:layout_height="32dp"
-        android:padding="6dp"
-        android:src="@drawable/ic_heart_outline" />
-
+        android:clickable="true"
+        android:focusable="true"
+        android:padding="7dp"
+        android:src="@drawable/ic_heart_outline"
+        app:tint="#94A3B8" />
 </LinearLayout>

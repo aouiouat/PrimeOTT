@@ -22,8 +22,12 @@ android {
         applicationId = "com.primeott.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 30
-        versionName = "3.3.1"
+        versionCode = 31
+        versionName = "3.3.2"
+
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
 
         buildConfigField("String", "API_BASE_URL", "\"${secret("API_BASE_URL", "https://reyzo-api.reyzo-app.workers.dev")}\"")
         buildConfigField("String", "SOCIAL_API_URL", "\"${secret("SOCIAL_API_URL", "https://reyzo-api.reyzo-app.workers.dev")}\"")
@@ -70,6 +74,12 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
 }
 
 dependencies {
@@ -94,6 +104,9 @@ dependencies {
     implementation("androidx.media3:media3-database:$media3Version")
     implementation("androidx.media3:media3-ui:$media3Version")
     implementation("androidx.media3:media3-common:$media3Version")
+
+    // Dedicated Native Live TV IPTV Engine (LibVLC + FFmpeg — eliminates .ts / interlaced / 4K freezes)
+    implementation("org.videolan.android:libvlc-all:3.6.5")
 
     // OkHttp & Gson
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

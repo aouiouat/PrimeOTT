@@ -2,62 +2,58 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/categoryRoot"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:layout_marginBottom="6dp"
+    android:layout_height="54dp"
+    android:layout_marginHorizontal="6dp"
+    android:layout_marginVertical="2dp"
     android:background="@drawable/live_bg_cat_rail_normal"
     android:clickable="true"
     android:focusable="true"
     android:gravity="center_vertical"
-    android:minHeight="48dp"
+    android:layoutDirection="ltr"
     android:orientation="horizontal"
-    android:paddingVertical="8dp"
     android:paddingStart="6dp"
     android:paddingEnd="8dp">
 
-    <!-- مؤشر جانبي مضيء يظهر عند تحديد القسم -->
+    <!-- شريط التمييز الأحمر العمودي يظهر للقسم المفتوح حالياً -->
     <View
         android:id="@+id/viewCategoryAccentBar"
         android:layout_width="3dp"
         android:layout_height="24dp"
         android:layout_marginEnd="7dp"
-        android:background="#FFFFFF"
+        android:background="@drawable/live_bg_cat_pill_active"
         android:visibility="invisible" />
 
+    <!-- شعار الباقة الدائري/المربع -->
     <ImageView
         android:id="@+id/ivCategoryIcon"
-        android:layout_width="18dp"
-        android:layout_height="18dp"
-        android:layout_marginEnd="6dp"
-        android:scaleType="centerCrop"
-        android:visibility="gone" />
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:layout_marginEnd="9dp"
+        android:scaleType="fitCenter" />
 
-    <LinearLayout
+    <!-- اسم الباقة بوضوح تام -->
+    <TextView
+        android:id="@+id/tvCategoryName"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
-        android:orientation="vertical">
+        android:ellipsize="end"
+        android:fontFamily="@font/product_sans_bold"
+        android:gravity="start"
+        android:maxLines="1"
+        android:text="beIN SPORTS"
+        android:textColor="#F1F5F9"
+        android:textSize="14sp" />
 
-        <TextView
-            android:id="@+id/tvCategoryName"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:fontFamily="@font/product_sans_bold"
-            android:lineSpacingExtra="1dp"
-            android:maxLines="2"
-            android:text="beIN SPORTS"
-            android:textColor="#CBD5E1"
-            android:textSize="11.5sp" />
-
-        <TextView
-            android:id="@+id/tvCategoryCount"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:fontFamily="@font/product_sans_bold"
-            android:text="9"
-            android:textColor="#7C879E"
-            android:textSize="10sp" />
-    </LinearLayout>
-
+    <!-- عدد القنوات الاختياري الصغير -->
+    <TextView
+        android:id="@+id/tvCategoryCount"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="4dp"
+        android:fontFamily="@font/product_sans_egular"
+        android:text="12"
+        android:textColor="#64748B"
+        android:textSize="10.5sp"
+        android:visibility="gone" />
 </LinearLayout>

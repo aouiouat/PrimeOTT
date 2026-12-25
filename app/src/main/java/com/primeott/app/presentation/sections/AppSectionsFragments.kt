@@ -550,36 +550,68 @@ class HomeFragment : Fragment() {
             parentLinear.addView(extraSectionsContainer)
         }
 
-        // إعداد الـ Hero Banner مطابق 100% للتصميم المرجعي
-        val sidePeekPadding = (56 * d).toInt()
+        // إعداد الـ Hero Banner بتأثير ثلاثي الأبعاد مائل ناعم (واحد بالوسط وواحد يمين ويسار) وسحب سهل بالإصبع
+        val sidePeekPadding = (64 * d).toInt()
         binding.heroViewPager.layoutParams = binding.heroViewPager.layoutParams.apply {
-            height = (388 * d).toInt()
+            height = (384 * d).toInt()
         }
         binding.heroViewPager.apply {
             clipToPadding = false
             clipChildren = false
             offscreenPageLimit = 3
-            setPadding(sidePeekPadding, (4 * d).toInt(), sidePeekPadding, (6 * d).toInt())
+            setPadding(sidePeekPadding, (6 * d).toInt(), sidePeekPadding, (10 * d).toInt())
             (getChildAt(0) as? RecyclerView)?.apply {
                 clipToPadding = false
                 clipChildren = false
                 overScrollMode = RecyclerView.OVER_SCROLL_NEVER
+                // منع ScrollView العمودي من سرقة لمسة السحب الأفقي للبانر (سحب فوري وسلس بإصبع واحد)
+                var downX = 0f
+                var downY = 0f
+                addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
+                    override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+                        when (e.actionMasked) {
+                            MotionEvent.ACTION_DOWN -> {
+                                downX = e.x
+                                downY = e.y
+                                rv.parent?.requestDisallowInterceptTouchEvent(true)
+                            }
+                            MotionEvent.ACTION_MOVE -> {
+                                val dx = abs(e.x - downX)
+                                val dy = abs(e.y - downY)
+                                if (dy > dx * 1.35f && dy > 14f * d) {
+                                    rv.parent?.requestDisallowInterceptTouchEvent(false)
+                                } else {
+                                    rv.parent?.requestDisallowInterceptTouchEvent(true)
+                                }
+                            }
+                            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                                rv.parent?.requestDisallowInterceptTouchEvent(false)
+                            }
+                        }
+                        return false
+                    }
+                })
             }
             setPageTransformer { page, position ->
                 val clamped = position.coerceIn(-1.5f, 1.5f)
                 val absPos = abs(clamped)
                 val focus = (1f - absPos.coerceAtMost(1f))
 
-                page.rotation = 0f
-                page.rotationY = 0f
-                page.translationY = 0f
-                page.translationX = -clamped * (6f * d)
+                page.cameraDistance = 16000f * d
+                page.pivotX = page.width * 0.5f
+                page.pivotY = page.height * 0.55f
 
-                val scale = 0.86f + (focus * 0.14f)
+                // تأثير مائل سينمائي للبطاقتين اليمنى واليسرى مع إبراز البطاقة الوسطى
+                page.rotation = clamped * 6.5f
+                page.rotationY = -clamped * 14f
+                page.translationY = absPos * (14f * d)
+                page.translationX = -clamped * (16f * d)
+
+                val scale = 0.85f + (focus * 0.15f)
                 page.scaleX = scale
                 page.scaleY = scale
-                page.alpha = (0.46f + focus * 0.54f).coerceIn(0.42f, 1f)
-                page.translationZ = focus * (14f * d)
+                page.alpha = (0.50f + focus * 0.50f).coerceIn(0.46f, 1f)
+                page.translationZ = focus * (16f * d)
             }
             registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
                 override fun onPageScrollStateChanged(state: Int) {
@@ -619,19 +651,13 @@ class HomeFragment : Fragment() {
         AnimUtils.attachPressBounce(binding.btnWatchFeatured)
         AnimUtils.attachPressBounce(binding.btnHeroFavorite)
 
-        // صف منصات البث (NETFLIX / HBO Max / Disney+ / Prime / Apple TV+ / ...)
+        // صف منصات البث بالشعارات الرسمية الأصلية (NETFLIX / HBO Max / Disney+ / Prime / Apple TV+ / ...)
         binding.rvStreamingPlatforms.layoutManager =
             LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false)
         binding.rvStreamingPlatforms.adapter = StreamingPlatformsRowAdapter(
             platforms = StreamingPlatformsCatalog.allPlatforms
         ) { platform ->
-            showStreamingPlatformHubDialog(
-                ctx = ctx,
-                scope = viewLifecycleOwner.lifecycleScope,
-                platform = platform
-            ) { vod ->
-                openVodDetail(vod)
-            }
+            startActivity(StreamingPlatformActivity.createIntent(ctx, platform.id))
         }
 
         loadRecentHistorySection(binding)
