@@ -1542,10 +1542,6 @@ class WatchTogetherController(
                 onToggleSound = { btnToggleSpeaker.performClick() },
                 onSync = { rootView.findViewById<View>(R.id.btnForceSyncNow)?.performClick() },
                 onChangeMovie = { openMediaPickerSheet() },
-                onServer = { playerUI.openServerPicker() },
-                onQuality = { playerUI.openQualityPicker() },
-                onSubtitles = { playerUI.openSubtitlesPicker() },
-                onPip = { playerUI.togglePipAspect() },
                 onShare = { copyInviteCodeAndLink(shareSheet = true) },
                 onSettings = {
                     if (room.hostId == localUserId) {
@@ -2077,6 +2073,12 @@ class WatchTogetherController(
         }
     }
 
+    fun onPictureInPictureModeChanged(inPip: Boolean) {
+        if (this::playerUI.isInitialized && currentRoom != null) {
+            playerUI.onPictureInPictureModeChanged(inPip)
+        }
+    }
+
     fun release() {
         isDestroyed = true
         if (this::lobbyManager.isInitialized) {
@@ -2142,6 +2144,12 @@ class WatchRoomActivity : AppCompatActivity() {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         controller?.onOrientationChanged(newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode)
+        controller?.onPictureInPictureModeChanged(isInPictureInPictureMode)
     }
 
     override fun onNewIntent(intent: Intent) {

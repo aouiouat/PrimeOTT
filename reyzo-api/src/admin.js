@@ -1193,31 +1193,129 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
     if (auth.error) return auth.error;
     try {
       const repo = "makhloufadel2002-dotcom/PrimeOTT";
-      const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
-        headers: {
+      const webHeaders = {
+        "User-Agent": "Mozilla/5.0 (compatible; REYZO-Admin/3.3)",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+      };
+
+      let tag = "";
+      let versionName = "";
+      let apkUrl = "";
+      let suggestedVersionCode = null;
+      let publishedAt = "";
+      let notes = "";
+      let htmlUrl = `https://github.com/${repo}/releases/latest`;
+      let source = "github-web";
+
+      // 1) Primary (Zero API rate-limit): resolve latest tag via GitHub /releases/latest 302 redirect
+      try {
+        const redir = await fetch(`https://github.com/${repo}/releases/latest`, {
+          method: "HEAD",
+          redirect: "manual",
+          headers: webHeaders
+        });
+        const loc = redir.headers.get("location") || "";
+        const m = loc.match(/\/releases\/tag\/([^/?#]+)/i);
+        if (m && m[1]) {
+          tag = decodeURIComponent(m[1].trim());
+          htmlUrl = `https://github.com/${repo}/releases/tag/${tag}`;
+        }
+      } catch (_) {}
+
+      // 2) Secondary fallback: Releases Atom feed (also immune to api.github.com IP rate-limits)
+      let atomXml = "";
+      try {
+        const atomResp = await fetch(`https://github.com/${repo}/releases.atom`, { headers: webHeaders });
+        if (atomResp.ok) {
+          atomXml = await atomResp.text();
+          if (!tag) {
+            const linkM = atomXml.match(/<entry>[\s\S]*?href="https:\/\/github\.com\/[^"]+\/releases\/tag\/([^"]+)"/i);
+            if (linkM && linkM[1]) {
+              tag = decodeURIComponent(linkM[1].trim());
+              htmlUrl = `https://github.com/${repo}/releases/tag/${tag}`;
+              source = "github-atom";
+            }
+          }
+          const firstEntry = atomXml.match(/<entry>([\s\S]*?)<\/entry>/i)?.[1] || "";
+          const pubM = firstEntry.match(/<updated>([^<]+)<\/updated>/i);
+          if (pubM && pubM[1]) publishedAt = pubM[1].trim();
+          const contentM = firstEntry.match(/<content[^>]*>([\s\S]*?)<\/content>/i);
+          if (contentM && contentM[1]) {
+            notes = contentM[1]
+              .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/&quot;/g, '"')
+              .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1200);
+          }
+        }
+      } catch (_) {}
+
+      // 3) If tag resolved, fetch exact APK asset from expanded_assets + exact versionCode/versionName from build.gradle.kts in parallel
+      if (tag) {
+        versionName = tag.replace(/^v/i, "");
+        const [assetsRes, gradleRes] = await Promise.allSettled([
+          fetch(`https://github.com/${repo}/releases/expanded_assets/${encodeURIComponent(tag)}`, { headers: webHeaders }),
+          fetch(`https://raw.githubusercontent.com/${repo}/${encodeURIComponent(tag)}/app/build.gradle.kts`, { headers: webHeaders })
+        ]);
+
+        if (assetsRes.status === "fulfilled" && assetsRes.value.ok) {
+          const assetsHtml = await assetsRes.value.text();
+          const apkMatch = assetsHtml.match(/href="(\/[^"]+\/releases\/download\/[^"]+\.apk)"/i);
+          if (apkMatch && apkMatch[1]) {
+            apkUrl = `https://github.com${apkMatch[1]}`;
+          }
+        }
+
+        if (gradleRes.status === "fulfilled" && gradleRes.value.ok) {
+          const gradleTxt = await gradleRes.value.text();
+          const vcM = gradleTxt.match(/versionCode\s*=\s*(\d+)/);
+          const vnM = gradleTxt.match(/versionName\s*=\s*"([^"]+)"/);
+          if (vcM && vcM[1]) suggestedVersionCode = parseInt(vcM[1], 10);
+          if (vnM && vnM[1]) versionName = vnM[1].trim();
+        }
+
+        if (!suggestedVersionCode && notes) {
+          const vcNotes = notes.match(/versionCode\s*[:=]?\s*(\d+)/i);
+          if (vcNotes && vcNotes[1]) suggestedVersionCode = parseInt(vcNotes[1], 10);
+        }
+
+        if (!apkUrl) {
+          apkUrl = `https://github.com/${repo}/releases/download/${tag}/REYZO-${tag}.apk`;
+        }
+      }
+
+      // 4) Last-resort fallback to api.github.com (with optional GITHUB_TOKEN if configured)
+      if (!tag) {
+        const apiHeaders = {
           "User-Agent": "REYZO-Admin/3.3",
           "Accept": "application/vnd.github+json"
+        };
+        if (env.GITHUB_TOKEN) apiHeaders["Authorization"] = `Bearer ${env.GITHUB_TOKEN}`;
+        const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: apiHeaders });
+        if (!r.ok) {
+          return jsonResp({ success: false, message: `GitHub API HTTP ${r.status}` }, 502);
         }
-      });
-      if (!r.ok) {
-        return jsonResp({ success: false, message: `GitHub API HTTP ${r.status}` }, 502);
+        const rel = await r.json();
+        tag = String(rel.tag_name || "").trim();
+        versionName = tag.replace(/^v/i, "");
+        if (Array.isArray(rel.assets)) {
+          const apkAsset = rel.assets.find(a => (a.name || "").toLowerCase().endsWith(".apk"));
+          if (apkAsset && apkAsset.browser_download_url) apkUrl = apkAsset.browser_download_url;
+        }
+        if (!apkUrl && tag) {
+          const bodyText = String(rel.body || "");
+          const directMatch = bodyText.match(/https:\/\/github\.com\/[^\s)]+\.apk/i);
+          apkUrl = directMatch ? directMatch[0] : `https://github.com/${repo}/raw/${tag}/REYZO-${tag}.apk`;
+        }
+        const vcMatch = String(rel.body || "").match(/versionCode\s*[:=]?\s*(\d+)/i);
+        suggestedVersionCode = vcMatch ? parseInt(vcMatch[1], 10) : null;
+        publishedAt = rel.published_at || "";
+        htmlUrl = rel.html_url || htmlUrl;
+        notes = String(rel.body || "").slice(0, 1200);
+        source = "github-api";
       }
-      const rel = await r.json();
-      const tag = String(rel.tag_name || "").trim();
-      const versionName = tag.replace(/^v/i, "");
-      let apkUrl = "";
-      if (Array.isArray(rel.assets)) {
-        const apkAsset = rel.assets.find(a => (a.name || "").toLowerCase().endsWith(".apk"));
-        if (apkAsset && apkAsset.browser_download_url) apkUrl = apkAsset.browser_download_url;
+
+      if (!tag) {
+        return jsonResp({ success: false, message: "تعذّر العثور على أي إصدار منشور في GitHub" }, 502);
       }
-      if (!apkUrl && tag) {
-        const bodyText = String(rel.body || "");
-        const directMatch = bodyText.match(/https:\/\/github\.com\/[^\s)]+\.apk/i);
-        apkUrl = directMatch ? directMatch[0] : `https://github.com/${repo}/raw/${tag}/REYZO-${tag}.apk`;
-      }
-      // Try extracting versionCode hint from release body if mentioned (e.g., versionCode = 28 or versionCode 28)
-      const vcMatch = String(rel.body || "").match(/versionCode\s*[:=]?\s*(\d+)/i);
-      const suggestedVersionCode = vcMatch ? parseInt(vcMatch[1], 10) : null;
 
       return jsonResp({
         success: true,
@@ -1225,9 +1323,10 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
         versionName,
         apkUrl,
         suggestedVersionCode,
-        publishedAt: rel.published_at || "",
-        htmlUrl: rel.html_url || `https://github.com/${repo}/releases/latest`,
-        notes: String(rel.body || "").slice(0, 1200)
+        publishedAt,
+        htmlUrl,
+        notes,
+        source
       });
     } catch (e) {
       return jsonResp({ success: false, message: e.message }, 502);
@@ -1245,16 +1344,16 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
       }
       const started = Date.now();
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 6500);
+      const timer = setTimeout(() => controller.abort(), 8500);
       let resp;
       try {
         resp = await fetch(targetUrl, {
           method: "HEAD",
           redirect: "follow",
           signal: controller.signal,
-          headers: { "User-Agent": "IPTVSmartersPlayer" }
+          headers: { "User-Agent": "REYZO-Admin/3.3" }
         });
-        // Some HLS servers reject HEAD with 405/403/501 — retry lightweight GET with Range
+        // Some HLS or CDN servers reject HEAD with 405/403/501 — retry lightweight GET with Range
         if (!resp.ok && (resp.status === 405 || resp.status === 403 || resp.status === 501)) {
           resp = await fetch(targetUrl, {
             method: "GET",
@@ -1286,7 +1385,7 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
         ok: false,
         status: 0,
         statusText: e.name === "AbortError" ? "TIMEOUT" : (e.message || "NETWORK_ERROR"),
-        latencyMs: 6500
+        latencyMs: 8500
       });
     }
   }

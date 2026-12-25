@@ -612,17 +612,14 @@ class WatchRoomDialogs(
     }
 
     /**
-     * Screen 4: Room Menu Bottom Sheet (3-column grid + Leave Room button at bottom)
+     * Screen 4: Room Menu Bottom Sheet (5 room-specific options in clean 3+2 rows + Leave Room button at bottom)
+     * Server, Quality, Subtitles, and PiP now live directly on the top video player overlay.
      */
     fun showRoomMoreMenuSheet(
         isSpeakerOn: Boolean,
         onToggleSound: () -> Unit,
         onSync: () -> Unit,
         onChangeMovie: () -> Unit,
-        onServer: () -> Unit,
-        onQuality: () -> Unit,
-        onSubtitles: () -> Unit,
-        onPip: () -> Unit,
         onShare: () -> Unit,
         onSettings: () -> Unit,
         onLeaveRoom: () -> Unit
@@ -632,27 +629,26 @@ class WatchRoomDialogs(
 
         data class MenuItem(val label: String, val iconRes: Int, val tintHex: String, val action: () -> Unit)
 
-        val items = listOf(
-            MenuItem(
-                hostContext.getString(if (isSpeakerOn) R.string.wt_menu_sound else R.string.wt_menu_muted),
-                if (isSpeakerOn) R.drawable.ic_wt_speaker_on else R.drawable.ic_wt_speaker_off,
-                if (isSpeakerOn) "#FFFFFF" else "#FF8A80",
-                onToggleSound
+        val rows = listOf(
+            listOf(
+                MenuItem(
+                    hostContext.getString(if (isSpeakerOn) R.string.wt_menu_sound else R.string.wt_menu_muted),
+                    if (isSpeakerOn) R.drawable.ic_wt_speaker_on else R.drawable.ic_wt_speaker_off,
+                    if (isSpeakerOn) "#FFFFFF" else "#FF8A80",
+                    onToggleSound
+                ),
+                MenuItem(hostContext.getString(R.string.wt_menu_sync), R.drawable.ic_wt_sync, "#80D8FF", onSync),
+                MenuItem(hostContext.getString(R.string.wt_menu_change_movie), R.drawable.ic_wt_movie, "#FF4D57", onChangeMovie)
             ),
-            MenuItem(hostContext.getString(R.string.wt_menu_sync), R.drawable.ic_wt_sync, "#80D8FF", onSync),
-            MenuItem(hostContext.getString(R.string.wt_menu_change_movie), R.drawable.ic_wt_movie, "#FF4D57", onChangeMovie),
-            MenuItem(hostContext.getString(R.string.wt_menu_server), R.drawable.ic_wt_tv, "#93C5FD", onServer),
-            MenuItem(hostContext.getString(R.string.wt_menu_quality), R.drawable.ic_wt_settings, "#A78BFA", onQuality),
-            MenuItem(hostContext.getString(R.string.wt_menu_subtitles), R.drawable.ic_auth_lang, "#FBBF24", onSubtitles),
-            MenuItem(hostContext.getString(R.string.wt_menu_pip), R.drawable.ic_wt_play, "#34D399", onPip),
-            MenuItem(hostContext.getString(R.string.wt_menu_share), R.drawable.ic_wt_share, "#FFFFFF", onShare),
-            MenuItem(hostContext.getString(R.string.wt_menu_settings), R.drawable.ic_auth_shield, "#FFD54F", onSettings)
+            listOf(
+                MenuItem(hostContext.getString(R.string.wt_menu_share), R.drawable.ic_wt_share, "#FFFFFF", onShare),
+                MenuItem(hostContext.getString(R.string.wt_menu_settings), R.drawable.ic_auth_shield, "#FFD54F", onSettings)
+            )
         )
 
         val iconCircleBg = R.drawable.wt_bg_circle_glass
 
-        // 3-column grid (3 rows x 3 columns)
-        for (rowIdx in 0 until 3) {
+        rows.forEach { rowItems ->
             val row = LinearLayout(hostContext).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
@@ -660,8 +656,7 @@ class WatchRoomDialogs(
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = dp(8) }
             }
-            for (colIdx in 0 until 3) {
-                val item = items[rowIdx * 3 + colIdx]
+            rowItems.forEachIndexed { colIdx, item ->
                 val tile = LinearLayout(hostContext).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity = Gravity.CENTER
@@ -670,13 +665,19 @@ class WatchRoomDialogs(
                     isClickable = true
                     isFocusable = true
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        if (colIdx < 2) marginEnd = dp(8)
+                        if (colIdx < rowItems.lastIndex) marginEnd = dp(8)
                     }
                     setOnClickListener {
                         sheet.dismiss()
                         item.action()
                     }
                 }
+                com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
+                    view = tile,
+                    scaleOnFocus = 1.05f,
+                    cornerRadiusDp = 14f,
+                    makeFocusable = true
+                )
                 val iconWrap = FrameLayout(hostContext).apply {
                     setBackgroundResource(iconCircleBg)
                     layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { bottomMargin = dp(7) }
@@ -694,6 +695,7 @@ class WatchRoomDialogs(
                     typeface = fontBold ?: Typeface.DEFAULT_BOLD
                     gravity = Gravity.CENTER
                     maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
                 })
                 row.addView(tile)
             }
@@ -701,7 +703,7 @@ class WatchRoomDialogs(
         }
 
         // Leave Room button at bottom
-        root.addView(TextView(hostContext).apply {
+        val leaveBtn = TextView(hostContext).apply {
             text = hostContext.getString(R.string.wt_menu_leave)
             setTextColor(Color.parseColor("#FF4D57"))
             textSize = 14f
@@ -715,7 +717,14 @@ class WatchRoomDialogs(
                 sheet.dismiss()
                 onLeaveRoom()
             }
-        })
+        }
+        com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
+            view = leaveBtn,
+            scaleOnFocus = 1.03f,
+            cornerRadiusDp = 14f,
+            makeFocusable = true
+        )
+        root.addView(leaveBtn)
 
         sheet.show()
     }

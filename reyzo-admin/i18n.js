@@ -280,7 +280,17 @@ export const TRANSLATIONS = {
     xtream_saved_badge: "بيانات محفوظة ومشفّرة (اتركها فارغة للإبقاء عليها)",
     btn_clear_xtream: "مسح بيانات الدخول",
     chk_replace_import: "استبدال القنوات القديمة عند الاستيراد",
-    btn_auto_organize: "✨ تصنيف وترتيب تلقائي (1..2..3)"
+    btn_auto_organize: "✨ تصنيف وترتيب تلقائي (1..2..3)",
+    dash_sec_overview: "المؤشرات الحية والتحكم السريع",
+    dash_sec_health: "صحة الخادم والتحليلات",
+    dash_sec_activity: "النشاط المباشر والسجل",
+    cfg_tab_updates: "التحديث والإصدارات",
+    cfg_tab_maint: "الصيانة والإعلانات والبانر",
+    cfg_tab_features: "الميزات والدعم والتواصل",
+    cfg_tab_streaming: "خادم البث (Xtream)",
+    cfg_support_section_title: "قنوات الدعم والتواصل الرسمي",
+    cfg_ads_banner_title: "الإعلانات والبانر الرئيسي",
+    cfg_xtream_panel_title: "إعدادات خادم البث (Xtream — اختياري)"
   },
   en: {
     auth_title: "REYZO Control Center",
@@ -559,7 +569,17 @@ export const TRANSLATIONS = {
     xtream_saved_badge: "Credentials stored securely (leave blank to keep)",
     btn_clear_xtream: "Clear Credentials",
     chk_replace_import: "Replace old channels on import",
-    btn_auto_organize: "✨ Auto-Categorize & Sort (1..2..3)"
+    btn_auto_organize: "✨ Auto-Categorize & Sort (1..2..3)",
+    dash_sec_overview: "Live Metrics & Quick Controls",
+    dash_sec_health: "Server Health & Analytics",
+    dash_sec_activity: "Live Activity & Audit",
+    cfg_tab_updates: "Updates & Releases",
+    cfg_tab_maint: "Maintenance, Ads & Banner",
+    cfg_tab_features: "Features & Support Links",
+    cfg_tab_streaming: "Streaming Server (Xtream)",
+    cfg_support_section_title: "Official Support & Channels",
+    cfg_ads_banner_title: "Ads & Home Banner",
+    cfg_xtream_panel_title: "Streaming Server (Xtream — Optional)"
   },
   fr: {
     auth_title: "Panneau d'Administration REYZO",
@@ -838,7 +858,17 @@ export const TRANSLATIONS = {
     xtream_saved_badge: "Identifiants enregistrés en sécurité (laisser vide pour conserver)",
     btn_clear_xtream: "Effacer les identifiants",
     chk_replace_import: "Remplacer les anciennes chaînes à l'import",
-    btn_auto_organize: "✨ Classer & trier auto (1..2..3)"
+    btn_auto_organize: "✨ Classer & trier auto (1..2..3)",
+    dash_sec_overview: "Indicateurs en direct & Contrôles rapides",
+    dash_sec_health: "Santé serveur & Analyses",
+    dash_sec_activity: "Activité en direct & Journal",
+    cfg_tab_updates: "Mises à jour & Versions",
+    cfg_tab_maint: "Maintenance, Pubs & Bannière",
+    cfg_tab_features: "Options & Support",
+    cfg_tab_streaming: "Serveur Xtream",
+    cfg_support_section_title: "Canaux de support & Contact",
+    cfg_ads_banner_title: "Publicités & Bannière d'accueil",
+    cfg_xtream_panel_title: "Serveur de streaming (Xtream — Optionnel)"
   }
 };
 

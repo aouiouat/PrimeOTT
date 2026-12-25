@@ -189,6 +189,21 @@ class MainActivity : AppCompatActivity() {
         if (roomsFrag != null && roomsFrag.isAdded && !roomsFrag.isHidden) {
             roomsFrag.onConfigurationChanged(newConfig)
         }
+        ensureBottomNavState()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode)
+        val roomsFrag = supportFragmentManager.findFragmentByTag("ROOMS") as? WatchRoomsFragment
+        if (roomsFrag != null && roomsFrag.isAdded && !roomsFrag.isHidden) {
+            roomsFrag.onPictureInPictureModeChanged(isInPictureInPictureMode)
+        }
+        if (isInPictureInPictureMode) {
+            setBottomNavVisible(false)
+        } else {
+            ensureBottomNavState()
+        }
     }
 
     private var remoteGateDialogShown = false
@@ -798,10 +813,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun ensureBottomNavState() {
+    fun ensureBottomNavState() {
         val roomsFrag = supportFragmentManager.findFragmentByTag("ROOMS") as? WatchRoomsFragment
         val inEmbeddedRoom = activeTag == "ROOMS" && roomsFrag?.isInActiveRoom() == true
-        setBottomNavVisible(!inEmbeddedRoom)
+        val liveFrag = supportFragmentManager.findFragmentByTag("LIVE") as? LiveTvFragment
+        val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val isTv = com.primeott.app.presentation.common.DeviceDisplayUtils.isTv(this)
+        val inLiveLandscapeOrFull = activeTag == "LIVE" && (
+            liveFrag?.isFullscreenOrLandscape() == true || (isLandscape && !isTv)
+        )
+        setBottomNavVisible(!inEmbeddedRoom && !inLiveLandscapeOrFull)
     }
 
     /**

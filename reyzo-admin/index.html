@@ -202,23 +202,28 @@
             </div>
           </div>
 
+          <div class="section-divider-head">
+            <span class="section-divider-dot"></span>
+            <span data-i18n="dash_sec_overview">المؤشرات الحية والتحكم السريع</span>
+          </div>
+
           <div class="kpi-grid">
-            <article class="kpi-card">
+            <article class="kpi-card kpi-accent-blue">
               <div class="kpi-label" data-i18n="kpi_total_users">إجمالي المستخدمين</div>
               <div id="kpiTotalUsers" class="kpi-value">—</div>
               <div id="kpiNewUsers" class="kpi-meta">—</div>
             </article>
-            <article class="kpi-card">
+            <article class="kpi-card kpi-accent-green">
               <div class="kpi-label" data-i18n="kpi_online_now">نشطون الآن (DO Presence)</div>
               <div id="kpiOnlineNow" class="kpi-value accent-green">—</div>
               <div id="kpiActive24h" class="kpi-meta">—</div>
             </article>
-            <article class="kpi-card">
+            <article class="kpi-card kpi-accent-red">
               <div class="kpi-label" data-i18n="kpi_active_rooms">الغرف المفتوحة</div>
               <div id="kpiActiveRooms" class="kpi-value accent-red">—</div>
               <div id="kpiRoomViewers" class="kpi-meta">—</div>
             </article>
-            <article class="kpi-card">
+            <article class="kpi-card kpi-accent-amber">
               <div class="kpi-label" data-i18n="kpi_system_state">حالة التطبيق والأمان</div>
               <div id="kpiBannedUsers" class="kpi-value accent-amber">—</div>
               <div id="kpiSystemBadges" class="kpi-meta">—</div>
@@ -250,10 +255,15 @@
             <div class="quick-card">
               <div>
                 <div class="quick-card-title" data-i18n="quick_latest_rel">آخر إصدار منشور</div>
-                <div id="quickLatestRelMeta" class="quick-card-sub mono">v3.2.2 • minCode —</div>
+                <div id="quickLatestRelMeta" class="quick-card-sub mono">v3.3.2 • minCode —</div>
               </div>
               <button type="button" class="btn btn-secondary btn-sm" data-jump="config" data-i18n="nav_config">إعدادات التطبيق</button>
             </div>
+          </div>
+
+          <div class="section-divider-head">
+            <span class="section-divider-dot"></span>
+            <span data-i18n="dash_sec_health">صحة الخادم والتحليلات</span>
           </div>
 
           <!-- Cloudflare Usage Monitor Card -->
@@ -308,6 +318,11 @@
               </div>
               <div id="breakdownChartWrap" class="breakdown-list"></div>
             </div>
+          </div>
+
+          <div class="section-divider-head">
+            <span class="section-divider-dot"></span>
+            <span data-i18n="dash_sec_activity">النشاط المباشر والسجل</span>
           </div>
 
           <div class="split-grid">
@@ -383,200 +398,229 @@
           </div>
         </section>
 
-        <!-- VIEW 3: REMOTE APP CONFIG -->
+        <!-- VIEW 3: REMOTE APP CONFIG (ORGANIZED INTO 4 CLEAN SUB-TABS) -->
         <section id="view-config" class="view-section hidden">
-          <form id="configForm" class="config-grid">
-            <!-- Maintenance & Announcement -->
-            <div class="panel">
-              <div class="panel-header">
-                <h2 data-i18n="cfg_maintenance_title">وضع الصيانة والإعلان العام</h2>
-                <label class="switch">
-                  <input type="checkbox" id="cfgMaintenanceMode" />
-                  <span class="slider"></span>
-                </label>
-              </div>
-              <p class="helper-note" data-i18n="cfg_maintenance_desc">
-                عند التفعيل، تظهر شاشة صيانة تمنع استخدام التطبيق للمستخدمين العاديين (المشرفون يتجاوزونها تلقائياً).
-              </p>
-              <div class="field">
-                <label for="cfgMaintenanceMsg" data-i18n="cfg_maintenance_msg">رسالة الصيانة (العربية)</label>
-                <textarea id="cfgMaintenanceMsg" rows="2"></textarea>
-              </div>
-              <div class="flag-item" style="margin-bottom:12px">
-                <div>
-                  <div class="flag-title" data-i18n="cfg_announcement_toggle">تفعيل شريط الإعلان العلوي</div>
-                  <div class="flag-desc" data-i18n="cfg_announcement_label">شريط إعلان عام (العربية — اختياري)</div>
-                </div>
-                <label class="switch"><input type="checkbox" id="cfgAnnouncementEnabled" /><span class="slider"></span></label>
-              </div>
-              <div class="field">
-                <label for="cfgAnnouncementText" data-i18n="cfg_announcement_label">شريط إعلان عام (العربية — اختياري)</label>
-                <input id="cfgAnnouncementText" type="text" placeholder="" />
-              </div>
-              <details class="advanced-box">
-                <summary>🌐 English &amp; Français (EN / FR)</summary>
-                <div class="field">
-                  <label for="cfgMaintenanceMsgEn">Maintenance Message (English)</label>
-                  <textarea id="cfgMaintenanceMsgEn" rows="2" dir="ltr"></textarea>
-                </div>
-                <div class="field">
-                  <label for="cfgMaintenanceMsgFr">Message de maintenance (Français)</label>
-                  <textarea id="cfgMaintenanceMsgFr" rows="2" dir="ltr"></textarea>
-                </div>
-                <div class="field">
-                  <label for="cfgAnnouncementTextEn">Global Announcement (English)</label>
-                  <input id="cfgAnnouncementTextEn" type="text" dir="ltr" />
-                </div>
-                <div class="field">
-                  <label for="cfgAnnouncementTextFr">Annonce globale (Français)</label>
-                  <input id="cfgAnnouncementTextFr" type="text" dir="ltr" />
-                </div>
-              </details>
+          <div class="subtabs-bar">
+            <div class="subtabs-group" role="tablist">
+              <button type="button" class="subtab-btn active" data-config-tab="updates">
+                <span>🚀</span> <span data-i18n="cfg_tab_updates">التحديث والإصدارات</span>
+              </button>
+              <button type="button" class="subtab-btn" data-config-tab="maintenance">
+                <span>🛠</span> <span data-i18n="cfg_tab_maint">الصيانة والإعلانات والبانر</span>
+              </button>
+              <button type="button" class="subtab-btn" data-config-tab="features">
+                <span>🎛</span> <span data-i18n="cfg_tab_features">الميزات والدعم والتواصل</span>
+              </button>
+              <button type="button" class="subtab-btn" data-config-tab="streaming">
+                <span>📡</span> <span data-i18n="cfg_tab_streaming">خادم البث (Xtream)</span>
+              </button>
             </div>
+          </div>
 
-            <!-- Force Update + GitHub Sync + APK Tester + Multilingual Changelog -->
-            <div class="panel">
-              <div class="panel-header">
-                <h2 data-i18n="cfg_update_title">التحديث الإجباري (Force Update)</h2>
-                <label class="switch">
-                  <input type="checkbox" id="cfgForceUpdate" />
-                  <span class="slider"></span>
-                </label>
-              </div>
+          <form id="configForm" class="config-form-shell">
+            <!-- TAB 1: UPDATES & RELEASES -->
+            <div id="configTab-updates" class="config-tab-panel config-grid">
+              <div class="panel" style="grid-column:1 / -1">
+                <div class="panel-header">
+                  <h2 data-i18n="cfg_update_title">التحديث الإجباري (Force Update)</h2>
+                  <label class="switch">
+                    <input type="checkbox" id="cfgForceUpdate" />
+                    <span class="slider"></span>
+                  </label>
+                </div>
 
-              <div class="inline-tools-row">
-                <button type="button" id="btnFetchGithubRelease" class="btn btn-secondary btn-sm" data-i18n="btn_fetch_github">جلب آخر إصدار من GitHub</button>
-                <button type="button" id="btnTestApkUrl" class="btn btn-ghost btn-sm" data-i18n="btn_test_apk">فحص الرابط (Test APK)</button>
-                <span id="apkTestResultBadge" class="test-result-pill hidden"></span>
-              </div>
+                <div class="inline-tools-row">
+                  <button type="button" id="btnFetchGithubRelease" class="btn btn-primary btn-sm" data-i18n="btn_fetch_github">جلب آخر إصدار من GitHub</button>
+                  <button type="button" id="btnTestApkUrl" class="btn btn-secondary btn-sm" data-i18n="btn_test_apk">فحص الرابط (Test APK)</button>
+                  <span id="githubSyncBadge" class="test-result-pill hidden"></span>
+                  <span id="apkTestResultBadge" class="test-result-pill hidden"></span>
+                </div>
 
-              <div class="field-row">
-                <div class="field">
-                  <label for="cfgMinVersionCode" data-i18n="cfg_min_ver_code">أدنى Version Code مسموح</label>
-                  <input id="cfgMinVersionCode" type="number" min="1" value="28" dir="ltr" class="mono-input" />
-                </div>
-                <div class="field">
-                  <label for="cfgLatestVersionName" data-i18n="cfg_latest_ver_name">اسم آخر نسخة</label>
-                  <input id="cfgLatestVersionName" type="text" value="3.2.2" placeholder="3.2.2" dir="ltr" class="mono-input" />
-                </div>
-              </div>
-              <div class="field">
-                <label for="cfgUpdateUrl" data-i18n="cfg_update_url">رابط تحميل التحديث (APK / Releases)</label>
-                <input id="cfgUpdateUrl" type="url" dir="ltr" placeholder="https://github.com/makhloufadel2002-dotcom/PrimeOTT/raw/v3.2.2/REYZO-v3.2.2.apk" />
-              </div>
-              <div class="field">
-                <label for="cfgUpdateMsg" data-i18n="cfg_update_msg">رسالة التحديث للمستخدم (العربية)</label>
-                <textarea id="cfgUpdateMsg" rows="2"></textarea>
-              </div>
-              <div class="field">
-                <label for="cfgChangelogAr" data-i18n="cfg_changelog_ar">ملاحظات التحديث — ما الجديد (العربية)</label>
-                <textarea id="cfgChangelogAr" rows="2" placeholder="• إصلاح الكيبورد داخل الغرفة&#10;• تحسين الأداء..."></textarea>
-              </div>
-              <div class="field-row">
-                <div class="field">
-                  <label for="cfgChangelogEn" data-i18n="cfg_changelog_en">What's New / Changelog (English)</label>
-                  <textarea id="cfgChangelogEn" rows="2" dir="ltr" placeholder="• Fixed WatchRoom keyboard&#10;• Performance improvements..."></textarea>
-                </div>
-                <div class="field">
-                  <label for="cfgChangelogFr" data-i18n="cfg_changelog_fr">Nouveautés / Changelog (Français)</label>
-                  <textarea id="cfgChangelogFr" rows="2" dir="ltr" placeholder="• Correction clavier WatchRoom&#10;• Améliorations..."></textarea>
-                </div>
-              </div>
-              <details class="advanced-box">
-                <summary>🌐 English &amp; Français Update Messages (EN / FR)</summary>
-                <div class="field">
-                  <label for="cfgUpdateMsgEn">Update Message (English)</label>
-                  <textarea id="cfgUpdateMsgEn" rows="2" dir="ltr"></textarea>
-                </div>
-                <div class="field">
-                  <label for="cfgUpdateMsgFr">Message de mise à jour (Français)</label>
-                  <textarea id="cfgUpdateMsgFr" rows="2" dir="ltr"></textarea>
-                </div>
-              </details>
-            </div>
-
-            <!-- Release History & Quick Rollback -->
-            <div class="panel" style="grid-column:1 / -1">
-              <div class="panel-header">
-                <h2 data-i18n="release_history_title">سجل الإصدارات والرجوع السريع (Rollback)</h2>
-                <span id="releaseHistoryCount" class="count-chip">0 / 5</span>
-              </div>
-              <div id="releaseHistoryList" class="release-history-list">
-                <div class="empty-state" data-i18n="release_history_empty">لا توجد إصدارات محفوظة بعد — سيتم حفظ آخر 5 إصدارات تلقائياً عند التحديث.</div>
-              </div>
-            </div>
-
-            <!-- Feature Flags -->
-            <div class="panel">
-              <div class="panel-header">
-                <h2 data-i18n="cfg_flags_title">التحكم في الميزات عن بُعد (Feature Flags)</h2>
-              </div>
-              <div class="flag-list">
-                <div class="flag-item">
-                  <div>
-                    <div class="flag-title" data-i18n="flag_watch_together">المشاهدة الجماعية (Watch Together)</div>
-                    <div class="flag-desc" data-i18n="flag_watch_together_desc">تفعيل أو إيقاف الغرف الجماعية مؤقتاً</div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="cfgMinVersionCode" data-i18n="cfg_min_ver_code">أدنى Version Code مسموح</label>
+                    <input id="cfgMinVersionCode" type="number" min="1" value="31" dir="ltr" class="mono-input" />
                   </div>
-                  <label class="switch"><input type="checkbox" id="flagWatchTogether" /><span class="slider"></span></label>
-                </div>
-                <div class="flag-item">
-                  <div>
-                    <div class="flag-title" data-i18n="flag_registration">إنشاء حسابات جديدة</div>
-                    <div class="flag-desc" data-i18n="flag_registration_desc">السماح للمستخدمين الجدد بالتسجيل في التطبيق</div>
+                  <div class="field">
+                    <label for="cfgLatestVersionName" data-i18n="cfg_latest_ver_name">اسم آخر نسخة</label>
+                    <input id="cfgLatestVersionName" type="text" value="3.3.2" placeholder="3.3.2" dir="ltr" class="mono-input" />
                   </div>
-                  <label class="switch"><input type="checkbox" id="flagRegistration" /><span class="slider"></span></label>
                 </div>
-                <div class="flag-item">
-                  <div>
-                    <div class="flag-title" data-i18n="flag_guest">الدخول كزائر (Guest Mode)</div>
-                    <div class="flag-desc" data-i18n="flag_guest_desc">إظهار أو إخفاء زر المتابعة كزائر</div>
-                  </div>
-                  <label class="switch"><input type="checkbox" id="flagGuestMode" /><span class="slider"></span></label>
+                <div class="field">
+                  <label for="cfgUpdateUrl" data-i18n="cfg_update_url">رابط تحميل التحديث (APK / Releases)</label>
+                  <input id="cfgUpdateUrl" type="url" dir="ltr" placeholder="https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/download/v3.3.2/REYZO-v3.3.2.apk" />
                 </div>
-                <div class="flag-item">
-                  <div>
-                    <div class="flag-title" data-i18n="flag_google">تسجيل الدخول عبر Google</div>
-                    <div class="flag-desc" data-i18n="flag_google_desc">تفعيل أو تعطيل زر المتابعة بحساب Google</div>
+                <div class="field">
+                  <label for="cfgUpdateMsg" data-i18n="cfg_update_msg">رسالة التحديث للمستخدم (العربية)</label>
+                  <textarea id="cfgUpdateMsg" rows="2"></textarea>
+                </div>
+                <div class="field">
+                  <label for="cfgChangelogAr" data-i18n="cfg_changelog_ar">ملاحظات التحديث — ما الجديد (العربية)</label>
+                  <textarea id="cfgChangelogAr" rows="2" placeholder="• تحسين مشغّل الغرف والقنوات المباشرة&#10;• إصلاحات عامة..."></textarea>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="cfgChangelogEn" data-i18n="cfg_changelog_en">What's New / Changelog (English)</label>
+                    <textarea id="cfgChangelogEn" rows="2" dir="ltr" placeholder="• Upgraded WatchRoom player overlay&#10;• Performance improvements..."></textarea>
                   </div>
-                  <label class="switch"><input type="checkbox" id="flagGoogleSignIn" /><span class="slider"></span></label>
+                  <div class="field">
+                    <label for="cfgChangelogFr" data-i18n="cfg_changelog_fr">Nouveautés / Changelog (Français)</label>
+                    <textarea id="cfgChangelogFr" rows="2" dir="ltr" placeholder="• Lecteur WatchRoom amélioré&#10;• Améliorations globales..."></textarea>
+                  </div>
+                </div>
+                <details class="advanced-box">
+                  <summary>🌐 English &amp; Français Update Messages (EN / FR)</summary>
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="cfgUpdateMsgEn">Update Message (English)</label>
+                      <textarea id="cfgUpdateMsgEn" rows="2" dir="ltr"></textarea>
+                    </div>
+                    <div class="field">
+                      <label for="cfgUpdateMsgFr">Message de mise à jour (Français)</label>
+                      <textarea id="cfgUpdateMsgFr" rows="2" dir="ltr"></textarea>
+                    </div>
+                  </div>
+                </details>
+              </div>
+
+              <!-- Release History & Quick Rollback -->
+              <div class="panel" style="grid-column:1 / -1">
+                <div class="panel-header">
+                  <h2 data-i18n="release_history_title">سجل الإصدارات والرجوع السريع (Rollback)</h2>
+                  <span id="releaseHistoryCount" class="count-chip">0 / 5</span>
+                </div>
+                <div id="releaseHistoryList" class="release-history-list">
+                  <div class="empty-state" data-i18n="release_history_empty">لا توجد إصدارات محفوظة بعد — سيتم حفظ آخر 5 إصدارات تلقائياً عند التحديث.</div>
                 </div>
               </div>
             </div>
 
-            <!-- Ads, Banner, Support Contacts & Xtream -->
-            <div class="panel">
-              <div class="panel-header">
-                <h2 data-i18n="cfg_ads_title">الإعلانات، البانر، وخادم البث</h2>
-                <label class="switch">
-                  <input type="checkbox" id="cfgAdsEnabled" />
-                  <span class="slider"></span>
-                </label>
-              </div>
-              <div class="field-row">
+            <!-- TAB 2: MAINTENANCE, ANNOUNCEMENT & ADS/BANNER -->
+            <div id="configTab-maintenance" class="config-tab-panel config-grid hidden">
+              <div class="panel">
+                <div class="panel-header">
+                  <h2 data-i18n="cfg_maintenance_title">وضع الصيانة والإعلان العام</h2>
+                  <label class="switch">
+                    <input type="checkbox" id="cfgMaintenanceMode" />
+                    <span class="slider"></span>
+                  </label>
+                </div>
+                <p class="helper-note" data-i18n="cfg_maintenance_desc">
+                  عند التفعيل، تظهر شاشة صيانة تمنع استخدام التطبيق للمستخدمين العاديين (المشرفون يتجاوزونها تلقائياً).
+                </p>
                 <div class="field">
-                  <label for="cfgAdSeconds" data-i18n="cfg_ad_seconds">مدة الإعلان (ثانية)</label>
-                  <input id="cfgAdSeconds" type="number" min="0" max="60" value="10" dir="ltr" class="mono-input" />
+                  <label for="cfgMaintenanceMsg" data-i18n="cfg_maintenance_msg">رسالة الصيانة (العربية)</label>
+                  <textarea id="cfgMaintenanceMsg" rows="2"></textarea>
+                </div>
+                <div class="flag-item" style="margin-bottom:12px">
+                  <div>
+                    <div class="flag-title" data-i18n="cfg_announcement_toggle">تفعيل شريط الإعلان العلوي</div>
+                    <div class="flag-desc" data-i18n="cfg_announcement_label">شريط إعلان عام (العربية — اختياري)</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="cfgAnnouncementEnabled" /><span class="slider"></span></label>
                 </div>
                 <div class="field">
-                  <label for="cfgBannerStreamId" data-i18n="cfg_banner_stream">Stream ID للبانر</label>
-                  <input id="cfgBannerStreamId" type="text" dir="ltr" class="mono-input" />
+                  <label for="cfgAnnouncementText" data-i18n="cfg_announcement_label">شريط إعلان عام (العربية — اختياري)</label>
+                  <input id="cfgAnnouncementText" type="text" placeholder="" />
                 </div>
+                <details class="advanced-box">
+                  <summary>🌐 English &amp; Français (EN / FR)</summary>
+                  <div class="field">
+                    <label for="cfgMaintenanceMsgEn">Maintenance Message (English)</label>
+                    <textarea id="cfgMaintenanceMsgEn" rows="2" dir="ltr"></textarea>
+                  </div>
+                  <div class="field">
+                    <label for="cfgMaintenanceMsgFr">Message de maintenance (Français)</label>
+                    <textarea id="cfgMaintenanceMsgFr" rows="2" dir="ltr"></textarea>
+                  </div>
+                  <div class="field">
+                    <label for="cfgAnnouncementTextEn">Global Announcement (English)</label>
+                    <input id="cfgAnnouncementTextEn" type="text" dir="ltr" />
+                  </div>
+                  <div class="field">
+                    <label for="cfgAnnouncementTextFr">Annonce globale (Français)</label>
+                    <input id="cfgAnnouncementTextFr" type="text" dir="ltr" />
+                  </div>
+                </details>
               </div>
-              <div class="field">
-                <label for="cfgAdUrl" data-i18n="cfg_ad_url">رابط الإعلان</label>
-                <input id="cfgAdUrl" type="url" dir="ltr" />
-              </div>
-              <div class="field-row">
+
+              <div class="panel">
+                <div class="panel-header">
+                  <h2 data-i18n="cfg_ads_banner_title">الإعلانات والبانر الرئيسي</h2>
+                  <label class="switch">
+                    <input type="checkbox" id="cfgAdsEnabled" />
+                    <span class="slider"></span>
+                  </label>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="cfgAdSeconds" data-i18n="cfg_ad_seconds">مدة الإعلان (ثانية)</label>
+                    <input id="cfgAdSeconds" type="number" min="0" max="60" value="10" dir="ltr" class="mono-input" />
+                  </div>
+                  <div class="field">
+                    <label for="cfgBannerStreamId" data-i18n="cfg_banner_stream">Stream ID للبانر</label>
+                    <input id="cfgBannerStreamId" type="text" dir="ltr" class="mono-input" />
+                  </div>
+                </div>
                 <div class="field">
-                  <label for="cfgBannerBadge" data-i18n="cfg_banner_badge">شارة البانر</label>
-                  <input id="cfgBannerBadge" type="text" />
+                  <label for="cfgAdUrl" data-i18n="cfg_ad_url">رابط الإعلان</label>
+                  <input id="cfgAdUrl" type="url" dir="ltr" />
                 </div>
-                <div class="field">
-                  <label for="cfgBannerTitle" data-i18n="cfg_banner_title">عنوان البانر</label>
-                  <input id="cfgBannerTitle" type="text" />
+                <div class="field-row">
+                  <div class="field">
+                    <label for="cfgBannerBadge" data-i18n="cfg_banner_badge">شارة البانر</label>
+                    <input id="cfgBannerBadge" type="text" />
+                  </div>
+                  <div class="field">
+                    <label for="cfgBannerTitle" data-i18n="cfg_banner_title">عنوان البانر</label>
+                    <input id="cfgBannerTitle" type="text" />
+                  </div>
                 </div>
               </div>
-              <div class="field-row">
+            </div>
+
+            <!-- TAB 3: FEATURE FLAGS & SUPPORT CONTACTS -->
+            <div id="configTab-features" class="config-tab-panel config-grid hidden">
+              <div class="panel">
+                <div class="panel-header">
+                  <h2 data-i18n="cfg_flags_title">التحكم في الميزات عن بُعد (Feature Flags)</h2>
+                </div>
+                <div class="flag-list">
+                  <div class="flag-item">
+                    <div>
+                      <div class="flag-title" data-i18n="flag_watch_together">المشاهدة الجماعية (Watch Together)</div>
+                      <div class="flag-desc" data-i18n="flag_watch_together_desc">تفعيل أو إيقاف الغرف الجماعية مؤقتاً</div>
+                    </div>
+                    <label class="switch"><input type="checkbox" id="flagWatchTogether" /><span class="slider"></span></label>
+                  </div>
+                  <div class="flag-item">
+                    <div>
+                      <div class="flag-title" data-i18n="flag_registration">إنشاء حسابات جديدة</div>
+                      <div class="flag-desc" data-i18n="flag_registration_desc">السماح للمستخدمين الجدد بالتسجيل في التطبيق</div>
+                    </div>
+                    <label class="switch"><input type="checkbox" id="flagRegistration" /><span class="slider"></span></label>
+                  </div>
+                  <div class="flag-item">
+                    <div>
+                      <div class="flag-title" data-i18n="flag_guest">الدخول كزائر (Guest Mode)</div>
+                      <div class="flag-desc" data-i18n="flag_guest_desc">إظهار أو إخفاء زر المتابعة كزائر</div>
+                    </div>
+                    <label class="switch"><input type="checkbox" id="flagGuestMode" /><span class="slider"></span></label>
+                  </div>
+                  <div class="flag-item">
+                    <div>
+                      <div class="flag-title" data-i18n="flag_google">تسجيل الدخول عبر Google</div>
+                      <div class="flag-desc" data-i18n="flag_google_desc">تفعيل أو تعطيل زر المتابعة بحساب Google</div>
+                    </div>
+                    <label class="switch"><input type="checkbox" id="flagGoogleSignIn" /><span class="slider"></span></label>
+                  </div>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="panel-header">
+                  <h2 data-i18n="cfg_support_section_title">قنوات الدعم والتواصل الرسمي</h2>
+                </div>
                 <div class="field">
                   <label for="cfgTelegramChannelUrl" data-i18n="cfg_telegram_url">رابط قناة تيليغرام الرسمية</label>
                   <input id="cfgTelegramChannelUrl" type="url" dir="ltr" placeholder="https://t.me/reyzo_official" />
@@ -585,14 +629,23 @@
                   <label for="cfgSupportUrl" data-i18n="cfg_support_url">رابط الدعم الفني (Support)</label>
                   <input id="cfgSupportUrl" type="url" dir="ltr" placeholder="https://t.me/REYZO_Support" />
                 </div>
+                <div class="field">
+                  <label for="cfgSupportEmail" data-i18n="cfg_support_email">بريد الدعم الفني</label>
+                  <input id="cfgSupportEmail" type="email" dir="ltr" placeholder="reyzonsupport@gmail.com" />
+                </div>
               </div>
-              <div class="field">
-                <label for="cfgSupportEmail" data-i18n="cfg_support_email">بريد الدعم الفني</label>
-                <input id="cfgSupportEmail" type="email" dir="ltr" placeholder="reyzonsupport@gmail.com" />
-              </div>
-              <details class="advanced-box">
-                <summary data-i18n="cfg_xtream_summary">إعدادات Xtream (اختياري — يُترك فارغاً لاستخدام الخادم الافتراضي)</summary>
-                <div id="xtreamSavedNotice" class="helper-note hidden" style="color:#6ee7b7;margin-bottom:8px" data-i18n="xtream_saved_badge">
+            </div>
+
+            <!-- TAB 4: STREAMING SERVER (XTREAM) -->
+            <div id="configTab-streaming" class="config-tab-panel config-grid hidden">
+              <div class="panel" style="grid-column:1 / -1;max-width:720px">
+                <div class="panel-header">
+                  <h2 data-i18n="cfg_xtream_panel_title">إعدادات خادم البث (Xtream — اختياري)</h2>
+                </div>
+                <p class="helper-note" data-i18n="cfg_xtream_summary">
+                  إعدادات Xtream (اختياري — يُترك فارغاً لاستخدام الخادم الافتراضي)
+                </p>
+                <div id="xtreamSavedNotice" class="clean-report-banner hidden" data-i18n="xtream_saved_badge">
                   بيانات محفوظة ومشفّرة (اتركها فارغة للإبقاء عليها)
                 </div>
                 <div class="field">
@@ -609,8 +662,8 @@
                     <input id="cfgXtreamPass" type="password" autocomplete="off" dir="ltr" placeholder="••••••••" />
                   </div>
                 </div>
-                <button type="button" id="btnClearXtreamCreds" class="btn btn-ghost btn-sm" data-i18n="btn_clear_xtream">مسح بيانات الدخول</button>
-              </details>
+                <button type="button" id="btnClearXtreamCreds" class="btn btn-danger btn-sm" data-i18n="btn_clear_xtream">مسح بيانات الدخول</button>
+              </div>
             </div>
 
             <div class="config-save-bar">

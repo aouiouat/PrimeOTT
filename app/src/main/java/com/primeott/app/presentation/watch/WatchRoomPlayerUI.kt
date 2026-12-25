@@ -76,6 +76,7 @@ class WatchRoomPlayerUI(
 
     var selectedQualityHeight: Int? = null
     var isFullscreenPlayer = false
+    var isInPipMode = false
     var currentResizeModeIndex = 0
     private var isUserSeekingRedBar = false
     private var progressTickJob: Job? = null
@@ -91,96 +92,116 @@ class WatchRoomPlayerUI(
     @SuppressLint("ClickableViewAccessibility")
     fun buildOverlayUI() {
         subtitleManager.attachSubtitleOverlay(playerFrameContainer)
+        val dp = { v: Int -> WatchRoomUtils.dp(hostContext, v) }
+        val dpF = { v: Float -> WatchRoomUtils.dpF(hostContext, v) }
 
         appCustomControlsOverlay = FrameLayout(hostContext).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.parseColor("#B3000000"), Color.parseColor("#33000000"), Color.parseColor("#CC000000"))
+                intArrayOf(Color.parseColor("#B8000000"), Color.parseColor("#26000000"), Color.parseColor("#CC000000"))
             )
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
 
+        // Top Overlay Bar — exact Movie Player design: Title | [Server] [FHD] [CC] [PiP]
         val topBarRow = LinearLayout(hostContext).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(WatchRoomUtils.dp(hostContext, 12), WatchRoomUtils.dp(hostContext, 10), WatchRoomUtils.dp(hostContext, 12), WatchRoomUtils.dp(hostContext, 6))
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            setPadding(dp(12), dp(10), dp(12), dp(6))
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP)
         }
 
+        val fontBold = runCatching {
+            androidx.core.content.res.ResourcesCompat.getFont(hostContext, R.font.product_sans_bold)
+        }.getOrNull()
+
         tvAppPlayerTitle = TextView(hostContext).apply {
-            text = "Prime Player"
+            text = ""
             setTextColor(Color.WHITE)
-            textSize = 13.5f
-            setTypeface(typeface, Typeface.BOLD)
+            textSize = 12.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = WatchRoomUtils.dp(hostContext, 8) }
+            setPadding(0, 0, dp(8), 0)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         topBarRow.addView(tvAppPlayerTitle)
 
-        val makeGlassChip = { radiusDp: Float ->
+        val makeGlassChip = {
             GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = WatchRoomUtils.dpF(hostContext, radiusDp)
+                cornerRadius = dpF(9f)
                 setColor(Color.parseColor("#2EFFFFFF"))
-                setStroke(max(1, WatchRoomUtils.dpF(hostContext, 0.85f).toInt()), Color.parseColor("#4DFFFFFF"))
+                setStroke(max(1, dpF(0.8f).toInt()), Color.parseColor("#4DFFFFFF"))
             }
         }
 
+        // 1. Server / Source icon button (matches Movie Player btnTopServerOnly)
         btnAppServerPill = TextView(hostContext).apply {
-            text = "  REYZO 1"
-            setTextColor(Color.WHITE)
-            textSize = 11.5f
-            setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.CENTER_VERTICAL
-            background = makeGlassChip(10f)
-            setPadding(WatchRoomUtils.dp(hostContext, 10), WatchRoomUtils.dp(hostContext, 5), WatchRoomUtils.dp(hostContext, 10), WatchRoomUtils.dp(hostContext, 5))
-            val srvIcon = VectorIcons.createSmallServerStackIcon(hostContext, Color.WHITE).apply { setBounds(0, 0, intrinsicWidth, intrinsicHeight) }
+            text = ""
+            contentDescription = hostContext.getString(R.string.wt_menu_server)
+            gravity = Gravity.CENTER
+            background = makeGlassChip()
+            setPadding(dp(7), dp(7), dp(7), dp(7))
+            val srvIcon = VectorIcons.createSmallServerStackIcon(hostContext, Color.WHITE).apply {
+                setBounds(0, 0, intrinsicWidth, intrinsicHeight)
+            }
             setCompoundDrawables(srvIcon, null, null, null)
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, WatchRoomUtils.dp(hostContext, 32)).apply { marginEnd = WatchRoomUtils.dp(hostContext, 6) }
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(7) }
             setOnClickListener { resetAutoHideControls(); showServersPopup() }
         }
         topBarRow.addView(btnAppServerPill)
 
+        // 2. Quality pill (FHD / 4K / HD / SD — matches Movie Player btnTopQualityOnly)
         btnAppQualityPill = TextView(hostContext).apply {
-            text = " 1080p"
+            text = "FHD"
+            contentDescription = hostContext.getString(R.string.wt_menu_quality)
             setTextColor(Color.WHITE)
-            textSize = 11.5f
-            setTypeface(typeface, Typeface.BOLD)
+            textSize = 10.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            background = makeGlassChip(10f)
-            setPadding(WatchRoomUtils.dp(hostContext, 10), WatchRoomUtils.dp(hostContext, 5), WatchRoomUtils.dp(hostContext, 10), WatchRoomUtils.dp(hostContext, 5))
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, WatchRoomUtils.dp(hostContext, 32)).apply { marginEnd = WatchRoomUtils.dp(hostContext, 6) }
+            minWidth = dp(40)
+            background = makeGlassChip()
+            setPadding(dp(9), 0, dp(9), 0)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34)).apply { marginEnd = dp(7) }
             setOnClickListener { resetAutoHideControls(); showQualityPopup() }
         }
         topBarRow.addView(btnAppQualityPill)
 
+        // 3. Subtitles CC button (matches Movie Player btnTopSubtitles)
         btnAppSubtitlesCc = ImageView(hostContext).apply {
-            background = makeGlassChip(10f)
-            setPadding(WatchRoomUtils.dp(hostContext, 7), WatchRoomUtils.dp(hostContext, 7), WatchRoomUtils.dp(hostContext, 7), WatchRoomUtils.dp(hostContext, 7))
+            contentDescription = hostContext.getString(R.string.wt_menu_subtitles)
+            background = makeGlassChip()
+            setPadding(dp(6), dp(6), dp(6), dp(6))
             setImageDrawable(VectorIcons.createSubtitlesCcIcon(hostContext, Color.WHITE))
-            layoutParams = LinearLayout.LayoutParams(WatchRoomUtils.dp(hostContext, 32), WatchRoomUtils.dp(hostContext, 32)).apply { marginEnd = WatchRoomUtils.dp(hostContext, 6) }
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(7) }
             setOnClickListener { resetAutoHideControls(); subtitleManager.showSubtitlesDialog(getCurrentStreamId()) }
         }
         topBarRow.addView(btnAppSubtitlesCc)
 
+        // 4. Picture-in-Picture (PiP) button (matches Movie Player btnTopPip)
         btnAppPipIcon = ImageView(hostContext).apply {
-            background = makeGlassChip(10f)
-            setPadding(WatchRoomUtils.dp(hostContext, 7), WatchRoomUtils.dp(hostContext, 7), WatchRoomUtils.dp(hostContext, 7), WatchRoomUtils.dp(hostContext, 7))
+            contentDescription = hostContext.getString(R.string.wt_menu_pip)
+            background = makeGlassChip()
+            setPadding(dp(6), dp(6), dp(6), dp(6))
             setImageDrawable(VectorIcons.createPipMiniPlayerIcon(hostContext, Color.WHITE))
-            layoutParams = LinearLayout.LayoutParams(WatchRoomUtils.dp(hostContext, 32), WatchRoomUtils.dp(hostContext, 32))
-            setOnClickListener { toggleAspectRatio() }
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+            setOnClickListener { resetAutoHideControls(); enterMiniPipMode() }
         }
-        // Rounded corners on video frame (removed automatically in fullscreen)
+        topBarRow.addView(btnAppPipIcon)
+
+        // Rounded corners on video frame (removed automatically in fullscreen or PiP)
         playerFrameContainer.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(view: View, outline: android.graphics.Outline) {
-                val r = if (isFullscreenPlayer) 0f else WatchRoomUtils.dpF(hostContext, 14f)
+                val r = if (isFullscreenPlayer || isInPipMode) 0f else dpF(14f)
                 outline.setRoundRect(0, 0, view.width, view.height, r)
             }
         }
         playerFrameContainer.clipToOutline = true
 
-        topBarRow.visibility = View.GONE
+        topBarRow.visibility = View.VISIBLE
         appCustomControlsOverlay.addView(topBarRow)
 
         val centerRow = LinearLayout(hostContext).apply {
@@ -301,8 +322,8 @@ class WatchRoomPlayerUI(
 
         btnAppFullscreenToggle = ImageView(hostContext).apply {
             setImageDrawable(VectorIcons.createFullscreenIcon(hostContext, isFullscreen = false))
-            setPadding(WatchRoomUtils.dp(hostContext, 4), WatchRoomUtils.dp(hostContext, 4), WatchRoomUtils.dp(hostContext, 4), WatchRoomUtils.dp(hostContext, 4))
-            layoutParams = LinearLayout.LayoutParams(WatchRoomUtils.dp(hostContext, 26), WatchRoomUtils.dp(hostContext, 26))
+            setPadding(WatchRoomUtils.dp(hostContext, 6), WatchRoomUtils.dp(hostContext, 6), WatchRoomUtils.dp(hostContext, 6), WatchRoomUtils.dp(hostContext, 6))
+            layoutParams = LinearLayout.LayoutParams(WatchRoomUtils.dp(hostContext, 32), WatchRoomUtils.dp(hostContext, 32))
             setOnClickListener { toggleFullscreen(!isFullscreenPlayer) }
         }
         bottomSeekRow.addView(btnAppFullscreenToggle)
@@ -310,8 +331,28 @@ class WatchRoomPlayerUI(
         appCustomControlsOverlay.addView(bottomSeekRow)
         playerFrameContainer.addView(appCustomControlsOverlay)
 
+        // Attach Android TV D-Pad focus highlights to all interactive player controls
+        listOf(
+            btnAppServerPill,
+            btnAppQualityPill,
+            btnAppSubtitlesCc,
+            btnAppPipIcon,
+            btnAppRewind15,
+            btnAppPlayPauseSlot,
+            btnAppForward15,
+            btnAppFullscreenToggle
+        ).forEach { ctrl ->
+            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
+                view = ctrl,
+                scaleOnFocus = 1.07f,
+                cornerRadiusDp = 10f,
+                makeFocusable = true
+            )
+        }
+
         val gestureDetector = GestureDetector(hostContext, object : GestureDetector.SimpleOnGestureListener() {
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                if (isInPipMode) return true
                 if (appCustomControlsOverlay.isVisible && appCustomControlsOverlay.alpha > 0.5f) {
                     hideControlsSmoothly()
                 } else {
@@ -321,6 +362,7 @@ class WatchRoomPlayerUI(
             }
 
             override fun onDoubleTap(e: MotionEvent): Boolean {
+                if (isInPipMode) return true
                 val w = playerFrameContainer.width.coerceAtLeast(1)
                 if (e.x < w * 0.48f) {
                     pulseCircleFeedback(vAppRewindCircle)
@@ -357,6 +399,13 @@ class WatchRoomPlayerUI(
                     setBuffering(false)
                 }
 
+                if (selectedQualityHeight == null) {
+                    val detected = playerEngine.getCurrentDetectedQualityLabel()
+                    if (detected.isNotBlank()) {
+                        updateQualityPillText(detected)
+                    }
+                }
+
                 val pos = p.currentPosition.coerceAtLeast(0L)
                 val dur = p.duration
 
@@ -372,21 +421,123 @@ class WatchRoomPlayerUI(
         }
     }
 
+    private fun formatShortQualityLogo(raw: String): String {
+        return when {
+            raw.contains("2160") || raw.contains("4K", true) -> "4K"
+            raw.contains("1080") || raw.contains("FHD", true) -> "FHD"
+            raw.contains("720") || raw.contains("HD", true) -> "HD"
+            raw.contains("480") || raw.contains("SD", true) -> "SD"
+            else -> "FHD"
+        }
+    }
+
     fun updateServerPillText(text: String) {
         if (this::btnAppServerPill.isInitialized) {
-            btnAppServerPill.text = text
+            // Keep clean icon-only square button matching Movie Player top overlay
+            btnAppServerPill.text = ""
+            btnAppServerPill.contentDescription = text.trim().ifBlank { hostContext.getString(R.string.wt_menu_server) }
         }
     }
 
     fun updateQualityPillText(text: String) {
         if (this::btnAppQualityPill.isInitialized) {
-            btnAppQualityPill.text = text
+            btnAppQualityPill.text = formatShortQualityLogo(text)
         }
     }
 
     fun updatePlayerTitleText(title: String) {
         if (this::tvAppPlayerTitle.isInitialized) {
             tvAppPlayerTitle.text = title
+        }
+    }
+
+    fun enterMiniPipMode() {
+        val act = hostActivity
+        if (act != null &&
+            android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+            act.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        ) {
+            try {
+                val appOps = act.getSystemService(Context.APP_OPS_SERVICE) as? android.app.AppOpsManager
+                val allowed = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    appOps?.unsafeCheckOpNoThrow(
+                        android.app.AppOpsManager.OPSTR_PICTURE_IN_PICTURE,
+                        android.os.Process.myUid(),
+                        act.packageName
+                    ) == android.app.AppOpsManager.MODE_ALLOWED
+                } else true
+
+                if (allowed) {
+                    onPictureInPictureModeChanged(true)
+                    val params = android.app.PictureInPictureParams.Builder()
+                        .setAspectRatio(android.util.Rational(16, 9))
+                        .build()
+                    val entered = act.enterPictureInPictureMode(params)
+                    if (entered) return
+                    onPictureInPictureModeChanged(false)
+                }
+            } catch (_: Exception) {
+                onPictureInPictureModeChanged(false)
+            }
+        }
+        toggleAspectRatio()
+    }
+
+    fun onPictureInPictureModeChanged(inPip: Boolean) {
+        isInPipMode = inPip
+        val roomTopBar = rootView.findViewById<View>(com.primeott.app.R.id.roomTopBar)
+        val roomInfoRow = rootView.findViewById<View>(com.primeott.app.R.id.roomInfoRow)
+        val participantsRow = rootView.findViewById<View>(com.primeott.app.R.id.participantsScrollRow)
+        val chatPanel = rootView.findViewById<View>(com.primeott.app.R.id.chatPanelContainer)
+        val lp = playerFrameContainer.layoutParams as? ViewGroup.MarginLayoutParams
+
+        if (inPip) {
+            if (lp != null) {
+                if (originalPlayerHeightPx == 0 && lp.height > 0) originalPlayerHeightPx = lp.height
+                if (savedMarginStart < 0) {
+                    savedMarginStart = lp.marginStart
+                    savedMarginEnd = lp.marginEnd
+                }
+            }
+            if (this::appCustomControlsOverlay.isInitialized) {
+                appCustomControlsOverlay.removeCallbacks(autoHideControlsRunnable)
+                appCustomControlsOverlay.visibility = View.GONE
+            }
+            roomTopBar?.visibility = View.GONE
+            roomInfoRow?.visibility = View.GONE
+            participantsRow?.visibility = View.GONE
+            chatPanel?.visibility = View.GONE
+            (hostActivity as? com.primeott.app.MainActivity)?.setBottomNavVisible(false)
+            playerFrameContainer.clipToOutline = false
+            playerFrameContainer.invalidateOutline()
+            if (lp != null) {
+                lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                lp.height = ViewGroup.LayoutParams.MATCH_PARENT
+                if (lp is LinearLayout.LayoutParams) lp.weight = 1f
+                lp.marginStart = 0
+                lp.marginEnd = 0
+                playerFrameContainer.layoutParams = lp
+            }
+            playerFrameContainer.requestLayout()
+        } else {
+            if (!isFullscreenPlayer) {
+                roomTopBar?.visibility = View.VISIBLE
+                roomInfoRow?.visibility = View.VISIBLE
+                participantsRow?.visibility = View.VISIBLE
+                chatPanel?.visibility = View.VISIBLE
+                playerFrameContainer.clipToOutline = true
+                playerFrameContainer.invalidateOutline()
+                if (lp != null) {
+                    lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                    lp.height = if (originalPlayerHeightPx > 0) originalPlayerHeightPx else WatchRoomUtils.dp(hostContext, 220)
+                    if (lp is LinearLayout.LayoutParams) lp.weight = 0f
+                    lp.marginStart = if (savedMarginStart >= 0) savedMarginStart else WatchRoomUtils.dp(hostContext, 12)
+                    lp.marginEnd = if (savedMarginEnd >= 0) savedMarginEnd else WatchRoomUtils.dp(hostContext, 12)
+                    playerFrameContainer.layoutParams = lp
+                }
+                playerFrameContainer.requestLayout()
+            }
+            showControlsWithFade()
         }
     }
 

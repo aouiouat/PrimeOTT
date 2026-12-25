@@ -136,9 +136,32 @@ class LiveTvFragment : Fragment() {
         return ((screenW * 9f) / 16f).toInt().coerceIn(dp(210), dp(250))
     }
 
+    fun isFullscreenOrLandscape(): Boolean {
+        val ctx = context ?: return isInlineFullscreen
+        val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val isTv = com.primeott.app.presentation.common.DeviceDisplayUtils.isTv(ctx)
+        return isInlineFullscreen || (isLandscape && !isTv)
+    }
+
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         val b = _binding ?: return
+        val ctx = context ?: return
+        val isLandscape = newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        val isTv = com.primeott.app.presentation.common.DeviceDisplayUtils.isTv(ctx)
+
+        if (!isHidden && !isTv) {
+            if (isLandscape && !isInlineFullscreen) {
+                setFullscreenMode(enterFullscreen = true, changeOrientation = false)
+            } else if (!isLandscape && isInlineFullscreen) {
+                setFullscreenMode(enterFullscreen = false, changeOrientation = false)
+            } else {
+                (activity as? com.primeott.app.MainActivity)?.ensureBottomNavState()
+            }
+        } else {
+            (activity as? com.primeott.app.MainActivity)?.ensureBottomNavState()
+        }
+
         if (!isInlineFullscreen) {
             val lp = b.inlinePlayerContainer.layoutParams
             val targetH = computeInline16By9HeightPx()
@@ -850,10 +873,11 @@ class LiveTvFragment : Fragment() {
         }
     }
 
-    private fun setFullscreenMode(enterFullscreen: Boolean) {
+    private fun setFullscreenMode(enterFullscreen: Boolean, changeOrientation: Boolean = true) {
         val act = activity ?: return
         val b = _binding ?: return
         isInlineFullscreen = enterFullscreen
+        val mainAct = act as? com.primeott.app.MainActivity
         val bottomBar = act.findViewById<View>(R.id.floatingBottomBar)
 
         b.btnMiniExpand.setImageDrawable(VectorIcons.createFullscreenIcon(requireContext(), isFullscreen = enterFullscreen))
@@ -863,6 +887,7 @@ class LiveTvFragment : Fragment() {
             b.bottomListsContainer.visibility = View.GONE
             b.playerDividerLine.visibility = View.GONE
             bottomBar?.visibility = View.GONE
+            mainAct?.setBottomNavVisible(false)
 
             b.btnTopLeftMenu.visibility = View.VISIBLE
             b.btnLockPlayer.visibility = View.VISIBLE
@@ -882,13 +907,22 @@ class LiveTvFragment : Fragment() {
                 controller.systemBarsBehavior =
                     WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
-            act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            if (changeOrientation) {
+                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            }
         } else {
             isPlayerLocked = false
             b.btnLiveUnlock.visibility = View.GONE
             closeFullscreenChannelDrawer()
 
-            act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            if (changeOrientation) {
+                act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                b.root.postDelayed({
+                    if (isAdded && !isInlineFullscreen) {
+                        runCatching { act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+                    }
+                }, 1500L)
+            }
             WindowCompat.setDecorFitsSystemWindows(act.window, true)
             WindowInsetsControllerCompat(act.window, b.root).show(WindowInsetsCompat.Type.systemBars())
 
@@ -904,7 +938,7 @@ class LiveTvFragment : Fragment() {
             b.nowPlayingStrip.visibility = View.VISIBLE
             b.playerDividerLine.visibility = View.VISIBLE
             b.bottomListsContainer.visibility = View.VISIBLE
-            bottomBar?.visibility = View.VISIBLE
+            mainAct?.ensureBottomNavState() ?: run { bottomBar?.visibility = View.VISIBLE }
         }
         b.inlinePlayerContainer.requestLayout()
         resetOverlayAutoHideTimer()
@@ -1330,14 +1364,28 @@ class LiveTvFragment : Fragment() {
                 livePlayerEngine?.resume()
                 _binding?.btnInlinePlayPause?.setImageDrawable(VectorIcons.createPlayPauseIcon(requireContext(), isPlaying = true))
             }
+            val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            val isTv = com.primeott.app.presentation.common.DeviceDisplayUtils.isTv(requireContext())
+            if (isLandscape && !isTv && !isInlineFullscreen) {
+                setFullscreenMode(enterFullscreen = true, changeOrientation = false)
+            }
         }
+        (activity as? com.primeott.app.MainActivity)?.ensureBottomNavState()
     }
 
     override fun onResume() {
         super.onResume()
-        if (!isHidden && currentPlayingChannel != null && livePlayerEngine?.isPlaying() == false) {
-            livePlayerEngine?.resume()
-            _binding?.btnInlinePlayPause?.setImageDrawable(VectorIcons.createPlayPauseIcon(requireContext(), isPlaying = true))
+        if (!isHidden) {
+            if (currentPlayingChannel != null && livePlayerEngine?.isPlaying() == false) {
+                livePlayerEngine?.resume()
+                _binding?.btnInlinePlayPause?.setImageDrawable(VectorIcons.createPlayPauseIcon(requireContext(), isPlaying = true))
+            }
+            val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            val isTv = com.primeott.app.presentation.common.DeviceDisplayUtils.isTv(requireContext())
+            if (isLandscape && !isTv && !isInlineFullscreen) {
+                setFullscreenMode(enterFullscreen = true, changeOrientation = false)
+            }
+            (activity as? com.primeott.app.MainActivity)?.ensureBottomNavState()
         }
     }
 

@@ -423,6 +423,24 @@
 
 ---
 
+## REYZO Player UI Unification, Live TV Landscape Fix & Admin Panel v3.4 Polish COMPLETED ✅
+- **Branch:** `cleanup/restructure`
+- **Admin Panel URL (Production Cloudflare Pages):** https://reyzo-admin.pages.dev
+- **Unified Standalone API URL (Cloudflare Workers):** `https://reyzo-api.reyzo-app.workers.dev`
+- [x] **1. Unified Movie-Player Top Overlay in WatchRoom (`WatchRoomPlayerUI.kt`, `WatchRoomActivity.kt`, `WatchRoomsFragment.kt`, `AndroidManifest.xml`):**
+  - اعتماد نفس تصميم وشريط التحكم العلوي الموجود في مشغّل الأفلام (`MovieInlinePlayerController`) داخل غرفة المشاهدة الجماعية: عنوان الفيلم على اليسار + الأزرار الزجاجية الأربعة على اليمين (**السيرفر** بأيقونة السيرفرات، **الجودة** بشارة `4K/FHD/HD/SD`، **الترجمة `CC`**، و**صورة داخل صورة `PiP`** حقيقي مع تفعيل `supportsPictureInPicture="true"` على `WatchRoomActivity` و`MainActivity`).
+  - الإبقاء على أزرار الوسط (`-15s` / `Play-Pause` / `+15s`) وشريط التقدم وزر ملء الشاشة مع دعم كامل لتركيز ريموت Android TV (`DeviceDisplayUtils.attachTvFocusEffect`) والحفاظ الكامل على إصلاح لوحة المفاتيح (`KeyboardInsetsHelper`).
+- [x] **2. Cleaned `Options du salon` BottomSheet (`WatchRoomDialogs.kt`, `WatchRoomActivity.kt`):**
+  - حذف الأزرار الأربعة المكررة (`Serveur`, `Qualité`, `Sous-titres`, `Image dans l'image / PiP`) من نافذة خيارات الغرفة بعد نقلها لشريط المشغّل العلوي.
+  - تنسيق الخيارات الخمسة الخاصة بالغرفة فقط (**Son**, **Synchroniser**, **Changer le film**, **Partager**, **Paramètres**) في صفّين متوازنين (`3 + 2`) مع زر **Quitter le salon** ودعم D-Pad كامل باللغات الثلاث (AR / FR / EN).
+- [x] **3. Hide Bottom Navigation Bar in Live TV Landscape & Fullscreen (`LiveTvFragment.kt`, `MainActivity.kt`):**
+  - إصلاح السبب الجذري لظهور شريط التنقل السفلي فوق مشغّل القنوات المباشرة في الوضع الأفقي: تحديث `MainActivity.ensureBottomNavState()` لاحترام حالة `LiveTvFragment.isFullscreenOrLandscape()` عند أي حدث Insets أو دوران، مع تدوير سلس تلقائي لإخفاء الشريط السفلي بالكامل (`View.GONE`) في الوضع الأفقي وإعادته (`View.VISIBLE`) عند العودة للوضع العمودي.
+- [x] **4. Admin Panel v3.4 Reorganization & Rate-Limit-Free GitHub Release Sync (`reyzo-api/src/admin.js`, `reyzo-admin/index.html`, `app.js`, `styles.css`, `i18n.js`, `_headers`):**
+  - **إصلاح جذري لزر «جلب آخر إصدار من GitHub»:** استبدال الاعتماد الحصري على `api.github.com` (الذي كان يضرب حد 403 Rate Limit على IPs Cloudflare Workers المشتركة) بجلب مباشر بلا حدود عبر `/releases/latest` + `/releases/expanded_assets/<tag>` + قراءة `versionCode` و`versionName` الحقيقيين مباشرة من `app/build.gradle.kts` مع فحص تلقائي فوري لصحة رابط الـ APK (`HTTP 200` + الحجم بالميغابايت).
+  - **إعادة تقسيم وتنسيق لوحة التحكم:** تقسيم **إعدادات التطبيق** إلى **4 تبويبات منظّمة** (**التحديث والإصدارات**، **الصيانة والإعلانات والبانر**، **الميزات والدعم والتواصل**، **خادم البث Xtream**) مع شريط حفظ سفلي عائم (`sticky`), تقسيم لوحة الإحصائيات إلى 3 نطاقات واضحة مع لمسات لونية لكل بطاقة KPI، دعم كامل للغات الثلاث (AR / EN / FR)، والنشر المباشر على الإنتاج (`https://reyzo-admin.pages.dev`).
+
+---
+
 ## Automated Official-Key APK Signing & Release CI/CD (GitHub Actions) COMPLETED ✅
 - **Workflow File:** `.github/workflows/release-apk.yml` (**Build & Publish Signed REYZO APK**)
 - **Verified Original Keystore SHA-1 Gate:** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73` (الـ workflow يتحقق تلقائياً عبر `apksigner` ويفشل فوراً إذا لم تطابق البصمة المفتاح الأصلي).

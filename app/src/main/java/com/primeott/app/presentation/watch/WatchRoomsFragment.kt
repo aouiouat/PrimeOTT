@@ -59,6 +59,11 @@ class WatchRoomsFragment : Fragment() {
         controller?.onOrientationChanged(newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
     }
 
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode)
+        controller?.onPictureInPictureModeChanged(isInPictureInPictureMode)
+    }
+
     override fun onDestroyView() {
         (activity as? com.primeott.app.MainActivity)?.setBottomNavVisible(true)
         controller?.release()

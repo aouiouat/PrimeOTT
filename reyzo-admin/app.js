@@ -642,8 +642,8 @@ function populateConfigForm(c) {
   if ($("cfgAnnouncementTextFr")) $("cfgAnnouncementTextFr").value = c.announcement_text_fr || "";
 
   $("cfgForceUpdate").checked = !!c.force_update;
-  $("cfgMinVersionCode").value = String(c.min_version_code || 28);
-  $("cfgLatestVersionName").value = c.latest_version_name || "3.2.2";
+  $("cfgMinVersionCode").value = String(c.min_version_code || 31);
+  $("cfgLatestVersionName").value = c.latest_version_name || "3.3.2";
   $("cfgUpdateUrl").value = c.update_url || "";
   $("cfgUpdateMsg").value = c.update_message || "";
   if ($("cfgUpdateMsgEn")) $("cfgUpdateMsgEn").value = c.update_message_en || "";
@@ -1025,19 +1025,62 @@ function bindEvents() {
     }
   });
 
+  // Config sub-tabs switching (Updates / Maintenance / Features / Streaming)
+  document.querySelectorAll("[data-config-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetTab = btn.getAttribute("data-config-tab");
+      document.querySelectorAll("[data-config-tab]").forEach((b) => {
+        b.classList.toggle("active", b.getAttribute("data-config-tab") === targetTab);
+      });
+      document.querySelectorAll(".config-tab-panel").forEach((panel) => {
+        panel.classList.toggle("hidden", panel.id !== `configTab-${targetTab}`);
+      });
+    });
+  });
+
   // Remote config submit + GitHub sync + APK URL tester + Rollback + Clear Xtream
   $("configForm").addEventListener("submit", saveConfig);
 
   $("btnFetchGithubRelease")?.addEventListener("click", async () => {
     const btn = $("btnFetchGithubRelease");
+    const syncBadge = $("githubSyncBadge");
+    const testBadge = $("apkTestResultBadge");
     btn.disabled = true;
+    if (syncBadge) {
+      syncBadge.className = "test-result-pill";
+      syncBadge.textContent = "⏳ GitHub...";
+    }
     try {
       const res = await AdminApi.latestGithubRelease();
       if (res.versionName) $("cfgLatestVersionName").value = res.versionName;
       if (res.apkUrl) $("cfgUpdateUrl").value = res.apkUrl;
       if (res.suggestedVersionCode) $("cfgMinVersionCode").value = String(res.suggestedVersionCode);
-      showToast(t("toast_github_synced", { v: res.tag || res.versionName || "latest" }), "success");
+      const verLabel = res.tag || (res.versionName ? `v${res.versionName}` : "latest");
+      const vcSuffix = res.suggestedVersionCode ? ` • code ${res.suggestedVersionCode}` : "";
+      if (syncBadge) {
+        syncBadge.className = "test-result-pill ok";
+        syncBadge.textContent = `✓ ${verLabel}${vcSuffix}`;
+      }
+      showToast(t("toast_github_synced", { v: verLabel }), "success");
+
+      // Automatically verify fetched APK link reachability in background
+      if (res.apkUrl && testBadge) {
+        testBadge.className = "test-result-pill";
+        testBadge.textContent = "Testing APK...";
+        try {
+          const tr = await AdminApi.testUrl(res.apkUrl);
+          const sizeTxt = tr.sizeMB ? ` • ${tr.sizeMB} MB` : "";
+          testBadge.className = `test-result-pill ${tr.ok ? "ok" : "fail"}`;
+          testBadge.textContent = tr.ok ? `✓ HTTP ${tr.status}${sizeTxt}` : `✕ ${tr.statusText || ("HTTP " + tr.status)}`;
+        } catch (_) {
+          testBadge.classList.add("hidden");
+        }
+      }
     } catch (err) {
+      if (syncBadge) {
+        syncBadge.className = "test-result-pill fail";
+        syncBadge.textContent = `✕ ${err.message}`;
+      }
       showToast(err.message, "error");
     } finally {
       btn.disabled = false;
