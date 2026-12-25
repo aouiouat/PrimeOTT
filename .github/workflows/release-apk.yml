@@ -1,0 +1,165 @@
+name: Build & Publish Signed REYZO APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v3.3.1 — leave empty to auto-read versionName from app/build.gradle.kts)'
+        required: false
+        default: ''
+      release_notes:
+        description: 'Optional custom release notes / changelog'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Build, Sign (Original Key) & Publish APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Resolve version metadata & tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+          VERSION_CODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            TAG="v${VERSION_NAME#v}"
+          fi
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=REYZO-${TAG}.apk" >> "$GITHUB_OUTPUT"
+          echo "Resolved: tag=${TAG}, versionName=${VERSION_NAME}, versionCode=${VERSION_CODE}"
+
+      - name: Decode original signing keystore from GitHub Secrets
+        env:
+          REYZO_KEYSTORE_B64: ${{ secrets.REYZO_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$REYZO_KEYSTORE_B64" ]; then
+            echo "::error::Missing REYZO_KEYSTORE_B64 secret!"
+            exit 1
+          fi
+          printf '%s' "$REYZO_KEYSTORE_B64" | base64 --decode > reyzo-signing.keystore
+          test -s reyzo-signing.keystore
+
+      - name: Build Signed Release APK
+        env:
+          RELEASE_STORE_FILE: reyzo-signing.keystore
+          RELEASE_STORE_PASSWORD: ${{ secrets.REYZO_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.REYZO_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.REYZO_KEY_PASSWORD }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          API_BASE_URL: https://reyzo-api.reyzo-app.workers.dev
+          SOCIAL_API_URL: https://reyzo-api.reyzo-app.workers.dev
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Verify APK signature SHA-1 matches original REYZO key
+        id: verify
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          EXPECTED_SHA1="7ea894fd45b801c2e51b1c0069a39feb8c237173"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found in ANDROID_HOME"
+            exit 1
+          fi
+          CERT_OUT=$("$APKSIGNER" verify --print-certs "$APK")
+          echo "$CERT_OUT"
+          ACTUAL_SHA1=$(echo "$CERT_OUT" | grep -i "Signer #1 certificate SHA-1 digest:" | awk '{print tolower($NF)}' | tr -d ':')
+          if [ "$ACTUAL_SHA1" != "$EXPECTED_SHA1" ]; then
+            echo "::error::APK SHA-1 mismatch! Expected ${EXPECTED_SHA1}, got ${ACTUAL_SHA1}"
+            exit 1
+          fi
+
+          OUT_APK="${{ steps.meta.outputs.apk_name }}"
+          cp "$APK" "$OUT_APK"
+          SIZE_BYTES=$(stat -c "%s" "$OUT_APK")
+          SIZE_MB=$(awk "BEGIN {printf \"%.1f\", ${SIZE_BYTES}/1048576}")
+          SHA256=$(sha256sum "$OUT_APK" | awk '{print $1}')
+          echo "size_bytes=${SIZE_BYTES}" >> "$GITHUB_OUTPUT"
+          echo "size_mb=${SIZE_MB}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+          echo "✅ Verified Original Key SHA-1: 7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73"
+
+      - name: Publish Signed APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CUSTOM_NOTES: ${{ inputs.release_notes }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          VER_NAME="${{ steps.meta.outputs.version_name }}"
+          VER_CODE="${{ steps.meta.outputs.version_code }}"
+          APK_NAME="${{ steps.meta.outputs.apk_name }}"
+          SIZE_MB="${{ steps.verify.outputs.size_mb }}"
+          SIZE_BYTES="${{ steps.verify.outputs.size_bytes }}"
+          SHA256="${{ steps.verify.outputs.sha256 }}"
+          DIRECT_URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/${APK_NAME}"
+
+          cat <<EOF > release_notes.md
+          ## REYZO ${TAG} (\`versionCode = ${VER_CODE}\`) — Official Signed Release
+
+          ### Direct APK Download (\`update_url\`)
+          - **[${APK_NAME} (${SIZE_MB} MB)](${DIRECT_URL})**
+          - **Size:** \`${SIZE_BYTES} bytes\` (${SIZE_MB} MB)
+          - **SHA-256:** \`${SHA256}\`
+          - **Signing SHA-1 (Verified Original Key):** \`7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73\`
+          - **Built automatically via GitHub Actions** from commit \`${GITHUB_SHA::7}\`
+          EOF
+
+          if [ -n "$CUSTOM_NOTES" ]; then
+            printf "\n### What's New\n%s\n" "$CUSTOM_NOTES" >> release_notes.md
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_NAME" --clobber
+            gh release edit "$TAG" --title "REYZO ${TAG} (Official Signed Build)" --notes-file release_notes.md
+          else
+            gh release create "$TAG" "$APK_NAME" \
+              --target "${GITHUB_SHA}" \
+              --title "REYZO ${TAG} (Official Signed Build)" \
+              --notes-file release_notes.md
+          fi
+
+      - name: Upload APK as Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.apk_name }}
+          path: ${{ steps.meta.outputs.apk_name }}
+          retention-days: 30
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f reyzo-signing.keystore release_notes.md

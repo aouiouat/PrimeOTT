@@ -354,10 +354,10 @@
 - **Current App Version:** `v3.3.0` (`versionCode = 29`)
 - **Admin Panel URL (Cloudflare Pages):** https://reyzo-admin.pages.dev
 - **Unified Standalone API URL:** `https://reyzo-api.reyzo-app.workers.dev` (`version: 3.3.0`, Zero-KV D1 + Durable Objects)
-- **APK Size:** `10.1 MB` (`10,595,592` bytes, `isMinifyEnabled = false`)
-- **APK SHA-256:** `575c1ff4023348b2f7ede693aee211b621c997e5872c608dc0f2339c8fdaf171`
-- **APK Signing SHA-1 (VM Debug Keystore — أعد التوقيع محلياً بمفتاح `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73` + `secrets.properties` للتحديث المباشر فوق `v3.2.2` وتفعيل Google Sign-In):** `7D:EB:DE:39:FF:5B:9C:B0:07:FF:BE:49:48:B4:DC:5F:3A:CB:79:A5`
-- **Direct APK Link (HTTP 200):** https://github.com/makhloufadel2002-dotcom/PrimeOTT/raw/v3.3.0/REYZO-v3.3.0.apk
+- **APK Size:** `10.1 MB` (`10,595,608` bytes, `isMinifyEnabled = false`)
+- **APK SHA-256:** `aa265b11515fdd9dd7302e2e6be14be83a2455d443b784038bd5c7219fb1664e`
+- **APK Signing SHA-1 (Official Signed Original Key — Verified):** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73`
+- **Direct APK Link (HTTP 200 — جاهز لـ `update_url`):** https://github.com/makhloufadel2002-dotcom/PrimeOTT/raw/v3.3.0/REYZO-v3.3.0.apk
 - **GitHub Release:** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/tag/v3.3.0
 - **Zero-Loss Merge Guarantee:** تم دمج كل تطويرات `v3.2.2` (الشعار المنحوت الجديد، الدخلة السينمائية، `reyzo-api` المستقل، `SmartCacheManager`، `InAppUpdater`، `ReyzoNotificationCenter`، `KeyboardInsetsHelper`، `PlayerReconnectOverlay`، `DeviceDisplayUtils` لـ Android TV / D-Pad والتابلت، نوافذ الدعم، شريط الإعلان، وتحديثات لوحة التحكم) مع كامل ترقيات المشغل والترجمة والبث المباشر والمفضلة والتحميل بدون أي خسارة من الطرفين.
 - [x] **1. Sub-Second Movie Startup & Smart FHD Auto-Upgrade (`PrimePlayerEngine.kt`, `PrimeVodExtractor.kt`, `ContentDetailActivity.kt`, `MovieInlinePlayerController.kt`):**
@@ -373,4 +373,34 @@
   - محرّك تحميل داخلي حقيقي للأفلام والحلقات يدعم الروابط المباشرة وHLS `.m3u8` متعددة الجودات (4 عمال متوازين + `#EXT-X-MAP` + فك تشفير AES-128)، الحفظ في `Downloads/REYZO`، شريط تقدم وإشعار آمن، ومدير التحميلات في البروفايل مع التشغيل بدون إنترنت (`Play Offline`).
 - [x] **5. 3-Language i18n (`AR / FR / EN`) & Build Verification:**
   - دمج `46` مفتاح ترجمة جديد مع `432` مفتاحاً موجوداً (`478` مفتاحاً مطابقاً في اللغات الثلاث بدون أي تضارب)، والتحقق من `assembleRelease` (`BUILD SUCCESSFUL`) و`apksigner verify` و`aapt2 dump badging`.
+
+---
+
+## Automated Official-Key APK Signing & Release CI/CD (GitHub Actions) COMPLETED ✅
+- **Workflow File:** `.github/workflows/release-apk.yml` (**Build & Publish Signed REYZO APK**)
+- **Verified Original Keystore SHA-1 Gate:** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73` (الـ workflow يتحقق تلقائياً عبر `apksigner` ويفشل فوراً إذا لم تطابق البصمة المفتاح الأصلي).
+- **Configured GitHub Repository Secrets (Encrypted — غير موجودة في الكود المصدري إطلاقاً):**
+  1. `REYZO_KEYSTORE_B64`
+  2. `REYZO_STORE_PASSWORD`
+  3. `REYZO_KEY_ALIAS`
+  4. `REYZO_KEY_PASSWORD`
+  5. `GOOGLE_WEB_CLIENT_ID`
+- **دليل إصدار نسخة جديدة رسمياً (لإسلام أو أي مطوّر على المستودع):**
+  1. **رفع رقم الإصدار ودفع الكود:**
+     - افتح `app/build.gradle.kts` وارفع `versionCode` (مثلاً `30`) و`versionName` (مثلاً `"3.3.1"`).
+     - نفّذ `git add` و`git commit` و`git push origin cleanup/restructure`.
+  2. **تشغيل البناء والتوقيع التلقائي (بطريقتين — اختر الأنسب):**
+     - **الطريقة أ (الأسرع عبر Git Tag):**
+       ```bash
+       git tag v3.3.1
+       git push origin v3.3.1
+       ```
+     - **الطريقة ب (يدوياً من واجهة GitHub بدون Terminal):**
+       - افتح **Actions** → **Build & Publish Signed REYZO APK** → **Run workflow**.
+       - اختر الفرع **`cleanup/restructure`** (يمكنك ترك حقل `tag` فارغاً ليقرأ `versionName` تلقائياً من `app/build.gradle.kts`، وإضافة `release_notes` اختيارياً) ثم اضغط **Run workflow**.
+  3. **تحديث لوحة التحكم (`reyzo-admin`) بضغطة واحدة:**
+     - انتظر دقيقتين حتى يكتمل الـ workflow وينشر ملف `REYZO-vX.Y.Z.apk` الموقّع رسمياً على **GitHub Releases**.
+     - افتح https://reyzo-admin.pages.dev → **إعدادات التطبيق** → اضغط **«جلب آخر إصدار من GitHub»** ثم **«فحص الرابط (Test APK)»** ثم **حفظ**.
+- **تنبيه أمني:** لا ترفع أبداً ملف `.keystore` أو `.jks` أو `secrets.properties` إلى Git؛ جميع الأسرار محمية داخل **GitHub Repository Secrets** وتُفك مؤقتاً أثناء البناء فقط ثم تُحذف تلقائياً (`if: always()`).
+
 
