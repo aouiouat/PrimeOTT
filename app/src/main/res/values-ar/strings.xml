@@ -425,4 +425,13 @@
     <string name="player_reconnect_failed_title">تعذّر الاتصال بالبث</string>
     <string name="player_reconnect_failed_sub">تحقق من اتصال الإنترنت ثم اضغط إعادة المحاولة</string>
     <string name="player_retry_btn">إعادة المحاولة</string>
+    <string name="support_sheet_title">هل تحتاج مساعدة؟</string>
+    <string name="support_sheet_subtitle">يرد فريقنا خلال 24 ساعة</string>
+    <string name="support_card_telegram_channel">قناة تيليغرام الرسمية</string>
+    <string name="support_card_telegram_support">الدعم عبر تيليغرام</string>
+    <string name="support_card_email">الدعم عبر البريد الإلكتروني</string>
+    <string name="friends_search_searching">جاري البحث...</string>
+    <string name="friends_search_no_results">لم يتم العثور على مستخدمين مطابقين</string>
+    <string name="friends_status_pending">قيد الانتظار</string>
+    <string name="friends_status_friends">أصدقاء</string>
 </resources>

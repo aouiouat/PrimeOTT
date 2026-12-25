@@ -7,7 +7,10 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.text.Editable
 import android.text.TextUtils
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -21,17 +24,21 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.res.ResourcesCompat
+import com.bumptech.glide.Glide
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.primeott.app.R
 import com.primeott.app.presentation.auth.AvatarStorageHelper
+import com.primeott.app.presentation.common.DeviceDisplayUtils
 import com.primeott.app.presentation.common.LocaleHelper
 import com.primeott.app.presentation.watch.WatchRoomActivity
 import com.primeott.app.presentation.watch.WatchRoomUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -154,6 +161,42 @@ object FriendsBottomSheet {
         addRow.addView(btnSendReq)
         root.addView(addRow)
 
+        // Instant Live Search Results Dropdown (hidden until user types >= 2 chars)
+        val searchResultsWrap = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = dir
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(14).toFloat()
+                setColor(Color.parseColor("#E6101726"))
+                setStroke(dp(1), Color.parseColor("#3360A5FA"))
+            }
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12) }
+        }
+        val searchResultsScroll = ScrollView(context).apply {
+            overScrollMode = View.OVER_SCROLL_NEVER
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        val searchResultsList = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = dir
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        searchResultsScroll.addView(searchResultsList)
+        searchResultsWrap.addView(searchResultsScroll)
+        root.addView(searchResultsWrap)
+
         // Sleek Segmented 3-Tab Container (Friends / Requests / Room Invites)
         var currentTab = 0
         val tabBar = LinearLayout(context).apply {
@@ -237,7 +280,8 @@ object FriendsBottomSheet {
             displayName: String,
             avatarBase64: String = "",
             showPresenceDot: Boolean = false,
-            isOnline: Boolean = false
+            isOnline: Boolean = false,
+            avatarUrl: String = ""
         ): FrameLayout {
             val wrap = FrameLayout(context).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) }
@@ -280,6 +324,15 @@ object FriendsBottomSheet {
                     tvFallback = tvInitial,
                     fallbackText = initial
                 )
+            } else if (avatarUrl.startsWith("http://") || avatarUrl.startsWith("https://")) {
+                tvInitial.visibility = View.GONE
+                ivAvatar.visibility = View.VISIBLE
+                runCatching {
+                    Glide.with(context).load(avatarUrl).circleCrop().into(ivAvatar)
+                }.onFailure {
+                    ivAvatar.visibility = View.GONE
+                    tvInitial.visibility = View.VISIBLE
+                }
             } else {
                 AvatarStorageHelper.loadAvatarInto(
                     context = context,
@@ -646,6 +699,177 @@ object FriendsBottomSheet {
         tabRequests.setOnClickListener { currentTab = 1; renderList() }
         tabInvites.setOnClickListener { currentTab = 2; renderList() }
 
+        // Instant Live Search (300ms debounce, >= 2 chars)
+        var searchJob: Job? = null
+
+        fun makeStatusBadge(label: String, accentHex: String): TextView {
+            val accent = Color.parseColor(accentHex)
+            return TextView(context).apply {
+                text = label
+                setTextColor(accent)
+                textSize = 11.5f
+                typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                minWidth = dp(72)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(999).toFloat()
+                    setColor(Color.argb(34, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                    setStroke(dp(1), Color.argb(120, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                }
+                setPadding(dp(12), dp(7), dp(12), dp(7))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            }
+        }
+
+        fun renderLiveSearchResults(results: List<FriendsManager.UserSearchResult>) {
+            searchResultsList.removeAllViews()
+            val maxVisibleHeight = (screenH * 0.34).toInt().coerceAtLeast(dp(180))
+            searchResultsScroll.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                if (results.size > 4) maxVisibleHeight else ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+
+            if (results.isEmpty()) {
+                searchResultsList.addView(TextView(context).apply {
+                    text = context.getString(R.string.friends_search_no_results)
+                    setTextColor(Color.parseColor("#94A3B8"))
+                    textSize = 12.5f
+                    typeface = fontRegular ?: Typeface.DEFAULT
+                    gravity = Gravity.CENTER
+                    setPadding(dp(8), dp(12), dp(8), dp(12))
+                })
+                return
+            }
+
+            results.forEachIndexed { idx, user ->
+                val rowCard = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutDirection = dir
+                    setPadding(dp(6), dp(7), dp(6), dp(7))
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply {
+                        if (idx < results.lastIndex) bottomMargin = dp(4)
+                    }
+                }
+
+                val avatarView = createAvatarView(
+                    userKey = user.username,
+                    displayName = user.name,
+                    avatarBase64 = user.avatarBase64,
+                    showPresenceDot = false,
+                    avatarUrl = user.avatarUrl
+                )
+
+                val infoCol = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutDirection = dir
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = dp(8)
+                    }
+                }
+                infoCol.addView(makeStartText(user.name, "#FFFFFF", 13.5f, bold = true))
+                infoCol.addView(makeStartText("@${user.username}", "#93C5FD", 11.5f, bold = false).apply {
+                    textDirection = View.TEXT_DIRECTION_LTR
+                    setPadding(0, dp(1), 0, 0)
+                })
+
+                val actionSlot = FrameLayout(context).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                }
+
+                fun bindActionForStatus(status: String) {
+                    actionSlot.removeAllViews()
+                    when (status) {
+                        "friend" -> {
+                            actionSlot.addView(
+                                makeStatusBadge(context.getString(R.string.friends_status_friends), "#34D399")
+                            )
+                        }
+                        "pending" -> {
+                            actionSlot.addView(
+                                makeStatusBadge(context.getString(R.string.friends_status_pending), "#FBBF24")
+                            )
+                        }
+                        else -> {
+                            val btnAdd = TextView(context).apply {
+                                text = context.getString(R.string.friends_add_btn)
+                                setTextColor(Color.WHITE)
+                                textSize = 11.5f
+                                typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                                gravity = Gravity.CENTER
+                                minWidth = dp(72)
+                                setBackgroundResource(R.drawable.wt_bg_btn_crimson)
+                                setPadding(dp(14), dp(7), dp(14), dp(7))
+                                DeviceDisplayUtils.attachTvFocusEffect(this, scaleOnFocus = 1.05f, cornerRadiusDp = 12f, makeFocusable = true)
+                                setOnClickListener { btn ->
+                                    btn.isEnabled = false
+                                    scope.launch {
+                                        val (ok, msg) = FriendsManager.sendFriendRequest(context, user.username)
+                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                        if (ok) {
+                                            bindActionForStatus("pending")
+                                            reloadData()
+                                        } else {
+                                            btn.isEnabled = true
+                                        }
+                                    }
+                                }
+                            }
+                            actionSlot.addView(btnAdd)
+                        }
+                    }
+                }
+
+                bindActionForStatus(user.status)
+
+                rowCard.addView(avatarView)
+                rowCard.addView(infoCol)
+                rowCard.addView(actionSlot)
+                searchResultsList.addView(rowCard)
+            }
+        }
+
+        etAddFriend.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                val raw = s?.toString()?.trim().orEmpty()
+                val cleanQuery = raw.removePrefix("@").trim()
+                searchJob?.cancel()
+                if (cleanQuery.length < 2) {
+                    searchResultsWrap.visibility = View.GONE
+                    searchResultsList.removeAllViews()
+                    return
+                }
+                searchResultsWrap.visibility = View.VISIBLE
+                searchResultsList.removeAllViews()
+                searchResultsList.addView(TextView(context).apply {
+                    text = context.getString(R.string.friends_search_searching)
+                    setTextColor(Color.parseColor("#93C5FD"))
+                    textSize = 12.5f
+                    typeface = fontRegular ?: Typeface.DEFAULT
+                    gravity = Gravity.CENTER
+                    setPadding(dp(8), dp(10), dp(8), dp(10))
+                })
+                searchJob = scope.launch {
+                    delay(300L)
+                    val results = FriendsManager.searchUsers(context, cleanQuery)
+                    if (!sheet.isShowing) return@launch
+                    renderLiveSearchResults(results)
+                }
+            }
+        })
+
         btnSendReq.setOnClickListener {
             val target = etAddFriend.text.toString().trim()
             if (target.isEmpty()) {
@@ -659,6 +883,8 @@ object FriendsBottomSheet {
                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 if (ok) {
                     etAddFriend.setText("")
+                    searchResultsWrap.visibility = View.GONE
+                    searchResultsList.removeAllViews()
                     reloadData()
                 }
             }

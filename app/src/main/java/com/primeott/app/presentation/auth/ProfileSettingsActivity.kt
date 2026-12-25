@@ -851,53 +851,109 @@ object ProfileSettingsBinder {
             runCatching { hostContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(tgUrl))) }
         }
 
-        // 5. Support & About Sheet
+        // 5. Support & About Sheet (unified modern design matching AuthUiHelper.showSupportBottomSheet)
         rootView.findViewById<View>(R.id.cardSectionSupport)?.setOnClickListener {
             val (sheet, root) = createStyledSheet(hostContext)
-            addSheetHeader(
-                root,
-                hostContext.getString(R.string.profile_sec_support),
-                hostContext.getString(R.string.profile_version_label, com.primeott.app.BuildConfig.VERSION_NAME)
+            val versionLabel = hostContext.getString(R.string.profile_version_label, com.primeott.app.BuildConfig.VERSION_NAME)
+
+            // Header with Title + Version subtitle + compact top-end ✕ close button (no bottom Close button)
+            root.addView(
+                AuthUiHelper.buildSheetHeaderWithClose(
+                    context = hostContext,
+                    title = hostContext.getString(R.string.profile_sec_support),
+                    subtitle = versionLabel,
+                    onClose = { sheet.dismiss() }
+                )
             )
-            root.addView(makeSheetOption(hostContext.getString(R.string.profile_telegram_channel_btn), textColor = Color.parseColor("#38BDF8")) {
-                sheet.dismiss()
-                val tgUrl = SessionManager.TELEGRAM_CHANNEL_URL.ifBlank { "https://t.me/reyzo_official" }
-                runCatching { hostContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(tgUrl))) }
-            })
-            root.addView(makeSheetOption(hostContext.getString(R.string.profile_support_telegram)) {
-                sheet.dismiss()
-                val supUrl = SessionManager.SUPPORT_URL.ifBlank { "https://t.me/REYZO_Support" }
-                runCatching { hostContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(supUrl))) }
-            })
-            root.addView(makeSheetOption(hostContext.getString(R.string.updater_check_now), textColor = Color.parseColor("#34D399")) {
-                sheet.dismiss()
-                Toast.makeText(hostContext, hostContext.getString(R.string.updater_checking), Toast.LENGTH_SHORT).show()
-                CoroutineScope(Dispatchers.Main).launch {
-                    OttRepository.syncWithCloudflare(SessionManager.getLanguage(hostContext), forceRefresh = true)
-                    val updateUrl = SessionManager.REMOTE_UPDATE_URL.trim()
-                    val latestName = SessionManager.LATEST_VERSION_NAME.trim()
-                    val hasUpdate = SessionManager.hasAvailableUpdate(
-                        com.primeott.app.BuildConfig.VERSION_CODE,
-                        com.primeott.app.BuildConfig.VERSION_NAME
-                    )
-                    val act = hostActivity ?: (hostContext as? Activity)
-                    if (hasUpdate && updateUrl.isNotEmpty() && act != null) {
-                        com.primeott.app.presentation.common.InAppUpdater.startUpdate(
-                            activity = act,
-                            rawUrl = updateUrl,
-                            versionLabel = latestName.ifBlank { "v${SessionManager.MIN_VERSION_CODE}" },
-                            isForce = false
+
+            // Card 1: Official Telegram Channel (@reyzo_official)
+            root.addView(
+                AuthUiHelper.buildSupportActionCard(
+                    context = hostContext,
+                    iconRes = R.drawable.ic_telegram_channel,
+                    title = hostContext.getString(R.string.support_card_telegram_channel),
+                    subtitle = AuthUiHelper.telegramChannelHandle(),
+                    accentHex = "#38BDF8",
+                    trailingSymbol = "↗",
+                    subtitleIsLtr = true
+                ) {
+                    sheet.dismiss()
+                    AuthUiHelper.openTelegramChannel(hostContext)
+                }
+            )
+
+            // Card 2: Support on Telegram (@REYZO_Support)
+            root.addView(
+                AuthUiHelper.buildSupportActionCard(
+                    context = hostContext,
+                    iconRes = R.drawable.ic_auth_help,
+                    title = hostContext.getString(R.string.support_card_telegram_support),
+                    subtitle = AuthUiHelper.telegramSupportHandle(),
+                    accentHex = "#22D3EE",
+                    trailingSymbol = "↗",
+                    subtitleIsLtr = true
+                ) {
+                    sheet.dismiss()
+                    AuthUiHelper.openTelegramSupport(hostContext)
+                }
+            )
+
+            // Card 3: Email Support (reyzonsupport@gmail.com -> mailto:)
+            root.addView(
+                AuthUiHelper.buildSupportActionCard(
+                    context = hostContext,
+                    iconRes = R.drawable.ic_auth_mail,
+                    title = hostContext.getString(R.string.support_card_email),
+                    subtitle = AuthUiHelper.SUPPORT_EMAIL,
+                    accentHex = "#60A5FA",
+                    trailingSymbol = "↗",
+                    subtitleIsLtr = true
+                ) {
+                    sheet.dismiss()
+                    AuthUiHelper.openSupportEmail(hostContext)
+                }
+            )
+
+            // Card 4: Check for Updates (distinct emerald accent)
+            root.addView(
+                AuthUiHelper.buildSupportActionCard(
+                    context = hostContext,
+                    iconRes = R.drawable.ic_download_cloud,
+                    title = hostContext.getString(R.string.updater_check_now),
+                    subtitle = versionLabel,
+                    accentHex = "#10B981",
+                    trailingSymbol = "›",
+                    subtitleIsLtr = false
+                ) {
+                    sheet.dismiss()
+                    Toast.makeText(hostContext, hostContext.getString(R.string.updater_checking), Toast.LENGTH_SHORT).show()
+                    CoroutineScope(Dispatchers.Main).launch {
+                        OttRepository.syncWithCloudflare(SessionManager.getLanguage(hostContext), forceRefresh = true)
+                        val updateUrl = SessionManager.REMOTE_UPDATE_URL.trim()
+                        val latestName = SessionManager.LATEST_VERSION_NAME.trim()
+                        val hasUpdate = SessionManager.hasAvailableUpdate(
+                            com.primeott.app.BuildConfig.VERSION_CODE,
+                            com.primeott.app.BuildConfig.VERSION_NAME
                         )
-                    } else {
-                        Toast.makeText(
-                            hostContext,
-                            hostContext.getString(R.string.updater_up_to_date, com.primeott.app.BuildConfig.VERSION_NAME),
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        val act = hostActivity ?: (hostContext as? Activity)
+                        if (hasUpdate && updateUrl.isNotEmpty() && act != null) {
+                            com.primeott.app.presentation.common.InAppUpdater.startUpdate(
+                                activity = act,
+                                rawUrl = updateUrl,
+                                versionLabel = latestName.ifBlank { "v${SessionManager.MIN_VERSION_CODE}" },
+                                isForce = false
+                            )
+                        } else {
+                            Toast.makeText(
+                                hostContext,
+                                hostContext.getString(R.string.updater_up_to_date, com.primeott.app.BuildConfig.VERSION_NAME),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     }
                 }
-            })
-            root.addView(makeSheetOption(hostContext.getString(R.string.common_close)) { sheet.dismiss() })
+            )
+
             sheet.show()
         }
 

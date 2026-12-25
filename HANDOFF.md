@@ -269,6 +269,31 @@
   - إضافة نافذة الدعم التفاعلية (`AuthUiHelper.showSupportBottomSheet`) في كلتا الشاشتين مع روابط قابلة للنقر (`ClickableSpan` + بطاقات مباشرة) لتيليغرام (`@REYZO_Support` / `SessionManager.SUPPORT_URL`) والبريد الإلكتروني (`mailto:reyzonsupport@gmail.com`).
 - [x] **Release Build & Publish (`REYZO v3.1.2`, `versionCode = 25`):** رفع `versionCode = 25` و`versionName = "3.1.2"`، بناء `./gradlew assembleRelease` بنجاح، ورفع `REYZO-v3.1.2.apk` على `apk-releases` + GitHub Release `v3.1.2`.
 
+---
+
+## REYZO v3.2.0 — New Official Ribbon Logo, Instant Live Friends Search, Localized Security Reset Emails & Redesigned Support/About Sheets COMPLETED ✅
+- **Branch:** `cleanup/restructure`
+- **Current Version:** `v3.2.0` (`versionCode = 26`)
+- **Admin Panel URL (Cloudflare Pages):** https://reyzo-admin.pages.dev
+- **Unified Standalone API URL:** `https://reyzo-api.reyzo-app.workers.dev` (`version: 3.2.0`, deployed live)
+- **APK Size:** `10.0 MB` (`10,510,146` bytes — `GOOGLE_WEB_CLIENT_ID` & standalone `reyzo-api` URL verified baked in)
+- **APK SHA-256:** `c3a437b89fe4bc2a24c15e0bc96344908a8ce71bc310be42a5360e37b7674238`
+- **APK Signing SHA-1 (Debug Keystore):** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73`
+- **Direct APK Link (HTTP 200 — جاهز لـ `update_url`):** https://github.com/makhloufadel2002-dotcom/PrimeOTT/raw/v3.2.0/REYZO-v3.2.0.apk
+- **GitHub Release:** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/tag/v3.2.0
+- [x] **New Official REYZO Logo Everywhere:**
+  - استبدال جميع أيقونات التطبيق (`mipmap-mdpi..xxxhdpi` لـ `ic_launcher.png` و`ic_launcher_round.png`، أيقونات أندرويد 8+ التكيفية بخلفية `#000000`، `reyzo_app_logo.png` في شاشة البداية وتسجيل الدخول والهيدر وبانر التلفاز والإشعارات الخارجية) + استضافته على `GET /assets/reyzo-logo.png` في `reyzo-api` لقالب الإيميل (`reyzo-api/src/logo.js`).
+- [x] **Redesigned Support Sheets (`AuthUiHelper.kt` & `ProfileSettingsActivity.kt`):**
+  - نافذة الدعم في تسجيل الدخول وإنشاء الحساب: حذف السطور النصية المكررة، عنوان مترجم (`Besoin d'aide ?` / `Need help?` / `هل تحتاج مساعدة؟`) مع سطر فرعي (`Notre équipe vous répond sous 24 h`)، بطاقتان بأيقونات واضحة (Telegram + Email)، واستبدال زر الإغلاق الأحمر السفلي بأيقونة إغلاق علوية `✕`.
+  - نافذة `Support & About` في الإعدادات (`ProfileSettingsActivity.kt`): نفس التصميم الموحد بأيقونة إغلاق علوية `✕` و4 بطاقات منظمة بأيقونات وسطر فرعي منفصل بدون التفاف نص (`Official Telegram Channel @reyzo_official`، `Support on Telegram @REYZO_Support`، `Email Support reyzonsupport@gmail.com`، `Check for Updates` باللون الزمردي) مع أسهم `↗`/`›` وتركيز D-Pad لـ Android TV.
+- [x] **Password Reset Security Email (`reyzo-api/src/index.js` — Deployed Live):**
+  - شعار REYZO الرسمي في أعلى الإيميل، اسم مرسل قصير `REYZO`، إزالة ترويسات `List-Unsubscribe` / `List-Unsubscribe-Post` (إيميل أمني)، إرسال الإيميل بنفس لغة التطبيق (`ar` / `fr` / `en`)، وتذييل بروابط الدعم (`@REYZO_Support` + `reyzonsupport@gmail.com`).
+- [x] **Instant Live Friends Search (`reyzo-api/src/index.js`, `FriendsManager.kt`, `FriendsBottomSheet.kt`):**
+  - إضافة `GET /api/friends/search?q=...` في `reyzo-api` للبحث الفوري في D1 (`LIMIT 10`) مع استبعاد المستخدم الحالي وإرجاع `id`, `name`, `username`, `avatar_url`, `avatar_base64`, `status` (`none` / `pending` / `friend`).
+  - تطوير حقل الإضافة في `FriendsBottomSheet.kt` إلى بحث حي بـ `debounce 300ms` يعرض النتائج فوراً بالصورة والاسم و`@username` وزر حالة ذكي (`Add` / `Pending` / `Friends`) مع الإبقاء على زر الإضافة المباشرة.
+- [x] **Deploy & Release (`REYZO v3.2.0`, `versionCode = 26`):** نشر `reyzo-api` v3.2.0 على Cloudflare Workers والتحقق الحي من كل المسارات، وبناء ونشر `REYZO-v3.2.0.apk` على `apk-releases` + GitHub Release `v3.2.0`.
+
+
 
 
 

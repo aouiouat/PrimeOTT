@@ -214,6 +214,63 @@ object FriendsManager {
         return FriendsSnapshot(serverSupported = false)
     }
 
+    data class UserSearchResult(
+        val id: Long,
+        val name: String,
+        val username: String,
+        val avatarUrl: String = "",
+        val avatarBase64: String = "",
+        val status: String = "none", // "none" | "pending" | "friend"
+        val pendingDirection: String = ""
+    )
+
+    suspend fun searchUsers(context: Context, query: String): List<UserSearchResult> = withContext(Dispatchers.IO) {
+        val cleanQ = query.trim().removePrefix("@").trim()
+        if (cleanQ.length < 2) return@withContext emptyList()
+        try {
+            val authPrefs = context.getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
+            val jwt = authPrefs.getString("auth_jwt_token", "").orEmpty()
+            val rawUserKey = getCurrentUserKey(context)
+            val rawEmail = getCurrentEmail(context)
+            val qEnc = URLEncoder.encode(cleanQ, "UTF-8")
+            val userEnc = URLEncoder.encode(rawUserKey, "UTF-8")
+            val emailParam = if (rawEmail.isNotEmpty()) "&email=${URLEncoder.encode(rawEmail, "UTF-8")}" else ""
+
+            val reqBuilder = Request.Builder()
+                .url("$baseUrl/api/friends/search?q=$qEnc&user=$userEnc$emailParam")
+                .get()
+            if (jwt.isNotBlank()) {
+                reqBuilder.header("Authorization", "Bearer $jwt")
+            }
+
+            OttRepository.okHttpClient.newCall(reqBuilder.build()).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (!res.isSuccessful || !raw.trim().startsWith("{")) return@withContext emptyList()
+                val arr = JSONObject(raw).optJSONArray("users") ?: return@withContext emptyList()
+                val out = mutableListOf<UserSearchResult>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val uname = o.optString("username", "").trim()
+                    if (uname.isEmpty()) continue
+                    out.add(
+                        UserSearchResult(
+                            id = o.optLong("id", 0L),
+                            name = o.optString("name", uname).ifBlank { uname },
+                            username = uname,
+                            avatarUrl = o.optString("avatar_url", ""),
+                            avatarBase64 = o.optString("avatar_base64", ""),
+                            status = o.optString("status", "none"),
+                            pendingDirection = o.optString("pending_direction", "")
+                        )
+                    )
+                }
+                out
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     suspend fun sendFriendRequest(context: Context, targetIdentifier: String): Pair<Boolean, String> = withContext(Dispatchers.IO) {
         val cleanTarget = targetIdentifier.trim().lowercase(Locale.US)
         val me = getCurrentUserKey(context)

@@ -27,6 +27,7 @@ import {
   handlePublicNotificationRoutes,
   handleAdminOperationsRoutes
 } from "./operations.js";
+import { REYZO_LOGO_PNG_B64 } from "./logo.js";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -224,8 +225,30 @@ function toSafeUser(row) {
   };
 }
 
-async function sendEmail(env, toEmail, toName, subject, htmlContent) {
+async function sendEmail(env, toEmail, toName, subject, htmlContent, opts = {}) {
+  const fromEmail = (env.EMAIL_FROM || "reyzonsupport@gmail.com").trim();
+  // Security / transactional emails MUST NOT include List-Unsubscribe or List-Unsubscribe-Post headers
+  const safeHeaders = {};
+  if (opts && opts.headers && typeof opts.headers === "object") {
+    for (const [k, v] of Object.entries(opts.headers)) {
+      const lk = k.toLowerCase();
+      if (lk === "list-unsubscribe" || lk === "list-unsubscribe-post") continue;
+      safeHeaders[k] = v;
+    }
+  }
+
   if (env.BREVO_API_KEY) {
+    const payload = {
+      sender: { name: "REYZO", email: fromEmail },
+      replyTo: { name: "REYZO", email: fromEmail },
+      to: [{ email: toEmail, name: toName || toEmail }],
+      subject,
+      htmlContent,
+      tags: ["transactional", "security"]
+    };
+    if (Object.keys(safeHeaders).length > 0) {
+      payload.headers = safeHeaders;
+    }
     const r = await fetch("https://api.brevo.com/v3/smtp/email", {
       method: "POST",
       headers: {
@@ -233,33 +256,116 @@ async function sendEmail(env, toEmail, toName, subject, htmlContent) {
         "Content-Type": "application/json",
         "Accept": "application/json"
       },
-      body: JSON.stringify({
-        sender: { name: "REYZO", email: env.EMAIL_FROM || "reyzonsupport@gmail.com" },
-        to: [{ email: toEmail, name: toName || toEmail }],
-        subject,
-        htmlContent
-      })
+      body: JSON.stringify(payload)
     });
     if (r.ok) return { ok: true };
     const errText = await r.text().catch(() => "");
     return { ok: false, error: errText.slice(0, 150) };
   }
   if (env.RESEND_API_KEY) {
+    const payload = {
+      from: `REYZO <${fromEmail || "onboarding@resend.dev"}>`,
+      to: [toEmail],
+      subject,
+      html: htmlContent
+    };
+    if (Object.keys(safeHeaders).length > 0) {
+      payload.headers = safeHeaders;
+    }
     const r = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { "Authorization": "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        from: env.EMAIL_FROM || "REYZO <onboarding@resend.dev>",
-        to: [toEmail],
-        subject,
-        html: htmlContent
-      })
+      body: JSON.stringify(payload)
     });
     if (r.ok) return { ok: true };
     const errText = await r.text().catch(() => "");
     return { ok: false, error: errText.slice(0, 150) };
   }
   return { ok: false, error: "EMAIL_NOT_CONFIGURED" };
+}
+
+function normalizeEmailLang(rawLang) {
+  const c = (rawLang || "ar").toString().trim().toLowerCase().slice(0, 2);
+  return c === "fr" || c === "en" ? c : "ar";
+}
+
+function buildPasswordResetEmail({ lang, displayName, otpCode, resetLink, logoUrl, supportUrl, supportEmail }) {
+  const l = normalizeEmailLang(lang);
+  const safeName = escapeHtml(displayName || "REYZO");
+  const safeSupportUrl = escapeHtml(supportUrl || "https://t.me/REYZO_Support");
+  const tgHandle = (supportUrl || "").includes("t.me/")
+    ? "@" + (supportUrl.split("t.me/")[1] || "REYZO_Support").split(/[/?#]/)[0]
+    : "@REYZO_Support";
+  const safeEmail = escapeHtml(supportEmail || "reyzonsupport@gmail.com");
+
+  const copy = l === "fr" ? {
+    dir: "ltr",
+    align: "left",
+    subject: "REYZO — Code de réinitialisation du mot de passe",
+    title: "Réinitialisation du mot de passe",
+    greeting: `Bonjour <b>${safeName}</b>,`,
+    intro: "Utilisez le code de vérification ci-dessous dans l'application REYZO pour choisir un nouveau mot de passe :",
+    expiry: "Ce code est valable pendant 10 minutes uniquement.",
+    cta: "Ouvrir la page de réinitialisation",
+    ignore: "Si vous n'êtes pas à l'origine de cette demande, vous pouvez ignorer cet e-mail en toute sécurité.",
+    helpLabel: "Besoin d'aide ? Contactez notre support :"
+  } : l === "en" ? {
+    dir: "ltr",
+    align: "left",
+    subject: "REYZO — Password Reset Verification Code",
+    title: "Password Reset",
+    greeting: `Hello <b>${safeName}</b>,`,
+    intro: "Use the verification code below inside the REYZO app to set a new password:",
+    expiry: "This code expires in 10 minutes.",
+    cta: "Open Password Reset Page",
+    ignore: "If you did not request a password reset, you can safely ignore this email.",
+    helpLabel: "Need help? Contact our support team:"
+  } : {
+    dir: "rtl",
+    align: "right",
+    subject: "REYZO — رمز التحقق لاستعادة كلمة المرور",
+    title: "استعادة كلمة المرور",
+    greeting: `مرحباً <b>${safeName}</b>،`,
+    intro: "استخدم رمز التحقق التالي داخل تطبيق REYZO لإكمال تعيين كلمة مرور جديدة:",
+    expiry: "الرمز صالح لمدة 10 دقائق فقط.",
+    cta: "فتح صفحة استعادة كلمة المرور",
+    ignore: "إذا لم تطلب تغيير كلمة المرور، يمكنك تجاهل هذه الرسالة بأمان.",
+    helpLabel: "هل تحتاج مساعدة؟ تواصل مع فريق الدعم:"
+  };
+
+  const html = `<!doctype html>
+<html lang="${l}" dir="${copy.dir}">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:24px 12px;background:#070A12;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#FFFFFF;">
+  <div style="max-width:480px;margin:0 auto;background:#0E1320;border:1px solid #1E293B;border-radius:20px;padding:30px 26px;direction:${copy.dir};text-align:${copy.align};">
+    <div style="text-align:center;margin-bottom:20px;">
+      <img src="${escapeHtml(logoUrl)}" width="78" height="78" alt="REYZO" style="display:block;margin:0 auto 12px;border-radius:18px;border:1px solid #262F45;" />
+      <h2 style="margin:0;color:#FFFFFF;font-size:20px;font-weight:800;letter-spacing:0.3px;">${copy.title}</h2>
+    </div>
+    <p style="margin:0 0 10px;color:#E2E8F0;font-size:15px;line-height:1.6;">${copy.greeting}</p>
+    <p style="margin:0 0 18px;color:#CBD5E1;font-size:14px;line-height:1.6;">${copy.intro}</p>
+    <div style="background:#080B14;border:1.5px solid #E50914;border-radius:14px;padding:18px 12px;text-align:center;margin:18px 0;">
+      <span style="font-size:34px;letter-spacing:9px;font-weight:800;color:#FFFFFF;font-family:'Courier New',monospace;">${escapeHtml(otpCode)}</span>
+    </div>
+    <p style="margin:0 0 18px;text-align:center;color:#94A3B8;font-size:12.5px;">${copy.expiry}</p>
+    <div style="text-align:center;margin:20px 0;">
+      <a href="${escapeHtml(resetLink)}" style="display:inline-block;background:#E50914;color:#FFFFFF;text-decoration:none;padding:12px 24px;border-radius:12px;font-size:14px;font-weight:700;">${copy.cta}</a>
+    </div>
+    <p style="margin:18px 0 0;color:#64748B;font-size:12px;line-height:1.6;">${copy.ignore}</p>
+    <hr style="border:none;border-top:1px solid #1E293B;margin:22px 0 16px;" />
+    <div style="text-align:center;color:#94A3B8;font-size:12px;line-height:1.8;">
+      <div>${copy.helpLabel}</div>
+      <div style="margin-top:4px;">
+        <a href="${safeSupportUrl}" style="color:#38BDF8;text-decoration:none;font-weight:700;">Telegram: ${escapeHtml(tgHandle)}</a>
+        &nbsp;•&nbsp;
+        <a href="mailto:${safeEmail}" style="color:#60A5FA;text-decoration:none;font-weight:700;">${safeEmail}</a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+
+  return { subject: copy.subject, html, lang: l };
 }
 
 // ==================== D1 HELPERS ====================
@@ -1052,10 +1158,25 @@ export default {
       return jsonResp({
         status: "OK",
         service: "reyzo-api",
-        version: "3.0.0",
+        version: "3.2.0",
         architecture: "d1+do-zero-kv-standalone",
         adminPanel: true,
         timestamp: Date.now()
+      });
+    }
+
+    // 0a. Official REYZO Logo Asset (for transactional emails & web pages)
+    if (path === "/assets/reyzo-logo.png" && request.method === "GET") {
+      const bin = atob(REYZO_LOGO_PNG_B64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return new Response(bytes, {
+        status: 200,
+        headers: {
+          "Content-Type": "image/png",
+          "Cache-Control": "public, max-age=86400",
+          ...CORS_HEADERS
+        }
       });
     }
 
@@ -1291,9 +1412,27 @@ export default {
     // Forgot Password -> 6-digit OTP sent via Brevo (or Resend fallback)
     if (path === "/reset-password" && request.method === "GET") {
       const codeParam = (url.searchParams.get("code") || "").replace(/[^0-9]/g, "").slice(0, 6);
-      const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>REYZO — استعادة كلمة المرور</title>
+      const l = normalizeEmailLang(url.searchParams.get("lang") || "ar");
+      const logoUrl = `${url.origin}/assets/reyzo-logo.png`;
+      const rpCopy = l === "fr" ? {
+        dir: "ltr",
+        title: "REYZO — Réinitialisation du mot de passe",
+        sub: "Saisissez le code de vérification ci-dessous dans l'application REYZO pour changer votre mot de passe :",
+        exp: "Ce code est valable pendant 10 minutes uniquement."
+      } : l === "en" ? {
+        dir: "ltr",
+        title: "REYZO — Password Reset",
+        sub: "Enter the verification code below inside the REYZO app to complete your password reset:",
+        exp: "This code expires in 10 minutes."
+      } : {
+        dir: "rtl",
+        title: "REYZO — استعادة كلمة المرور",
+        sub: "أدخل رمز التحقق التالي داخل تطبيق REYZO لإكمال تغيير كلمة المرور:",
+        exp: "الرمز صالح لمدة 10 دقائق فقط."
+      };
+      const html = `<!doctype html><html lang="${l}" dir="${rpCopy.dir}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${rpCopy.title}</title>
 <style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#080B14;color:#fff;font-family:system-ui,sans-serif;padding:20px}.card{background:#111728;border:1px solid rgba(255,255,255,.12);border-radius:20px;padding:28px;max-width:400px;width:100%;text-align:center}.code{font-size:34px;letter-spacing:10px;font-weight:800;color:#FF2A36;background:#0B0F1C;padding:16px;border-radius:14px;margin:18px 0}</style></head>
-<body><div class="card"><h2>REYZO</h2><p style="color:#94A3B8">أدخل رمز التحقق التالي داخل تطبيق REYZO لإكمال تغيير كلمة المرور:</p><div class="code">${escapeHtml(codeParam || "------")}</div><p style="color:#64748B;font-size:13px">الرمز صالح لمدة 10 دقائق فقط.</p></div></body></html>`;
+<body><div class="card"><img src="${escapeHtml(logoUrl)}" width="72" height="72" alt="REYZO" style="border-radius:16px;margin-bottom:12px"><h2 style="margin:0 0 10px">REYZO</h2><p style="color:#94A3B8">${rpCopy.sub}</p><div class="code">${escapeHtml(codeParam || "------")}</div><p style="color:#64748B;font-size:13px">${rpCopy.exp}</p></div></body></html>`;
       return new Response(html, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } });
     }
 
@@ -1301,6 +1440,7 @@ export default {
       try {
         const body = await request.json();
         const identifier = (body.identifier || body.email || body.username || "").toString().trim();
+        const reqLang = normalizeEmailLang(body.lang || url.searchParams.get("lang") || "ar");
         if (!identifier) return jsonResp({ success: false, message: "يرجى إدخال البريد الإلكتروني أو اسم المستخدم" }, 400);
 
         const user = await findUserByIdentifier(env.DB, identifier);
@@ -1314,6 +1454,7 @@ export default {
           return jsonResp({ success: false, errorType: "GOOGLE_NO_PASS", message: "هذا الحساب مرتبط بـ Google" }, 403);
         }
 
+        const mailLang = normalizeEmailLang(body.lang || user.app_lang || reqLang);
         const bytes = new Uint32Array(1);
         crypto.getRandomValues(bytes);
         const otpCode = String(100000 + (bytes[0] % 900000));
@@ -1327,18 +1468,28 @@ export default {
            ON CONFLICT(email) DO UPDATE SET code_hash = excluded.code_hash, attempts = 0, expires_at = excluded.expires_at, created_at = excluded.created_at`
         ).bind(user.email, codeHash, expiresAt, now).run();
 
-        const resetLink = `${url.origin}/reset-password?email=${encodeURIComponent(user.email)}&code=${otpCode}`;
-        const htmlBody = `
-          <div style="font-family:Arial,sans-serif;background:#0B0F1A;color:#FFFFFF;padding:28px;border-radius:16px;max-width:480px;margin:auto;direction:rtl;text-align:right">
-            <h2 style="color:#FF2A36;margin-top:0">REYZO — استعادة كلمة المرور</h2>
-            <p style="color:#CBD5E1;font-size:15px">مرحباً <b>${escapeHtml(user.full_name || user.username)}</b>،</p>
-            <p style="color:#CBD5E1;font-size:14px">استخدم رمز التحقق التالي لتغيير كلمة المرور الخاصة بحسابك (صالح لمدة 10 دقائق):</p>
-            <div style="background:#151C2E;border:1px solid #FF2A36;border-radius:12px;padding:18px;text-align:center;font-size:32px;letter-spacing:8px;font-weight:bold;color:#FFFFFF;margin:18px 0">${otpCode}</div>
-            <p style="text-align:center;margin:16px 0"><a href="${resetLink}" style="display:inline-block;background:#FF2A36;color:#FFFFFF;text-decoration:none;padding:12px 24px;border-radius:10px;font-weight:bold">فتح صفحة استعادة كلمة المرور</a></p>
-            <p style="color:#64748B;font-size:12px">إذا لم تطلب تغيير كلمة المرور، يمكنك تجاهل هذه الرسالة بأمان.</p>
-          </div>`;
+        let supportUrl = "https://t.me/REYZO_Support";
+        try {
+          const cfgMap = await loadAppConfigMap(env.DB);
+          const cfgSup = (cfgMap.support_url || "").toString().trim();
+          if (cfgSup.startsWith("http://") || cfgSup.startsWith("https://")) {
+            supportUrl = cfgSup;
+          }
+        } catch (_) {}
 
-        const mailRes = await sendEmail(env, user.email, user.full_name || user.username, "REYZO — رمز التحقق لاستعادة كلمة المرور", htmlBody);
+        const resetLink = `${url.origin}/reset-password?email=${encodeURIComponent(user.email)}&code=${otpCode}&lang=${mailLang}`;
+        const logoUrl = `${url.origin}/assets/reyzo-logo.png`;
+        const emailDoc = buildPasswordResetEmail({
+          lang: mailLang,
+          displayName: user.full_name || user.username,
+          otpCode,
+          resetLink,
+          logoUrl,
+          supportUrl,
+          supportEmail: env.EMAIL_FROM || "reyzonsupport@gmail.com"
+        });
+
+        const mailRes = await sendEmail(env, user.email, user.full_name || user.username, emailDoc.subject, emailDoc.html);
         if (!mailRes.ok) {
           if (mailRes.error === "EMAIL_NOT_CONFIGURED") {
             return jsonResp({ success: false, errorType: "EMAIL_NOT_CONFIGURED", message: "خدمة إرسال البريد غير مفعّلة بعد" }, 503);
@@ -1348,7 +1499,7 @@ export default {
 
         const [lp, dp] = user.email.split("@");
         const maskedEmail = lp.slice(0, 2) + "***@" + (dp || "");
-        return jsonResp({ success: true, maskedEmail });
+        return jsonResp({ success: true, maskedEmail, lang: mailLang });
       } catch (e) {
         return jsonResp({ success: false, message: e.message }, 400);
       }
@@ -1701,6 +1852,97 @@ export default {
         });
       } catch (e) {
         return jsonResp({ success: false, message: e.message }, 400);
+      }
+    }
+
+    if ((path === "/api/friends/search" || path === "/friends/search") && request.method === "GET") {
+      try {
+        const rawQ = (url.searchParams.get("q") || "").toString().trim().replace(/^@+/, "");
+        if (rawQ.length < 2) {
+          return jsonResp({ success: true, users: [] });
+        }
+
+        let meKey = "";
+        const claims = await extractAuthClaims(request, env);
+        if (claims && claims.username) {
+          meKey = cleanKey(claims.username);
+        }
+        if (!meKey) {
+          meKey = cleanKey(url.searchParams.get("user"));
+        }
+        if (!meKey) {
+          const emailParam = cleanEmail(url.searchParams.get("email"));
+          if (emailParam) {
+            const uRow = await env.DB.prepare("SELECT username FROM users WHERE email = ?").bind(emailParam).first();
+            if (uRow) meKey = cleanKey(uRow.username);
+          }
+        }
+
+        const qLower = rawQ.toLowerCase();
+        const likeContains = `%${qLower}%`;
+        const likePrefix = `${qLower}%`;
+
+        const uRows = await env.DB.prepare(
+          `SELECT id, username, full_name, avatar_b64, photo_uri
+           FROM users
+           WHERE COALESCE(is_banned, 0) = 0
+             AND LOWER(username) != ?
+             AND (LOWER(username) LIKE ? OR LOWER(COALESCE(full_name, '')) LIKE ?)
+           ORDER BY
+             CASE
+               WHEN LOWER(username) = ? THEN 0
+               WHEN LOWER(username) LIKE ? THEN 1
+               WHEN LOWER(COALESCE(full_name, '')) LIKE ? THEN 2
+               ELSE 3
+             END,
+             LOWER(username) ASC
+           LIMIT 10`
+        ).bind(meKey || "", likeContains, likeContains, qLower, likePrefix, likePrefix).all();
+
+        const friendSet = new Set();
+        const outgoingPendingSet = new Set();
+        const incomingPendingSet = new Set();
+
+        if (meKey) {
+          const [fRes, outRes, inRes] = await Promise.all([
+            env.DB.prepare("SELECT friend_key FROM friendships WHERE user_key = ?").bind(meKey).all(),
+            env.DB.prepare("SELECT to_user_key FROM friend_requests WHERE from_user_key = ?").bind(meKey).all(),
+            env.DB.prepare("SELECT from_user_key FROM friend_requests WHERE to_user_key = ?").bind(meKey).all()
+          ]);
+          for (const r of (fRes.results || [])) friendSet.add(cleanKey(r.friend_key));
+          for (const r of (outRes.results || [])) outgoingPendingSet.add(cleanKey(r.to_user_key));
+          for (const r of (inRes.results || [])) incomingPendingSet.add(cleanKey(r.from_user_key));
+        }
+
+        const users = (uRows.results || []).map(row => {
+          const uKey = cleanKey(row.username);
+          let status = "none";
+          let pendingDirection = "";
+          if (friendSet.has(uKey)) {
+            status = "friend";
+          } else if (outgoingPendingSet.has(uKey)) {
+            status = "pending";
+            pendingDirection = "outgoing";
+          } else if (incomingPendingSet.has(uKey)) {
+            status = "pending";
+            pendingDirection = "incoming";
+          }
+          const rawPhoto = (row.photo_uri || "").toString().trim();
+          const avatarUrl = (rawPhoto.startsWith("http://") || rawPhoto.startsWith("https://")) ? rawPhoto : "";
+          return {
+            id: row.id,
+            name: (row.full_name || row.username || "").toString().trim(),
+            username: row.username,
+            avatar_url: avatarUrl,
+            avatar_base64: row.avatar_b64 || "",
+            status,
+            pending_direction: pendingDirection
+          };
+        });
+
+        return jsonResp({ success: true, users });
+      } catch (e) {
+        return jsonResp({ success: false, users: [], message: e.message }, 500);
       }
     }
 

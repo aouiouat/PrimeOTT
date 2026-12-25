@@ -425,4 +425,13 @@
     <string name="player_reconnect_failed_title">Impossible de lire le flux</string>
     <string name="player_reconnect_failed_sub">Vérifiez votre connexion puis appuyez sur Réessayer</string>
     <string name="player_retry_btn">Réessayer</string>
+    <string name="support_sheet_title">Besoin d\'aide ?</string>
+    <string name="support_sheet_subtitle">Notre équipe vous répond sous 24 h</string>
+    <string name="support_card_telegram_channel">Chaîne Telegram officielle</string>
+    <string name="support_card_telegram_support">Support sur Telegram</string>
+    <string name="support_card_email">Support par e-mail</string>
+    <string name="friends_search_searching">Recherche en cours...</string>
+    <string name="friends_search_no_results">Aucun utilisateur trouvé</string>
+    <string name="friends_status_pending">En attente</string>
+    <string name="friends_status_friends">Amis</string>
 </resources>
