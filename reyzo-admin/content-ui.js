@@ -363,28 +363,51 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
       const file = e.target.files?.[0];
       if (!file) return;
       const btn = $("btnImportJson");
+      const replaceExisting = !!$("chkReplaceOnImport")?.checked;
       if (btn) btn.disabled = true;
       try {
         const text = await file.text();
         const isM3u = /\.m3u8?$/i.test(file.name) || text.trim().startsWith("#EXTM3U");
         let res;
         if (isM3u) {
-          res = await AdminApi.importCatalogM3u(text);
+          res = await AdminApi.importCatalogM3u(text, replaceExisting);
         } else {
           const parsed = JSON.parse(text);
-          res = await AdminApi.importCatalogJson(parsed);
+          res = await AdminApi.importCatalogJson(parsed, replaceExisting);
         }
         const cs = res.cleaningStats || {};
         const reportEl = $("catalogCleanReport");
         if (reportEl) {
           reportEl.classList.remove("hidden");
-          reportEl.textContent = `✓ Imported ${res.importedCategories || 0} categories & ${res.importedChannels || 0} channels — Auto-cleaned: ${cs.removedSeparators || 0} decorative dividers, ${cs.removedDuplicates || 0} duplicates, ${cs.cleanedLogos || 0} base64/invalid logos, ${cs.removedInvalidUrls || 0} broken URLs.`;
+          reportEl.textContent = `✓ Auto-organized ${res.importedCategories || 0} categories & ${res.importedChannels || 0} channels (sorted 1, 2, 3...) — Merged ${cs.mergedQualitySources || 0} multi-quality streams, cleaned ${cs.removedSeparators || 0} dividers, ${cs.removedDuplicates || 0} duplicates, ${cs.cleanedLogos || 0} bad logos.`;
         }
         showToast(t("toast_imported", { cats: res.importedCategories || 0, chs: res.importedChannels || 0 }), "success");
         await loadCategories();
         if (cState.subtab === "channels") await loadChannels();
       } catch (err) {
         showToast(err instanceof SyntaxError ? t("toast_invalid_json") : err.message, "error");
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
+    // 1-Click Auto-Organize & Numeric Sort existing D1 catalog
+    $("btnAutoOrganizeCatalog")?.addEventListener("click", async () => {
+      const btn = $("btnAutoOrganizeCatalog");
+      if (btn) btn.disabled = true;
+      try {
+        const res = await AdminApi.autoOrganizeCatalog();
+        const cs = res.cleaningStats || {};
+        const reportEl = $("catalogCleanReport");
+        if (reportEl) {
+          reportEl.classList.remove("hidden");
+          reportEl.textContent = `✨ Organized into ${res.importedCategories || 0} categories & ${res.importedChannels || 0} channels (1, 2, 3...) — Merged ${cs.mergedQualitySources || 0} qualities, removed ${cs.removedSeparators || 0} dividers & ${cs.removedDuplicates || 0} duplicates.`;
+        }
+        showToast(t("toast_imported", { cats: res.importedCategories || 0, chs: res.importedChannels || 0 }), "success");
+        await loadCategories();
+        if (cState.subtab === "channels") await loadChannels();
+      } catch (err) {
+        showToast(err.message, "error");
       } finally {
         if (btn) btn.disabled = false;
       }
@@ -618,7 +641,7 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
     bindEvents,
     load() {
       const isAdmin = canAdmin();
-      ["btnImportJson", "btnExportCatalog", "btnAddCategory", "btnAddChannel", "btnAddVod"].forEach((id) => {
+      ["btnImportJson", "btnAutoOrganizeCatalog", "btnExportCatalog", "btnAddCategory", "btnAddChannel", "btnAddVod"].forEach((id) => {
         const el = $(id);
         if (el) el.classList.toggle("hidden", !isAdmin);
       });

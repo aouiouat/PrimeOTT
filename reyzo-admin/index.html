@@ -690,8 +690,13 @@
               <button type="button" class="subtab-btn" data-content-tab="vod" data-i18n="tab_vod">الأفلام والمسلسلات (VOD)</button>
             </div>
             <div class="inline-tools-row" style="margin:0">
+              <label class="toggle-inline" style="font-size:0.78rem">
+                <input type="checkbox" id="chkReplaceOnImport" checked />
+                <span data-i18n="chk_replace_import">استبدال القنوات القديمة عند الاستيراد</span>
+              </label>
               <input type="file" id="importJsonFileInput" accept="application/json,.json,.m3u,.m3u8,audio/x-mpegurl" hidden />
               <button type="button" id="btnImportJson" class="btn btn-secondary btn-sm" data-i18n="btn_import_smart">استيراد JSON / M3U (تنظيف تلقائي)</button>
+              <button type="button" id="btnAutoOrganizeCatalog" class="btn btn-secondary btn-sm" data-i18n="btn_auto_organize">✨ تصنيف وترتيب تلقائي (1..2..3)</button>
               <button type="button" id="btnExportCatalog" class="btn btn-ghost btn-sm" data-i18n="btn_export_catalog">تصدير الكتالوج JSON</button>
             </div>
           </div>

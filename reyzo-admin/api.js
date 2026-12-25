@@ -118,8 +118,11 @@ export const AdminApi = {
   updateChannel: (id, payload) => apiRequest(`/api/admin/channels/${encodeURIComponent(id)}`, { method: "PATCH", body: payload }),
   deleteChannel: (id) => apiRequest(`/api/admin/channels/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
-  importCatalogJson: (payload) => apiRequest("/api/admin/catalog/import-json", { method: "POST", body: payload }),
-  importCatalogM3u: (m3uText) => apiRequest("/api/admin/catalog/import-m3u", { method: "POST", body: { m3uText } }),
+  importCatalogJson: (payload, replaceExisting = false) =>
+    apiRequest("/api/admin/catalog/import-json", { method: "POST", body: { payload, replaceExisting } }),
+  importCatalogM3u: (m3uText, replaceExisting = false) =>
+    apiRequest("/api/admin/catalog/import-m3u", { method: "POST", body: { m3uText, replaceExisting } }),
+  autoOrganizeCatalog: () => apiRequest("/api/admin/catalog/auto-organize", { method: "POST" }),
   exportCatalog: () => apiRequest("/api/admin/catalog/export"),
 
   listVodOverrides: ({ q = "", media_type = "ALL" } = {}) => {

@@ -278,7 +278,9 @@ export const TRANSLATIONS = {
     tpl_maint: "🛠 تنبيه صيانة",
     tpl_welcome: "👑 ترحيب",
     xtream_saved_badge: "بيانات محفوظة ومشفّرة (اتركها فارغة للإبقاء عليها)",
-    btn_clear_xtream: "مسح بيانات الدخول"
+    btn_clear_xtream: "مسح بيانات الدخول",
+    chk_replace_import: "استبدال القنوات القديمة عند الاستيراد",
+    btn_auto_organize: "✨ تصنيف وترتيب تلقائي (1..2..3)"
   },
   en: {
     auth_title: "REYZO Control Center",
@@ -555,7 +557,9 @@ export const TRANSLATIONS = {
     tpl_maint: "🛠 Maintenance",
     tpl_welcome: "👑 Welcome",
     xtream_saved_badge: "Credentials stored securely (leave blank to keep)",
-    btn_clear_xtream: "Clear Credentials"
+    btn_clear_xtream: "Clear Credentials",
+    chk_replace_import: "Replace old channels on import",
+    btn_auto_organize: "✨ Auto-Categorize & Sort (1..2..3)"
   },
   fr: {
     auth_title: "Panneau d'Administration REYZO",
@@ -832,7 +836,9 @@ export const TRANSLATIONS = {
     tpl_maint: "🛠 Maintenance",
     tpl_welcome: "👑 Bienvenue",
     xtream_saved_badge: "Identifiants enregistrés en sécurité (laisser vide pour conserver)",
-    btn_clear_xtream: "Effacer les identifiants"
+    btn_clear_xtream: "Effacer les identifiants",
+    chk_replace_import: "Remplacer les anciennes chaînes à l'import",
+    btn_auto_organize: "✨ Classer & trier auto (1..2..3)"
   }
 };
 
