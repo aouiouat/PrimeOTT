@@ -177,6 +177,7 @@ object ProfileSettingsBinder {
             }
         })
         sheet.setContentView(root)
+        com.primeott.app.presentation.common.KeyboardInsetsHelper.configureBottomSheetForKeyboard(sheet, root)
         sheet.behavior.apply {
             skipCollapsed = true
             state = BottomSheetBehavior.STATE_EXPANDED
@@ -856,13 +857,13 @@ object ProfileSettingsBinder {
             val (sheet, root) = createStyledSheet(hostContext)
             val versionLabel = hostContext.getString(R.string.profile_version_label, com.primeott.app.BuildConfig.VERSION_NAME)
 
-            // Header with Title + Version subtitle + compact top-end ✕ close button (no bottom Close button)
+            // Header with Title + Version subtitle (no ✕ close icon; swipe/tap outside to dismiss)
             root.addView(
                 AuthUiHelper.buildSheetHeaderWithClose(
                     context = hostContext,
                     title = hostContext.getString(R.string.profile_sec_support),
                     subtitle = versionLabel,
-                    onClose = { sheet.dismiss() }
+                    showCloseButton = false
                 )
             )
 
@@ -1085,6 +1086,10 @@ class ProfileSettingsActivity : AppCompatActivity() {
         setContentView(R.layout.fragment_profile_settings)
         val root = findViewById<View>(R.id.rootProfileSettings)
         applyTabletCenteredPadding(root)
+        com.primeott.app.presentation.common.KeyboardInsetsHelper.attachScrollableImeSupport(
+            scrollContainer = root,
+            scrollContent = (root as? ViewGroup)?.getChildAt(0)
+        )
         ProfileSettingsBinder.bind(this, root, this, isStandalone = true, photoPickLauncher = photoLauncher)
     }
 
@@ -1127,6 +1132,10 @@ class ProfileSettingsFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         rootViewRef = view
         applyTabletCenteredPadding(view)
+        com.primeott.app.presentation.common.KeyboardInsetsHelper.attachScrollableImeSupport(
+            scrollContainer = view,
+            scrollContent = (view as? ViewGroup)?.getChildAt(0)
+        )
         ProfileSettingsBinder.bind(requireContext(), view, activity, isStandalone = false, photoPickLauncher = photoLauncher)
     }
 

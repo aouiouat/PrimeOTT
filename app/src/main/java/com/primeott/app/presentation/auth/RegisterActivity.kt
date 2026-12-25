@@ -69,10 +69,15 @@ class RegisterActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_register_royal)
+        val registerScrollContent = findViewById<View>(R.id.registerScrollContent)
         AuthUiHelper.applyResponsiveAuthLayout(
             activity = this,
-            scrollContent = findViewById(R.id.registerScrollContent),
+            scrollContent = registerScrollContent,
             cardView = findViewById(R.id.registerMainCard)
+        )
+        com.primeott.app.presentation.common.KeyboardInsetsHelper.attachScrollableImeSupport(
+            scrollContainer = registerScrollContent?.parent as? View,
+            scrollContent = registerScrollContent
         )
 
         ivProfileAvatar = findViewById(R.id.ivProfileAvatar)

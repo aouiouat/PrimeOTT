@@ -62,6 +62,7 @@ class WatchRoomDialogs(
         root.addView(handle)
 
         sheet.setContentView(root)
+        com.primeott.app.presentation.common.KeyboardInsetsHelper.configureBottomSheetForKeyboard(sheet, root)
         sheet.behavior.apply {
             skipCollapsed = true
             state = BottomSheetBehavior.STATE_EXPANDED

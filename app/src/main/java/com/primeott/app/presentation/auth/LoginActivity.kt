@@ -57,10 +57,15 @@ class LoginActivity : AppCompatActivity() {
         }
 
         setContentView(R.layout.activity_login_royal)
+        val loginScrollContent = findViewById<View>(R.id.loginScrollContent)
         AuthUiHelper.applyResponsiveAuthLayout(
             activity = this,
-            scrollContent = findViewById(R.id.loginScrollContent),
+            scrollContent = loginScrollContent,
             cardView = findViewById(R.id.authMainCard)
+        )
+        com.primeott.app.presentation.common.KeyboardInsetsHelper.attachScrollableImeSupport(
+            scrollContainer = loginScrollContent?.parent as? View,
+            scrollContent = loginScrollContent
         )
 
         tvAuthMessageBanner = findViewById(R.id.tvAuthMessageBanner)
@@ -764,6 +769,7 @@ class LoginActivity : AppCompatActivity() {
         }
 
         sheet.setContentView(root)
+        com.primeott.app.presentation.common.KeyboardInsetsHelper.configureBottomSheetForKeyboard(sheet, root)
         sheet.behavior.apply {
             skipCollapsed = true
             state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED

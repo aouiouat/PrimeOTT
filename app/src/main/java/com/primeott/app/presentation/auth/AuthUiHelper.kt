@@ -141,7 +141,8 @@ object AuthUiHelper {
         context: Context,
         title: String,
         subtitle: String,
-        onClose: () -> Unit
+        showCloseButton: Boolean = true,
+        onClose: () -> Unit = {}
     ): LinearLayout {
         val d = context.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
@@ -162,7 +163,7 @@ object AuthUiHelper {
                 orientation = LinearLayout.VERTICAL
                 layoutDirection = dir
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginEnd = dp(10)
+                    if (showCloseButton) marginEnd = dp(10)
                 }
                 addView(TextView(context).apply {
                     text = title
@@ -187,24 +188,26 @@ object AuthUiHelper {
                 }
             })
 
-            // Compact circular ✕ close button in top-end corner
-            val btnClose = FrameLayout(context).apply {
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.parseColor("#1AFFFFFF"))
-                    setStroke(dp(1), Color.parseColor("#2EFFFFFF"))
+            if (showCloseButton) {
+                // Compact circular ✕ close button in top-end corner
+                val btnClose = FrameLayout(context).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.parseColor("#1AFFFFFF"))
+                        setStroke(dp(1), Color.parseColor("#2EFFFFFF"))
+                    }
+                    layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
+                    contentDescription = context.getString(R.string.common_close)
+                    DeviceDisplayUtils.attachTvFocusEffect(this, scaleOnFocus = 1.1f, cornerRadiusDp = 17f, makeFocusable = true)
+                    addView(ImageView(context).apply {
+                        setImageResource(R.drawable.ic_wt_close)
+                        setColorFilter(Color.parseColor("#CBD5E1"))
+                        layoutParams = FrameLayout.LayoutParams(dp(15), dp(15), Gravity.CENTER)
+                    })
+                    setOnClickListener { onClose() }
                 }
-                layoutParams = LinearLayout.LayoutParams(dp(34), dp(34))
-                contentDescription = context.getString(R.string.common_close)
-                DeviceDisplayUtils.attachTvFocusEffect(this, scaleOnFocus = 1.1f, cornerRadiusDp = 17f, makeFocusable = true)
-                addView(ImageView(context).apply {
-                    setImageResource(R.drawable.ic_wt_close)
-                    setColorFilter(Color.parseColor("#CBD5E1"))
-                    layoutParams = FrameLayout.LayoutParams(dp(15), dp(15), Gravity.CENTER)
-                })
-                setOnClickListener { onClose() }
+                addView(btnClose)
             }
-            addView(btnClose)
         }
     }
 

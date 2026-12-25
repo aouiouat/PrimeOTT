@@ -891,6 +891,7 @@ object FriendsBottomSheet {
         }
 
         sheet.setContentView(root)
+        com.primeott.app.presentation.common.KeyboardInsetsHelper.configureBottomSheetForKeyboard(sheet, root)
         sheet.behavior.apply {
             peekHeight = targetSheetHeight
             skipCollapsed = true

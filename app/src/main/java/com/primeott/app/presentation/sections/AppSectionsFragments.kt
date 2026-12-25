@@ -262,6 +262,10 @@ private fun showLuxurySearchDialog(
         }
         setPadding((18 * d).toInt(), (18 * d).toInt(), (18 * d).toInt(), (16 * d).toInt())
     }
+    com.primeott.app.presentation.common.KeyboardInsetsHelper.attachImeListener(
+        targetView = rootCard,
+        applySafeBottomPadding = true
+    )
 
     val topRow = LinearLayout(ctx).apply {
         orientation = LinearLayout.HORIZONTAL

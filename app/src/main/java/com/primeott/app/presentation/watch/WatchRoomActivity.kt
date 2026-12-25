@@ -250,9 +250,67 @@ class WatchTogetherController(
         tvChatTypingIndicator = rootView.findViewById(R.id.tvChatTypingIndicator)
     }
 
+    private var isImeCompactApplied = false
+
     private fun applyBottomSpacing() {
         // Bottom nav is hidden inside an active room, so keep flush with bottom edge (no empty gap)
         layoutActiveRoomContainer.setPadding(0, 0, 0, 0)
+
+        // Ensure Watch Together lobby code input also lifts cleanly above keyboard
+        rootView.findViewById<View>(R.id.layoutLobbyContainer)?.let { lobbyContainer ->
+            com.primeott.app.presentation.common.KeyboardInsetsHelper.attachImeListener(
+                targetView = lobbyContainer,
+                applySafeBottomPadding = true
+            )
+        }
+
+        // Active Watch Room IME handling: lift chat composer cleanly above keyboard AND compact upper chrome in portrait
+        val participantsRow = rootView.findViewById<View>(R.id.participantsScrollRow)
+        val infoRow = rootView.findViewById<View>(R.id.roomInfoRow)
+        com.primeott.app.presentation.common.KeyboardInsetsHelper.attachImeListener(
+            targetView = layoutActiveRoomContainer,
+            applySafeBottomPadding = true
+        ) { imeVisible, _ ->
+            if (isDestroyed) return@attachImeListener
+            val isFullscreen = this::playerUI.isInitialized && playerUI.isFullscreenPlayer
+            val isLandscape = hostContext.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            val inRoom = currentRoom != null && layoutActiveRoomContainer.visibility == View.VISIBLE
+
+            if (!inRoom || isFullscreen) {
+                isImeCompactApplied = false
+                return@attachImeListener
+            }
+
+            if (imeVisible && !isLandscape) {
+                if (!isImeCompactApplied) {
+                    isImeCompactApplied = true
+                    participantsRow?.visibility = View.GONE
+                    infoRow?.visibility = View.GONE
+                    val screenHdp = hostContext.resources.displayMetrics.heightPixels / hostContext.resources.displayMetrics.density
+                    val compactH = WatchRoomUtils.dp(hostContext, if (screenHdp >= 760f) 136 else 112)
+                    val lp = playerFrameContainer.layoutParams
+                    if (lp != null && lp.height != compactH) {
+                        lp.height = compactH
+                        playerFrameContainer.layoutParams = lp
+                    }
+                }
+                if (chatHistory.isNotEmpty()) {
+                    rvChatMessages.post { rvChatMessages.scrollToPosition(chatHistory.lastIndex) }
+                }
+            } else if (isImeCompactApplied) {
+                isImeCompactApplied = false
+                if (!isFullscreen) {
+                    participantsRow?.visibility = View.VISIBLE
+                    infoRow?.visibility = View.VISIBLE
+                    val normalH = WatchRoomUtils.dp(hostContext, 220)
+                    val lp = playerFrameContainer.layoutParams
+                    if (lp != null && lp.height != normalH) {
+                        lp.height = normalH
+                        playerFrameContainer.layoutParams = lp
+                    }
+                }
+            }
+        }
     }
 
     private fun setupLobby() {

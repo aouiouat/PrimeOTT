@@ -293,6 +293,31 @@
   - تطوير حقل الإضافة في `FriendsBottomSheet.kt` إلى بحث حي بـ `debounce 300ms` يعرض النتائج فوراً بالصورة والاسم و`@username` وزر حالة ذكي (`Add` / `Pending` / `Friends`) مع الإبقاء على زر الإضافة المباشرة.
 - [x] **Deploy & Release (`REYZO v3.2.0`, `versionCode = 26`):** نشر `reyzo-api` v3.2.0 على Cloudflare Workers والتحقق الحي من كل المسارات، وبناء ونشر `REYZO-v3.2.0.apk` على `apk-releases` + GitHub Release `v3.2.0`.
 
+---
+
+## REYZO v3.2.1 — Iconic Sculpted R Logo, Netflix-Grade Cinematic Intro, Global Keyboard/IME Fix, Clean Home Header & Support & About Polish COMPLETED ✅
+- **Branch:** `cleanup/restructure`
+- **Current Version:** `v3.2.1` (`versionCode = 27`)
+- **Admin Panel URL (Cloudflare Pages):** https://reyzo-admin.pages.dev
+- **Unified Standalone API URL:** `https://reyzo-api.reyzo-app.workers.dev` (`version: 3.2.0`, updated `/assets/reyzo-logo.png` deployed live)
+- **APK Size:** `10.0 MB` (`10,448,390` bytes — `GOOGLE_WEB_CLIENT_ID` & standalone `reyzo-api` URL verified baked in)
+- **APK SHA-256:** `a47fbb2849605b6f5aa5f1348a3089538e575592b5d9c7c66a5c1a0459e1189c`
+- **APK Signing SHA-1 (Debug Keystore):** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73`
+- **Direct APK Link (HTTP 200 — جاهز لـ `update_url`):** https://github.com/makhloufadel2002-dotcom/PrimeOTT/raw/v3.2.1/REYZO-v3.2.1.apk
+- **GitHub Release:** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/tag/v3.2.1
+- [x] **New Iconic Sculpted Crimson `R` Logo Everywhere:**
+  - استبدال الشعار الجديد في جميع الدقات (`mipmap-mdpi..xxxhdpi`، أيقونات أندرويد 8+ التكيفية `#000000`، `reyzo_app_logo.png` لشاشة البداية وتسجيل الدخول وبانر التلفاز والإشعارات) ونشره على `GET /assets/reyzo-logo.png` في `reyzo-api` لقالب الإيميل (`14.9 KB`, `HTTP 200`).
+- [x] **Netflix-Grade Cinematic Launch Intro (`SplashActivity.kt` & `activity_splash.xml` & `AndroidManifest.xml`):**
+  - تحويل `SplashActivity` إلى نقطة الدخول الرئيسية (`LAUNCHER` و`LEANBACK_LAUNCHER`) بدخلة سينمائية من 7 مراحل (إضاءة قرمزية متوهجة، دخول ثلاثي الأبعاد لشعار `R` مع حلقتَي نبض طاقة وبريق معدني مائل، ظهور حركي لـ `REYZO` بتضييق تباعد الأحرف، خط ليزر أحمر متمدد، وانتقال ناعم إلى `MainActivity` أو `LoginActivity` مع تهيئة الكاش بالخلفية).
+- [x] **Home Header & Support & About Polish (`fragment_home.xml`, `ProfileSettingsActivity.kt`, `AuthUiHelper.kt`):**
+  - حذف أيقونة الشعار الصغيرة على يسار `REYZO ▶ TV` في الهيدر الرئيسي وضبط التوازن والهوامش مع زر البحث عبر الهواتف والتابلت والتلفاز.
+  - حذف زر الإغلاق `✕` من نافذة `Support & About` في الإعدادات مع إبقاء البطاقات الأربع كما هي تماماً.
+- [x] **Global Keyboard / IME Overlap Fix (`KeyboardInsetsHelper.kt`, `AndroidManifest.xml`, `MainActivity.kt`, `WatchRoomActivity.kt`, `LoginActivity.kt`, `RegisterActivity.kt`, `ProfileSettingsActivity.kt`, `FriendsBottomSheet.kt`, `WatchRoomDialogs.kt`, `AppSectionsFragments.kt`):**
+  - إنشاء `KeyboardInsetsHelper` لإدارة `WindowInsetsCompat.Type.ime()` بدون Double-Padding وتفعيل `windowSoftInputMode="adjustResize"` على جميع شاشات الإدخال (`MainActivity`, `WatchRoomActivity`, `LoginActivity`, `RegisterActivity`, `ProfileSettingsActivity`).
+  - في `WatchRoomActivity`: تقليص المساحة العلوية مؤقتاً عند فتح الكيبورد عمودياً وإخفاء شريط التنقل السفلي في `MainActivity` مع تمرير آخر الرسائل ليبقى مربع الكتابة `Write a message...` وزر الإرسال ظاهرين 100% فوق الكيبورد، وتعميم الحل على جميع الـ `BottomSheetDialog` ونافذة البحث.
+- [x] **Release Build & Publish (`REYZO v3.2.1`, `versionCode = 27`):** رفع `versionCode = 27` و`versionName = "3.2.1"`، بناء `./gradlew assembleRelease` بنجاح، التحقق من `aapt2 dump badging` وتوقيع الـ APK، ورفع `REYZO-v3.2.1.apk` على `apk-releases` + GitHub Release `v3.2.1`.
+
+
 
 
 

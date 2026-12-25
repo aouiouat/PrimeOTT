@@ -77,6 +77,16 @@ class MainActivity : AppCompatActivity() {
         binding.floatingBottomBar.background = bottomBarGlassDrawable
         binding.liveTvCircleBg.background = activePillGlowDrawable
         applyResponsiveBottomNavLayout()
+        com.primeott.app.presentation.common.KeyboardInsetsHelper.attachImeListener(
+            targetView = binding.root,
+            applySafeBottomPadding = false
+        ) { imeVisible, _ ->
+            if (imeVisible) {
+                binding.floatingBottomBar.visibility = View.GONE
+            } else {
+                ensureBottomNavState()
+            }
+        }
 
         val royalAuthPrefs = getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
         val loggedUser = royalAuthPrefs.getString("current_user", null)
