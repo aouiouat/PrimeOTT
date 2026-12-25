@@ -498,6 +498,9 @@ class WatchTogetherController(
 
     private val speakerClearRunnables = ConcurrentHashMap<String, Runnable>()
     private val lastPeerPresenceEventAt = ConcurrentHashMap<String, Long>()
+    private val recentlyLeftPeers = ConcurrentHashMap<String, Long>()
+    private val lastLeftNoticeAt = ConcurrentHashMap<String, Long>()
+    private val lastJoinedNoticeAt = ConcurrentHashMap<String, Long>()
 
     private fun handleRealtimePeerPresence(peerId: String, peerName: String, isJoined: Boolean) {
         val room = currentRoom ?: return
@@ -512,6 +515,8 @@ class WatchTogetherController(
             ?: peerName.ifBlank { hostContext.getString(R.string.wt_default_viewer) }
 
         if (isJoined) {
+            // Peer is genuinely back in the room: clear departed marker
+            recentlyLeftPeers.remove(peerId)
             val existed = participantsMap.containsKey(peerId)
             if (!existed) {
                 participantsMap[peerId] = ParticipantModel(
@@ -524,10 +529,14 @@ class WatchTogetherController(
             room.onlineCount = participantsMap.size.coerceAtLeast(1)
             statPeakViewers = statPeakViewers.coerceAtLeast(room.onlineCount)
             updateRoomHeaderAndPermissionsUI()
-            if (!existed) {
+            val prevJoinNotice = lastJoinedNoticeAt[peerId] ?: 0L
+            if (!existed && now - prevJoinNotice >= 15_000L) {
+                lastJoinedNoticeAt[peerId] = now
                 appendSystemChat(hostContext.getString(R.string.wt_user_joined_room, displayName))
             }
         } else {
+            // Mark as departed immediately so stale server snapshots cannot re-insert them
+            recentlyLeftPeers[peerId] = now
             val removed = participantsMap.remove(peerId)
             activeTypers.remove(peerId)
             typerClearRunnables.remove(peerId)?.let { mainHandler.removeCallbacks(it) }
@@ -536,13 +545,20 @@ class WatchTogetherController(
             updateTypingIndicatorUI()
             updateSpeakingBannerText()
             updateRoomHeaderAndPermissionsUI()
-            if (removed != null) {
+
+            // Strict 20s debounce + presence check: never repeat "... left the room" multiple times for one departure
+            val prevLeftNotice = lastLeftNoticeAt[peerId] ?: 0L
+            if (removed != null && now - prevLeftNotice >= 20_000L) {
+                lastLeftNoticeAt[peerId] = now
                 appendSystemChat(hostContext.getString(R.string.wt_user_left_room, removed.userName.ifBlank { displayName }))
             }
         }
     }
 
     private fun handleRemoteSpeakerIndicator(speakerId: String, speakerName: String, isSpeaking: Boolean) {
+        if (isSpeaking && speakerId.isNotBlank()) {
+            recentlyLeftPeers.remove(speakerId)
+        }
         val existing = participantsMap[speakerId]
         if (existing != null) {
             existing.isSpeaking = isSpeaking
@@ -823,6 +839,10 @@ class WatchTogetherController(
         chatHistory.clear()
         chatAdapter.notifyDataSetChanged()
         participantsMap.clear()
+        lastPeerPresenceEventAt.clear()
+        recentlyLeftPeers.clear()
+        lastLeftNoticeAt.clear()
+        lastJoinedNoticeAt.clear()
 
         val myHandle = com.primeott.app.presentation.friends.FriendsManager.getCurrentUserKey(hostContext)
         if (isHost) {
@@ -1598,9 +1618,16 @@ class WatchTogetherController(
         }
 
         if (res.participants.isNotEmpty()) {
+            val nowMs = System.currentTimeMillis()
             val previousSpeaking = participantsMap.mapValues { it.value.isSpeaking }
+            // Prune expired leave tombstones (> 190s, longer than server's 180s stale TTL)
+            recentlyLeftPeers.entries.removeIf { (_, ts) -> (nowMs - ts) >= 190_000L }
             participantsMap.clear()
             for (p in res.participants) {
+                val leftAt = recentlyLeftPeers[p.deviceId]
+                if (p.deviceId != localUserId && leftAt != null && (nowMs - leftAt) < 190_000L) {
+                    continue
+                }
                 val roleNorm = if (p.role == "HOST" || p.userName == room.hostName) "HOST" else "PARTICIPANT"
                 if (roleNorm == "HOST" && room.hostId.startsWith("HOST_")) {
                     room.hostId = p.deviceId
@@ -1615,13 +1642,17 @@ class WatchTogetherController(
                     avatarBase64 = p.avatarBase64
                 )
             }
-            room.onlineCount = participantsMap.size
+            room.onlineCount = participantsMap.size.coerceAtLeast(1)
             statPeakViewers = statPeakViewers.coerceAtLeast(room.onlineCount)
         }
 
         for (m in res.messages) {
             if (m.id > lastSyncedMessageId) lastSyncedMessageId = m.id
             if (m.senderId == localUserId) continue
+            val leftAt = recentlyLeftPeers[m.senderId]
+            if (leftAt != null && m.createdAt > leftAt) {
+                recentlyLeftPeers.remove(m.senderId)
+            }
             if (m.messageType == "REACTION") {
                 spawnFloatingEmoji(m.content)
             } else {
@@ -1928,10 +1959,16 @@ class WatchTogetherController(
             lobbyManager.stopLobbyAutoRefresh()
         }
         val room = currentRoom
-        if (room != null && room.hostId == localUserId) {
-            syncClient.broadcastRoomEvent(room.roomCode, "ROOM_CLOSED", JSONObject())
-            CoroutineScope(Dispatchers.IO).launch {
-                OttRepository.manageWatchRoom(room.roomId, localUserId, "CLOSE_ROOM")
+        if (room != null) {
+            if (room.hostId == localUserId) {
+                syncClient.broadcastRoomEvent(room.roomCode, "ROOM_CLOSED", JSONObject())
+                CoroutineScope(Dispatchers.IO).launch {
+                    OttRepository.manageWatchRoom(room.roomId, localUserId, "CLOSE_ROOM")
+                }
+            } else {
+                CoroutineScope(Dispatchers.IO).launch {
+                    OttRepository.manageWatchRoom(room.roomId, localUserId, "LEAVE")
+                }
             }
         }
         playerUI.release()

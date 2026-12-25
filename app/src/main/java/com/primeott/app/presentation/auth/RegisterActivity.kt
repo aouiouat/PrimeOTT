@@ -69,10 +69,11 @@ class RegisterActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_register_royal)
-        findViewById<android.view.ViewGroup>(android.R.id.content)?.getChildAt(0)?.let { root ->
-            val inner = (root as? android.view.ViewGroup)?.getChildAt(0) ?: root
-            com.primeott.app.presentation.common.DeviceDisplayUtils.applyCenteredMaxWidthPadding(inner, maxContentWidthDp = 520, baseHorizontalDp = 20)
-        }
+        AuthUiHelper.applyResponsiveAuthLayout(
+            activity = this,
+            scrollContent = findViewById(R.id.registerScrollContent),
+            cardView = findViewById(R.id.registerMainCard)
+        )
 
         ivProfileAvatar = findViewById(R.id.ivProfileAvatar)
         tvEmojiAvatarOverlay = findViewById(R.id.tvEmojiAvatarOverlay)
@@ -92,11 +93,22 @@ class RegisterActivity : AppCompatActivity() {
 
         val btnCreateAccountSubmit = findViewById<Button>(R.id.btnCreateAccountSubmit)
         val btnRegGoogleSignIn = findViewById<Button>(R.id.btnRegGoogleSignIn)
-        listOf(btnCreateAccountSubmit, btnRegGoogleSignIn, btnUploadProfilePic).forEach { v ->
-            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(v, scaleOnFocus = 1.03f, cornerRadiusDp = 14f)
-        }
         val tvAlreadyHaveAccountLogin = findViewById<TextView>(R.id.tvAlreadyHaveAccountLogin)
         val btnTopBackToLogin = findViewById<TextView>(R.id.btnTopBackToLogin)
+        val tvContactSupport = findViewById<TextView>(R.id.tvContactSupport)
+        val tvPrivacyPolicy = findViewById<TextView>(R.id.tvPrivacyPolicy)
+
+        listOf(
+            btnCreateAccountSubmit,
+            btnRegGoogleSignIn,
+            btnUploadProfilePic,
+            tvAlreadyHaveAccountLogin,
+            btnTopBackToLogin,
+            tvContactSupport,
+            tvPrivacyPolicy
+        ).forEach { v ->
+            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(v, scaleOnFocus = 1.03f, cornerRadiusDp = 14f)
+        }
 
         com.primeott.app.presentation.common.LocaleHelper.applyLayoutDirection(this)
         val curLang = com.primeott.app.data.remote.SessionManager.getLanguage(this)
@@ -303,6 +315,21 @@ class RegisterActivity : AppCompatActivity() {
         }
         tvAlreadyHaveAccountLogin.setOnClickListener { finish() }
         btnTopBackToLogin.setOnClickListener { finish() }
+        tvContactSupport.setOnClickListener {
+            AuthUiHelper.showSupportBottomSheet(this)
+        }
+        tvPrivacyPolicy.setOnClickListener {
+            AuthUiHelper.showPrivacyBottomSheet(this)
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        AuthUiHelper.applyResponsiveAuthLayout(
+            activity = this,
+            scrollContent = findViewById(R.id.registerScrollContent),
+            cardView = findViewById(R.id.registerMainCard)
+        )
     }
 
     private fun showDefaultAvatarPicker() {

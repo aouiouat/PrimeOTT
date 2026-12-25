@@ -247,5 +247,28 @@
   - ترقية `ChatAdapter` في `WatchRoomAdapters.kt` و`wt_bg_chat_bubble_other.xml` و`wt_bg_chat_bubble_me.xml`: استبدال الفقاعة الداكنة البسيطة بـ 5 تدرجات سينمائية فخمة متناسقة ومستقرة لكل مشارك (Sapphire / Amethyst / Emerald / Ocean Cyan / Velvet Rose) مع حدود مضيئة، حلقة لونية حول الصورة الشخصية، ذيل فقاعة متكيف مع RTL/LTR، وتصميم ملكي ذهبي مع شارة `HOST` خاصة بصاحب الغرفة.
 - [x] **Release Build & Publish (`REYZO v3.1.1`, `versionCode = 24`):** رفع `versionCode = 24` و`versionName = "3.1.1"`، بناء `./gradlew assembleRelease` بنجاح، التحقق من التوقيع والـ Manifest، ورفع `REYZO-v3.1.1.apk` على `apk-releases` + GitHub Release `v3.1.1`.
 
+---
+
+## REYZO v3.1.2 — Unified Host Chat Bubble, Instant Participant Leave & Dedupe, Responsive Auth & Clickable Support Links COMPLETED ✅
+- **Branch:** `cleanup/restructure`
+- **Current Version:** `v3.1.2` (`versionCode = 25`)
+- **Admin Panel URL (Cloudflare Pages):** https://reyzo-admin.pages.dev
+- **Unified Standalone API URL:** `https://reyzo-api.reyzo-app.workers.dev`
+- **APK Size:** `10.3 MB` (`10,773,206` bytes — `GOOGLE_WEB_CLIENT_ID` & standalone `reyzo-api` URL verified baked in)
+- **APK SHA-256:** `4e7cb5f4989de3af41ca7699f54f4e8ca0cd00d1450f4788017ce0347b89d867`
+- **APK Signing SHA-1 (Debug Keystore):** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73`
+- **Direct APK Link (HTTP 200 — جاهز لـ `update_url`):** https://github.com/makhloufadel2002-dotcom/PrimeOTT/raw/v3.1.2/REYZO-v3.1.2.apk
+- **GitHub Release:** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/tag/v3.1.2
+- [x] **Watch Room — Unified `HOST` Chat Bubble (`WatchRoomAdapters.kt`):**
+  - توحيد تصميم رسائل صاحب الغرفة (`isHost == true`) بحيث تظهر بنفس التدرج الذهبي الفاخر واسم المرسل وشارة `HOST / Hôte` عند صاحب الغرفة نفسه وعند باقي المشاركين (مع بقاء محاذاة الرسالة في جهة «رسائلي» عند المرسل وتكيّف ذيل الفقاعة مع RTL/LTR).
+- [x] **Watch Room — Instant Leave Removal & No Duplicate Leave Notices (`WatchRoomActivity.kt` & `WatchRoomSyncClient.kt`):**
+  - إضافة `recentlyLeftPeers` و`lastLeftNoticeAt` (debounce 20s) مع إزالة العضو المغادر لحظياً من `participantsMap` وتحديث الدوائر والعداد فوراً، وتصفية أي نسخة قديمة من `applyServerSyncResult` حتى لا يعود العضو المغادر للظهور أبداً، وإيقاف سباق `onImmediateSyncRequested` عند `USER_LEFT`، وإرسال `LEAVE` تلقائياً عند خروج غير المضيف في `release()`.
+- [x] **Auth — Responsive Login & Register + Clickable Support Links (`AuthUiHelper.kt`, `activity_login_royal.xml`, `activity_register_royal.xml`, `LoginActivity.kt`, `RegisterActivity.kt`):**
+  - توحيد عرض البطاقتين (`Connexion` و`Créer un compte`) عبر `AuthUiHelper.applyResponsiveAuthLayout()` لجميع المقاسات (هاتف صغير/كبير، تابلت، وAndroid TV — بحد أقصى موحد `480dp` وتعديل تلقائي عند تدوير الشاشة `onConfigurationChanged`).
+  - جعل `Se souvenir de moi` في سطر واحد بدون نزول كلمة `moi`، وفصل حقلي `Nom complet` و`Nom d'utilisateur` في سطرين كاملَي العرض في شاشة إنشاء الحساب.
+  - إضافة نافذة الدعم التفاعلية (`AuthUiHelper.showSupportBottomSheet`) في كلتا الشاشتين مع روابط قابلة للنقر (`ClickableSpan` + بطاقات مباشرة) لتيليغرام (`@REYZO_Support` / `SessionManager.SUPPORT_URL`) والبريد الإلكتروني (`mailto:reyzonsupport@gmail.com`).
+- [x] **Release Build & Publish (`REYZO v3.1.2`, `versionCode = 25`):** رفع `versionCode = 25` و`versionName = "3.1.2"`، بناء `./gradlew assembleRelease` بنجاح، ورفع `REYZO-v3.1.2.apk` على `apk-releases` + GitHub Release `v3.1.2`.
+
+
 
 

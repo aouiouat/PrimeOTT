@@ -387,16 +387,17 @@ class ChatAdapter(
         return participantThemes[hash % participantThemes.size]
     }
 
-    private fun buildIncomingBubbleDrawable(theme: IncomingBubbleTheme): GradientDrawable {
+    private fun buildThemedBubbleDrawable(theme: IncomingBubbleTheme, isMe: Boolean): GradientDrawable {
         val rBig = dp(18).toFloat()
         val rTail = dp(5).toFloat()
         val isRtl = context.resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val tailOnLeft = (isMe && !isRtl) || (!isMe && isRtl)
         return GradientDrawable(
             GradientDrawable.Orientation.TL_BR,
             intArrayOf(theme.startColor, theme.centerColor, theme.endColor)
         ).apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadii = if (isRtl) {
+            cornerRadii = if (tailOnLeft) {
                 floatArrayOf(rBig, rBig, rBig, rBig, rBig, rBig, rTail, rTail)
             } else {
                 floatArrayOf(rBig, rBig, rBig, rBig, rTail, rTail, rBig, rBig)
@@ -426,9 +427,9 @@ class ChatAdapter(
     inner class BubbleVH(
         val root: LinearLayout,
         val bubble: LinearLayout,
-        val headerRow: LinearLayout?,
+        val headerRow: LinearLayout,
         val tvSender: TextView,
-        val tvHostBadge: TextView?,
+        val tvHostBadge: TextView,
         val tvBody: TextView,
         val tvTime: TextView,
         val avatarWrap: FrameLayout?,
@@ -491,42 +492,36 @@ class ChatAdapter(
             )
         }
 
-        var headerRow: LinearLayout? = null
-        var tvHostBadge: TextView? = null
+        // Unified header row for both incoming messages AND Host's own outgoing messages
+        val headerRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(3))
+            visibility = if (isMe) View.GONE else View.VISIBLE
+        }
         val tvSender = TextView(context).apply {
             textSize = 11.5f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
+            maxWidth = (maxBubbleWidth * 0.72f).toInt()
         }
-
-        if (!isMe) {
-            headerRow = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, 0, 0, dp(3))
-            }
-            tvSender.maxWidth = (maxBubbleWidth * 0.72f).toInt()
-            tvHostBadge = TextView(context).apply {
-                text = context.getString(R.string.wt_participant_host)
-                setTextColor(Color.parseColor("#FDE68A"))
-                textSize = 9.5f
-                typeface = fontBold ?: Typeface.DEFAULT_BOLD
-                background = buildHostPillDrawable()
-                setPadding(dp(7), dp(1), dp(7), dp(1))
-                visibility = View.GONE
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { marginStart = dp(6) }
-            }
-            headerRow.addView(tvSender)
-            headerRow.addView(tvHostBadge)
-            bubble.addView(headerRow)
-        } else {
-            tvSender.visibility = View.GONE
-            bubble.addView(tvSender)
+        val tvHostBadge = TextView(context).apply {
+            text = context.getString(R.string.wt_participant_host)
+            setTextColor(Color.parseColor("#FDE68A"))
+            textSize = 9.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            background = buildHostPillDrawable()
+            setPadding(dp(7), dp(1), dp(7), dp(1))
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = dp(6) }
         }
+        headerRow.addView(tvSender)
+        headerRow.addView(tvHostBadge)
+        bubble.addView(headerRow)
 
         val tvBody = TextView(context).apply {
             setTextColor(Color.parseColor("#F8FAFC"))
@@ -607,19 +602,34 @@ class ChatAdapter(
             val isMe = m.senderId == localUserId
 
             if (isMe) {
-                holder.headerRow?.visibility = View.GONE
-                holder.tvSender.visibility = View.GONE
-                holder.tvSender.text = ""
+                if (isHost) {
+                    // Unified royal gold HOST bubble + name + HOST badge for the Host's own messages
+                    holder.bubble.background = buildThemedBubbleDrawable(hostBubbleTheme, isMe = true)
+                    holder.headerRow.visibility = View.VISIBLE
+                    holder.tvSender.visibility = View.VISIBLE
+                    holder.tvSender.text = resolvedName
+                    holder.tvSender.setTextColor(hostBubbleTheme.nameColor)
+                    holder.tvHostBadge.visibility = View.VISIBLE
+                    holder.tvTime.setTextColor(Color.parseColor("#CCFDE68A"))
+                } else {
+                    holder.bubble.setBackgroundResource(R.drawable.wt_bg_chat_bubble_me)
+                    holder.headerRow.visibility = View.GONE
+                    holder.tvSender.visibility = View.GONE
+                    holder.tvSender.text = ""
+                    holder.tvHostBadge.visibility = View.GONE
+                    holder.tvTime.setTextColor(Color.parseColor("#D9FFFFFF"))
+                }
             } else {
                 val theme = resolveIncomingTheme(m.senderId.ifBlank { resolvedName }, isHost)
-                holder.bubble.background = buildIncomingBubbleDrawable(theme)
+                holder.bubble.background = buildThemedBubbleDrawable(theme, isMe = false)
                 holder.avatarWrap?.background = buildAvatarRingDrawable(theme.avatarRingColor)
 
-                holder.headerRow?.visibility = View.VISIBLE
+                holder.headerRow.visibility = View.VISIBLE
                 holder.tvSender.visibility = View.VISIBLE
                 holder.tvSender.text = resolvedName
                 holder.tvSender.setTextColor(theme.nameColor)
-                holder.tvHostBadge?.visibility = if (isHost) View.VISIBLE else View.GONE
+                holder.tvHostBadge.visibility = if (isHost) View.VISIBLE else View.GONE
+                holder.tvTime.setTextColor(Color.parseColor(if (isHost) "#CCFDE68A" else "#B8CBD5E1"))
 
                 if (holder.ivAvatar != null && holder.tvAvatar != null) {
                     val initChar = resolvedName.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "R" }

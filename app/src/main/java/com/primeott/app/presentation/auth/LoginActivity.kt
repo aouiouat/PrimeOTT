@@ -57,10 +57,11 @@ class LoginActivity : AppCompatActivity() {
         }
 
         setContentView(R.layout.activity_login_royal)
-        findViewById<android.view.ViewGroup>(android.R.id.content)?.getChildAt(0)?.let { root ->
-            val inner = (root as? android.view.ViewGroup)?.getChildAt(0) ?: root
-            com.primeott.app.presentation.common.DeviceDisplayUtils.applyCenteredMaxWidthPadding(inner, maxContentWidthDp = 500, baseHorizontalDp = 20)
-        }
+        AuthUiHelper.applyResponsiveAuthLayout(
+            activity = this,
+            scrollContent = findViewById(R.id.loginScrollContent),
+            cardView = findViewById(R.id.authMainCard)
+        )
 
         tvAuthMessageBanner = findViewById(R.id.tvAuthMessageBanner)
         val etUsername = findViewById<EditText>(R.id.etLoginUsername)
@@ -74,12 +75,20 @@ class LoginActivity : AppCompatActivity() {
         val btnContinueAsGuest = findViewById<Button>(R.id.btnContinueAsGuest)
         val btnOpenCreateAccount = findViewById<TextView>(R.id.btnOpenCreateAccount)
 
-        listOf(btnLoginSubmit, btnGoogleSignIn, btnContinueAsGuest, btnOpenCreateAccount, tvForgotPassword).forEach { v ->
-            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(v, scaleOnFocus = 1.03f, cornerRadiusDp = 14f)
-        }
-
         val tvContactSupport = findViewById<TextView>(R.id.tvContactSupport)
         val tvPrivacyPolicy = findViewById<TextView>(R.id.tvPrivacyPolicy)
+
+        listOf(
+            btnLoginSubmit,
+            btnGoogleSignIn,
+            btnContinueAsGuest,
+            btnOpenCreateAccount,
+            tvForgotPassword,
+            tvContactSupport,
+            tvPrivacyPolicy
+        ).forEach { v ->
+            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(v, scaleOnFocus = 1.03f, cornerRadiusDp = 14f)
+        }
 
         com.primeott.app.presentation.common.LocaleHelper.applyLayoutDirection(this)
         val curLang = com.primeott.app.data.remote.SessionManager.getLanguage(this)
@@ -336,18 +345,21 @@ class LoginActivity : AppCompatActivity() {
         }
 
         tvContactSupport.setOnClickListener {
-            showInfoBottomSheet(
-                getString(R.string.auth_support),
-                getString(R.string.auth_support_info)
-            )
+            AuthUiHelper.showSupportBottomSheet(this)
         }
 
         tvPrivacyPolicy.setOnClickListener {
-            showInfoBottomSheet(
-                getString(R.string.auth_privacy),
-                getString(R.string.auth_privacy_info)
-            )
+            AuthUiHelper.showPrivacyBottomSheet(this)
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        AuthUiHelper.applyResponsiveAuthLayout(
+            activity = this,
+            scrollContent = findViewById(R.id.loginScrollContent),
+            cardView = findViewById(R.id.authMainCard)
+        )
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -412,51 +424,6 @@ class LoginActivity : AppCompatActivity() {
                 }
             }
         }
-    }
-
-    private fun showInfoBottomSheet(title: String, message: String) {
-        val d = resources.displayMetrics.density
-        fun dp(v: Int) = (v * d).toInt()
-        val sheet = com.google.android.material.bottomsheet.BottomSheetDialog(this)
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutDirection = com.primeott.app.presentation.common.LocaleHelper.layoutDirection(this@LoginActivity)
-            setBackgroundResource(R.drawable.wt_bg_sheet)
-            setPadding(dp(22), dp(14), dp(22), dp(24))
-        }
-        root.addView(View(this).apply {
-            setBackgroundResource(R.drawable.wt_bg_chat_system)
-            layoutParams = LinearLayout.LayoutParams(dp(42), dp(4)).apply {
-                gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(16)
-            }
-        })
-        root.addView(TextView(this).apply {
-            text = title; setTextColor(Color.WHITE); textSize = 18f; setTypeface(typeface, Typeface.BOLD)
-        })
-        root.addView(TextView(this).apply {
-            text = message; setTextColor(Color.parseColor("#CBD5E1")); textSize = 13.5f
-            setPadding(0, dp(10), 0, dp(18))
-        })
-        root.addView(TextView(this).apply {
-            text = getString(R.string.common_close); setTextColor(Color.WHITE); textSize = 14f
-            setTypeface(typeface, Typeface.BOLD); gravity = Gravity.CENTER
-            setBackgroundResource(R.drawable.wt_bg_btn_crimson)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46))
-            setOnClickListener { sheet.dismiss() }
-        })
-        sheet.setContentView(root)
-        sheet.setOnShowListener {
-            val bs = sheet.findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)
-            bs?.setBackgroundColor(Color.TRANSPARENT)
-            bs?.let {
-                it.layoutParams = it.layoutParams.apply { width = ViewGroup.LayoutParams.MATCH_PARENT }
-                com.google.android.material.bottomsheet.BottomSheetBehavior.from(it).apply {
-                    skipCollapsed = true
-                    state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
-                }
-            }
-        }
-        sheet.show()
     }
 
     private fun showForgotPasswordBottomSheet() {

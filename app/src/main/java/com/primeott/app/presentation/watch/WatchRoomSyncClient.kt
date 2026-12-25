@@ -244,10 +244,15 @@ class WatchRoomSyncClient(
                 "USER_JOINED", "USER_LEFT" -> {
                     val peerId = data.optString("userId", senderId)
                     val peerName = data.optString("userName", senderName)
+                    val isJoin = type == "USER_JOINED"
                     if (peerId.isNotBlank() && peerId != localUserId) {
-                        onPeerPresenceEvent(peerId, peerName, type == "USER_JOINED")
+                        onPeerPresenceEvent(peerId, peerName, isJoin)
                     }
-                    onImmediateSyncRequested()
+                    // Only trigger immediate server sync on JOIN (to fetch avatar/profile).
+                    // On LEAVE, avoid racing ahead of the departing user's HTTP LEAVE so stale snapshots never resurrect them.
+                    if (isJoin) {
+                        onImmediateSyncRequested()
+                    }
                 }
                 "MUTE_ALL" -> {
                     onForceMuteReceived()

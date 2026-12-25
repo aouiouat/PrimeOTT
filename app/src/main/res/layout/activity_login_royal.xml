@@ -14,11 +14,12 @@
         android:scrollbars="none">
 
         <LinearLayout
+            android:id="@+id/loginScrollContent"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:gravity="center_horizontal"
             android:orientation="vertical"
-            android:paddingHorizontal="20dp"
+            android:paddingHorizontal="18dp"
             android:paddingTop="14dp"
             android:paddingBottom="14dp">
 
@@ -288,7 +289,7 @@
                         android:textSize="11.5sp" />
                 </LinearLayout>
 
-                <!-- Remember Me + Forgot Password -->
+                <!-- Remember Me + Forgot Password (single-line responsive row) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -299,34 +300,46 @@
                     <CheckBox
                         android:id="@+id/cbRememberMe"
                         android:layout_width="0dp"
-                        android:layout_height="34dp"
+                        android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:buttonTint="#E50914"
                         android:checked="true"
+                        android:ellipsize="end"
                         android:fontFamily="@font/product_sans_egular"
+                        android:maxLines="1"
+                        android:minHeight="36dp"
+                        android:paddingStart="2dp"
+                        android:paddingEnd="6dp"
+                        android:singleLine="true"
                         android:text="@string/auth_remember_me"
                         android:textColor="#CBD5E1"
-                        android:textSize="12sp" />
+                        android:textSize="11.5sp" />
 
                     <TextView
                         android:id="@+id/tvForgotPassword"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:ellipsize="end"
                         android:fontFamily="@font/product_sans_bold"
-                        android:padding="4dp"
+                        android:maxLines="1"
+                        android:paddingHorizontal="2dp"
+                        android:paddingVertical="6dp"
+                        android:singleLine="true"
                         android:text="@string/auth_forgot_pass"
                         android:textColor="#93C5FD"
-                        android:textSize="11.5sp" />
+                        android:textSize="11sp" />
                 </LinearLayout>
 
                 <!-- Primary Crimson CTA -->
                 <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnLoginSubmit"
                     android:layout_width="match_parent"
-                    android:layout_height="45dp"
+                    android:layout_height="46dp"
                     android:layout_marginTop="10dp"
                     android:background="@drawable/wt_bg_btn_crimson"
                     android:fontFamily="@font/product_sans_bold"
+                    android:maxLines="1"
+                    android:paddingHorizontal="12dp"
                     android:text="@string/auth_login_cta"
                     android:textAllCaps="false"
                     android:textColor="#FFFFFF"
@@ -366,7 +379,7 @@
                 <!-- Side-by-side Google & Guest -->
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="43dp"
+                    android:layout_height="44dp"
                     android:orientation="horizontal">
 
                     <androidx.appcompat.widget.AppCompatButton
@@ -376,11 +389,14 @@
                         android:layout_marginEnd="8dp"
                         android:layout_weight="1.3"
                         android:background="@drawable/wt_bg_btn_white"
+                        android:ellipsize="end"
                         android:fontFamily="@font/product_sans_bold"
+                        android:maxLines="1"
+                        android:paddingHorizontal="8dp"
                         android:text="@string/auth_google_btn"
                         android:textAllCaps="false"
                         android:textColor="#0F172A"
-                        android:textSize="13sp"
+                        android:textSize="12.5sp"
                         android:textStyle="bold" />
 
                     <androidx.appcompat.widget.AppCompatButton
@@ -389,11 +405,14 @@
                         android:layout_height="match_parent"
                         android:layout_weight="0.95"
                         android:background="@drawable/wt_bg_btn_glass"
+                        android:ellipsize="end"
                         android:fontFamily="@font/product_sans_bold"
+                        android:maxLines="1"
+                        android:paddingHorizontal="8dp"
                         android:text="@string/auth_guest_btn"
                         android:textAllCaps="false"
                         android:textColor="#E2E8F0"
-                        android:textSize="12.5sp" />
+                        android:textSize="12sp" />
                 </LinearLayout>
             </LinearLayout>
 
