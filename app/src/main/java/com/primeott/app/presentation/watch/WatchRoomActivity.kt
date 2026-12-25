@@ -251,64 +251,117 @@ class WatchTogetherController(
     }
 
     private var isImeCompactApplied = false
+    private var normalPlayerHeightPx: Int = 0
 
     private fun applyBottomSpacing() {
         // Bottom nav is hidden inside an active room, so keep flush with bottom edge (no empty gap)
         layoutActiveRoomContainer.setPadding(0, 0, 0, 0)
+        normalPlayerHeightPx = WatchRoomUtils.dp(hostContext, 220)
 
         // Ensure Watch Together lobby code input also lifts cleanly above keyboard
         rootView.findViewById<View>(R.id.layoutLobbyContainer)?.let { lobbyContainer ->
-            com.primeott.app.presentation.common.KeyboardInsetsHelper.attachImeListener(
-                targetView = lobbyContainer,
+            com.primeott.app.presentation.common.KeyboardInsetsHelper.attachRobustImeObserver(
+                observeView = lobbyContainer,
+                paddingTarget = lobbyContainer,
                 applySafeBottomPadding = true
             )
         }
 
-        // Active Watch Room IME handling: lift chat composer cleanly above keyboard AND compact upper chrome in portrait
+        // ROOT-CAUSE FIX: Observe IME on always-visible `rootView` (dual WindowInsets + GlobalLayout visible-frame)
+        // instead of the initially-GONE `layoutActiveRoomContainer`, and dynamically clamp upper chrome in Portrait
+        // so `chatComposerBar` (Write a message... + Send) can NEVER be pushed off-screen or squashed to 0dp!
+        val roomTopBar = rootView.findViewById<View>(R.id.roomTopBar)
         val participantsRow = rootView.findViewById<View>(R.id.participantsScrollRow)
         val infoRow = rootView.findViewById<View>(R.id.roomInfoRow)
-        com.primeott.app.presentation.common.KeyboardInsetsHelper.attachImeListener(
-            targetView = layoutActiveRoomContainer,
+        val chatPanel = rootView.findViewById<View>(R.id.chatPanelContainer)
+
+        com.primeott.app.presentation.common.KeyboardInsetsHelper.attachRobustImeObserver(
+            observeView = rootView,
+            paddingTarget = chatPanel ?: layoutActiveRoomContainer,
             applySafeBottomPadding = true
-        ) { imeVisible, _ ->
-            if (isDestroyed) return@attachImeListener
+        ) { imeState ->
+            if (isDestroyed) return@attachRobustImeObserver
             val isFullscreen = this::playerUI.isInitialized && playerUI.isFullscreenPlayer
             val isLandscape = hostContext.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
             val inRoom = currentRoom != null && layoutActiveRoomContainer.visibility == View.VISIBLE
 
             if (!inRoom || isFullscreen) {
-                isImeCompactApplied = false
-                return@attachImeListener
+                if (isImeCompactApplied) {
+                    isImeCompactApplied = false
+                    if (!isFullscreen) {
+                        roomTopBar?.visibility = View.VISIBLE
+                        participantsRow?.visibility = View.VISIBLE
+                        infoRow?.visibility = View.VISIBLE
+                        playerFrameContainer.layoutParams?.let { lp ->
+                            if (lp.height != normalPlayerHeightPx) {
+                                lp.height = normalPlayerHeightPx
+                                playerFrameContainer.layoutParams = lp
+                            }
+                        }
+                    }
+                }
+                return@attachRobustImeObserver
             }
 
-            if (imeVisible && !isLandscape) {
-                if (!isImeCompactApplied) {
-                    isImeCompactApplied = true
-                    participantsRow?.visibility = View.GONE
-                    infoRow?.visibility = View.GONE
-                    val screenHdp = hostContext.resources.displayMetrics.heightPixels / hostContext.resources.displayMetrics.density
-                    val compactH = WatchRoomUtils.dp(hostContext, if (screenHdp >= 760f) 136 else 112)
-                    val lp = playerFrameContainer.layoutParams
-                    if (lp != null && lp.height != compactH) {
-                        lp.height = compactH
+            if (imeState.visible && !isLandscape) {
+                isImeCompactApplied = true
+                // 1. Temporarily hide participants circles, movie title/audio status, and emoji strip
+                if (participantsRow?.visibility != View.GONE) participantsRow?.visibility = View.GONE
+                if (infoRow?.visibility != View.GONE) infoRow?.visibility = View.GONE
+                if (emojiReactionStrip.visibility == View.VISIBLE) emojiReactionStrip.visibility = View.GONE
+
+                // 2. Mathematically guarantee at least 176dp for Chat RecyclerView + messageInputBar
+                val topBarH = roomTopBar?.height?.takeIf { it > 0 } ?: WatchRoomUtils.dp(hostContext, 54)
+                val minChatAreaPx = WatchRoomUtils.dp(hostContext, 176)
+                val minPlayerPx = WatchRoomUtils.dp(hostContext, 108)
+                val maxCompactPlayerPx = WatchRoomUtils.dp(hostContext, 150)
+
+                val availableForPlayerAndHeader = (imeState.visibleHeightPx - minChatAreaPx).coerceAtLeast(minPlayerPx)
+                val hideHeaderForUltraCompact = availableForPlayerAndHeader < (topBarH + minPlayerPx)
+                if (hideHeaderForUltraCompact) {
+                    if (roomTopBar?.visibility != View.GONE) roomTopBar?.visibility = View.GONE
+                } else {
+                    if (roomTopBar?.visibility != View.VISIBLE) roomTopBar?.visibility = View.VISIBLE
+                }
+
+                val effectiveTopBarH = if (hideHeaderForUltraCompact) 0 else topBarH
+                val targetPlayerH = (imeState.visibleHeightPx - effectiveTopBarH - minChatAreaPx)
+                    .coerceIn(minPlayerPx, maxCompactPlayerPx)
+
+                playerFrameContainer.layoutParams?.let { lp ->
+                    if (kotlin.math.abs(lp.height - targetPlayerH) > 4) {
+                        lp.height = targetPlayerH
                         playerFrameContainer.layoutParams = lp
                     }
                 }
+
                 if (chatHistory.isNotEmpty()) {
-                    rvChatMessages.post { rvChatMessages.scrollToPosition(chatHistory.lastIndex) }
+                    rvChatMessages.post {
+                        if (!isDestroyed && chatHistory.isNotEmpty()) {
+                            rvChatMessages.scrollToPosition(chatHistory.lastIndex)
+                        }
+                    }
                 }
             } else if (isImeCompactApplied) {
                 isImeCompactApplied = false
                 if (!isFullscreen) {
+                    roomTopBar?.visibility = View.VISIBLE
                     participantsRow?.visibility = View.VISIBLE
                     infoRow?.visibility = View.VISIBLE
-                    val normalH = WatchRoomUtils.dp(hostContext, 220)
-                    val lp = playerFrameContainer.layoutParams
-                    if (lp != null && lp.height != normalH) {
-                        lp.height = normalH
-                        playerFrameContainer.layoutParams = lp
+                    playerFrameContainer.layoutParams?.let { lp ->
+                        if (lp.height != normalPlayerHeightPx) {
+                            lp.height = normalPlayerHeightPx
+                            playerFrameContainer.layoutParams = lp
+                        }
                     }
                 }
+            }
+        }
+
+        // Immediately trigger inset evaluation whenever the user taps into the chat input box
+        etChatMessageInput.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) {
+                rootView.post { androidx.core.view.ViewCompat.requestApplyInsets(rootView) }
             }
         }
     }
@@ -407,6 +460,19 @@ class WatchTogetherController(
                         hostContext.getString(R.string.wt_room_closed_by_host)
                     }
                     Toast.makeText(hostContext, closeMsg, Toast.LENGTH_LONG).show()
+                    leaveCurrentRoom(closePermanently = false)
+                }
+            },
+            onAdminBroadcastReceived = { text ->
+                if (currentRoom != null && text.isNotBlank()) {
+                    appendSystemChat("📢 REYZO Admin: $text")
+                    Toast.makeText(hostContext, "📢 $text", Toast.LENGTH_LONG).show()
+                }
+            },
+            onUserKickedReceived = { reason ->
+                if (currentRoom != null) {
+                    val kickMsg = if (reason.isNotBlank()) reason else hostContext.getString(R.string.wt_room_closed_by_admin)
+                    Toast.makeText(hostContext, kickMsg, Toast.LENGTH_LONG).show()
                     leaveCurrentRoom(closePermanently = false)
                 }
             }

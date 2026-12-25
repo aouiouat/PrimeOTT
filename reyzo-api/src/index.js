@@ -433,6 +433,16 @@ export class RoomHubDO {
     this.roomCode = "";
     this.rooms = null;             // Lazy-loaded Map<code, roomObj> for __ROOMS_REGISTRY__
     this.presenceMap = new Map();  // Pure in-memory Map<username, presenceObj> for __PRESENCE_HUB__
+    this.usageDay = "";            // UTC YYYY-MM-DD for in-memory zero-KV usage tracker
+    this.usageCounters = { workersRequests: 0, d1ApproxQueries: 0, wsMessages: 0 };
+  }
+
+  ensureUsageDay() {
+    const today = new Date().toISOString().slice(0, 10);
+    if (this.usageDay !== today) {
+      this.usageDay = today;
+      this.usageCounters = { workersRequests: 0, d1ApproxQueries: 0, wsMessages: 0 };
+    }
   }
 
   async ensureRoomsLoaded() {
@@ -479,6 +489,27 @@ export class RoomHubDO {
     const url = new URL(request.url);
     const path = url.pathname;
     const upgradeHeader = request.headers.get("Upgrade");
+
+    // ---- Mode 0: Zero-KV In-Memory Daily Usage Tracker (__PRESENCE_HUB__) ----
+    if (path === "/internal/usage/add" && request.method === "POST") {
+      this.ensureUsageDay();
+      try {
+        const b = await request.json();
+        this.usageCounters.workersRequests += Math.max(0, Number(b.workersRequests || 0));
+        this.usageCounters.d1ApproxQueries += Math.max(0, Number(b.d1ApproxQueries || 0));
+        this.usageCounters.wsMessages += Math.max(0, Number(b.wsMessages || 0));
+      } catch (_) {}
+      return jsonResp({ success: true });
+    }
+
+    if (path === "/internal/usage/stats" && request.method === "GET") {
+      this.ensureUsageDay();
+      return jsonResp({
+        success: true,
+        day: this.usageDay,
+        ...this.usageCounters
+      });
+    }
 
     // ---- Mode 1: In-Memory Presence Hub (__PRESENCE_HUB__) ----
     if (path === "/internal/presence/heartbeat" && request.method === "POST") {
@@ -575,6 +606,26 @@ export class RoomHubDO {
       return jsonResp({ status: "success", deleted: code });
     }
 
+    if (path === "/internal/remove-participant" && request.method === "POST") {
+      await this.ensureRoomsLoaded();
+      try {
+        const b = await request.json();
+        const code = (b.code || "").toUpperCase().trim();
+        const targetId = (b.userId || "").toString().trim();
+        const targetName = (b.userName || "").toString().trim().toLowerCase();
+        const r = this.rooms.get(code);
+        if (r && Array.isArray(r.participants)) {
+          r.participants = r.participants.filter(p => {
+            if (targetId && p.user_id === targetId) return false;
+            if (targetName && (p.user_name || "").toLowerCase() === targetName) return false;
+            return true;
+          });
+          await this.putRoom(r);
+        }
+      } catch (_) {}
+      return jsonResp({ success: true });
+    }
+
     if (path === "/internal/rooms/stats" && request.method === "GET") {
       await this.ensureRoomsLoaded();
       const now = Date.now();
@@ -598,6 +649,13 @@ export class RoomHubDO {
           content_title: r.content_title || "بث مشترك",
           is_private: !!r.is_private,
           participant_count: parts.length,
+          participants: parts.map(p => ({
+            user_id: p.user_id || "",
+            user_name: p.user_name || "مشاهد",
+            user_handle: p.user_handle || "",
+            is_host: !!(p.is_host || p.user_id === r.host_id),
+            last_seen: p.last_seen || 0
+          })),
           created_at: r.created_at || 0,
           last_active_at: r.last_active_at || 0
         });
@@ -643,6 +701,97 @@ export class RoomHubDO {
     }
 
     // ---- Mode 3: Per-Room WebSocket Hub (room:<CODE>) ----
+    if (path === "/internal/ws/peers" && request.method === "GET") {
+      const peers = [];
+      for (const [, info] of this.sessions.entries()) {
+        peers.push({ userId: info.userId, userName: info.userName, roomId: info.roomId });
+      }
+      return jsonResp({ success: true, count: peers.length, peers });
+    }
+
+    if (path === "/internal/ws/broadcast" && request.method === "POST") {
+      let text = "";
+      let senderName = "REYZO Admin";
+      try {
+        const b = await request.json();
+        text = (b.text || "").toString().trim().slice(0, 500);
+        if (b.senderName) senderName = b.senderName.toString().trim().slice(0, 60);
+      } catch (_) {}
+      if (!text) return jsonResp({ success: false, message: "text required" }, 400);
+      const payload = JSON.stringify({
+        type: "ADMIN_BROADCAST",
+        senderId: "SYSTEM_ADMIN",
+        senderName,
+        sentAt: Date.now(),
+        data: { text, msgId: "ADM_" + Date.now() }
+      });
+      let delivered = 0;
+      for (const [peer] of this.sessions.entries()) {
+        try { peer.send(payload); delivered++; } catch (_) { this.sessions.delete(peer); }
+      }
+      return jsonResp({ success: true, delivered });
+    }
+
+    if (path === "/internal/ws/mute-all" && request.method === "POST") {
+      const payload = JSON.stringify({
+        type: "MUTE_ALL",
+        senderId: "SYSTEM_ADMIN",
+        senderName: "REYZO Admin",
+        sentAt: Date.now(),
+        data: { byAdmin: true }
+      });
+      let delivered = 0;
+      for (const [peer] of this.sessions.entries()) {
+        try { peer.send(payload); delivered++; } catch (_) { this.sessions.delete(peer); }
+      }
+      return jsonResp({ success: true, delivered });
+    }
+
+    if (path === "/internal/ws/kick" && request.method === "POST") {
+      let targetUserId = "";
+      let targetUserName = "";
+      let reason = "";
+      try {
+        const b = await request.json();
+        targetUserId = (b.userId || "").toString().trim();
+        targetUserName = (b.userName || "").toString().trim().toLowerCase();
+        reason = (b.reason || "").toString().trim().slice(0, 200);
+      } catch (_) {}
+      let kickedCount = 0;
+      const kickedList = [];
+      for (const [peer, info] of Array.from(this.sessions.entries())) {
+        const matchId = targetUserId && info.userId === targetUserId;
+        const matchName = targetUserName && (info.userName || "").toLowerCase() === targetUserName;
+        if (matchId || matchName) {
+          kickedList.push(info);
+          const kickNotice = JSON.stringify({
+            type: "USER_KICKED",
+            senderId: "SYSTEM_ADMIN",
+            senderName: "REYZO Admin",
+            sentAt: Date.now(),
+            data: { targetUserId: info.userId, reason }
+          });
+          try { peer.send(kickNotice); } catch (_) {}
+          try { peer.close(1000, "Kicked by admin"); } catch (_) {}
+          this.sessions.delete(peer);
+          kickedCount++;
+        }
+      }
+      for (const info of kickedList) {
+        const leftMsg = JSON.stringify({
+          type: "USER_LEFT",
+          senderId: info.userId,
+          senderName: info.userName,
+          sentAt: Date.now(),
+          data: { userId: info.userId, userName: info.userName, onlineCount: this.sessions.size }
+        });
+        for (const [peer] of this.sessions.entries()) {
+          try { peer.send(leftMsg); } catch (_) { this.sessions.delete(peer); }
+        }
+      }
+      return jsonResp({ success: true, kickedCount });
+    }
+
     if (path === "/internal/ws/force-close" && request.method === "POST") {
       let reason = "";
       try {
@@ -1143,22 +1292,59 @@ body{min-height:100vh;font-family:system-ui,-apple-system,sans-serif;background:
 </body></html>`;
 }
 
+// Lightweight zero-KV isolate batcher for daily Cloudflare Workers request monitoring
+let _isolateReqDay = "";
+let _isolatePendingReqs = 0;
+let _isolatePendingD1 = 0;
+
+function trackWorkerUsage(env, ctx, path) {
+  const today = new Date().toISOString().slice(0, 10);
+  if (_isolateReqDay !== today) {
+    _isolateReqDay = today;
+    _isolatePendingReqs = 0;
+    _isolatePendingD1 = 0;
+  }
+  _isolatePendingReqs += 1;
+  if (path.startsWith("/api/") || path.startsWith("/auth/")) {
+    _isolatePendingD1 += 1;
+  }
+  if (_isolatePendingReqs >= 15 && env.ROOM_HUB && ctx && typeof ctx.waitUntil === "function") {
+    const reqBatch = _isolatePendingReqs;
+    const d1Batch = _isolatePendingD1;
+    _isolatePendingReqs = 0;
+    _isolatePendingD1 = 0;
+    ctx.waitUntil(
+      (async () => {
+        try {
+          const stub = env.ROOM_HUB.get(env.ROOM_HUB.idFromName("__PRESENCE_HUB__"));
+          await stub.fetch("https://internal/internal/usage/add", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ workersRequests: reqBatch, d1ApproxQueries: d1Batch })
+          });
+        } catch (_) {}
+      })()
+    );
+  }
+}
+
 // ==================== MAIN WORKER FETCH HANDLER ====================
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method === "OPTIONS") {
       return new Response(null, { headers: CORS_HEADERS });
     }
 
     const url = new URL(request.url);
     const path = url.pathname;
+    trackWorkerUsage(env, ctx, path);
 
     // 0. Health Check
     if (path === "/" || path === "/health") {
       return jsonResp({
         status: "OK",
         service: "reyzo-api",
-        version: "3.2.0",
+        version: "3.3.0",
         architecture: "d1+do-zero-kv-standalone",
         adminPanel: true,
         timestamp: Date.now()

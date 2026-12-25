@@ -14,7 +14,8 @@ const state = {
   usersCache: [],
   auditPage: 1,
   auditTotalPages: 1,
-  lastStats: null
+  lastStats: null,
+  releaseHistory: []
 };
 
 function $(id) {
@@ -53,6 +54,18 @@ function roleBadgeClass(role) {
     case "MODERATOR": return "role-mod";
     default: return "role-user";
   }
+}
+
+function downloadBlob(filename, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 function showToast(message, type = "success") {
@@ -111,9 +124,14 @@ function enterAppShell(user) {
   roleEl.textContent = user.role;
   roleEl.className = `role-badge ${roleBadgeClass(user.role)}`;
 
-  // Moderators have read-only config view
   const canEditConfig = (ROLE_RANK[user.role] || 0) >= ROLE_RANK.ADMIN;
   $("btnSaveConfig").disabled = !canEditConfig;
+  if ($("quickMaintToggle")) $("quickMaintToggle").disabled = !canEditConfig;
+  if ($("quickForceToggle")) $("quickForceToggle").disabled = !canEditConfig;
+  ["btnExportUsersCsv", "btnExportUsersJson"].forEach((id) => {
+    const el = $(id);
+    if (el) el.classList.toggle("hidden", !canEditConfig);
+  });
 
   switchView("dashboard");
   startAutoRefresh();
@@ -195,11 +213,12 @@ function switchView(view) {
 
 function startAutoRefresh() {
   clearInterval(state.dashTimer);
+  // 15-second lightweight polling (Zero-KV, gentle on Workers daily free tier)
   state.dashTimer = setInterval(() => {
     if (!$("autoRefreshToggle")?.checked) return;
     if (state.activeView === "dashboard") loadDashboard(true);
     else if (state.activeView === "rooms") opsManager.loadRooms(true);
-  }, 4000);
+  }, 15000);
 }
 
 // ==================== DASHBOARD ====================
@@ -215,6 +234,92 @@ async function loadDashboard(silent = false) {
       return;
     }
     if (!silent) showToast(err.message, "error");
+  }
+}
+
+function renderUsageMonitor(usage) {
+  if (!usage) return;
+  const setBar = (barId, pct) => {
+    const el = $(barId);
+    if (!el) return;
+    const clamped = Math.max(0, Math.min(100, Number(pct || 0)));
+    el.style.width = `${clamped}%`;
+    el.className = `usage-bar-fill ${clamped >= 85 ? "danger" : clamped >= 70 ? "warn" : ""}`;
+  };
+
+  const w = usage.workers || { used: 0, limit: 100000, pct: 0 };
+  const d1 = usage.d1 || { totalRows: 0, readsPct: 0, writesPct: 0, estReads: 0, readsLimit: 5000000 };
+  const d1MaxPct = Math.max(Number(d1.readsPct || 0), Number(d1.writesPct || 0));
+
+  if ($("cfUsageDayBadge")) $("cfUsageDayBadge").textContent = `${usage.day || ""} • Zero-KV`;
+  if ($("cfUsageAlert")) $("cfUsageAlert").classList.toggle("hidden", !usage.alert70);
+
+  if ($("usageWorkersPct")) $("usageWorkersPct").textContent = `${w.pct}%`;
+  setBar("usageWorkersBar", w.pct);
+  if ($("usageWorkersMeta")) $("usageWorkersMeta").textContent = `${Number(w.used || 0).toLocaleString()} / ${Number(w.limit || 100000).toLocaleString()} req`;
+
+  if ($("usageKvPct")) $("usageKvPct").textContent = "0%";
+  setBar("usageKvBar", 0);
+
+  if ($("usageD1Pct")) $("usageD1Pct").textContent = `${d1MaxPct}%`;
+  setBar("usageD1Bar", d1MaxPct);
+  if ($("usageD1Meta")) $("usageD1Meta").textContent = `${Number(d1.totalRows || 0).toLocaleString()} rows • ~${Number(d1.estReads || 0).toLocaleString()} reads`;
+}
+
+function renderAnalyticsCharts(charts, rooms) {
+  const days = charts?.usersByDay || [];
+  const total14 = days.reduce((acc, d) => acc + Number(d.count || 0), 0);
+  if ($("chartSignupsTotal")) $("chartSignupsTotal").textContent = `+${total14}`;
+
+  const wrap = $("signupsChartWrap");
+  if (wrap) {
+    const maxVal = Math.max(1, ...days.map((d) => Number(d.count || 0)));
+    const barW = 24;
+    const gap = 10;
+    const chartH = 120;
+    const svgW = Math.max(320, days.length * (barW + gap) + 16);
+    const barsSvg = days.map((d, idx) => {
+      const cnt = Number(d.count || 0);
+      const h = Math.max(4, Math.round((cnt / maxVal) * (chartH - 26)));
+      const x = 8 + idx * (barW + gap);
+      const y = chartH - 20 - h;
+      return `
+        <g>
+          <rect x="${x}" y="${y}" width="${barW}" height="${h}" rx="5" fill="${cnt > 0 ? "#E50914" : "rgba(255,255,255,0.09)"}" />
+          ${cnt > 0 ? `<text x="${x + barW / 2}" y="${y - 4}" text-anchor="middle" fill="#E2E8F0" font-size="10" font-family="JetBrains Mono">${cnt}</text>` : ""}
+          <text x="${x + barW / 2}" y="${chartH - 4}" text-anchor="middle" fill="#64748B" font-size="9" font-family="JetBrains Mono">${escapeHtml(d.label || "")}</text>
+        </g>
+      `;
+    }).join("");
+    wrap.innerHTML = `<svg viewBox="0 0 ${svgW} ${chartH}" width="100%" height="135" role="img" aria-label="14 day signups">${barsSvg}</svg>`;
+  }
+
+  const bWrap = $("breakdownChartWrap");
+  if (bWrap) {
+    const ab = charts?.authBreakdown || { googleOnly: 0, passwordOnly: 0, both: 0 };
+    const authTotal = Math.max(1, ab.googleOnly + ab.passwordOnly + ab.both);
+    const rmLive = Number(rooms?.liveCount || 0);
+    const rmVod = Number(rooms?.vodCount || 0);
+    const rmTotal = Math.max(1, rmLive + rmVod);
+
+    const rowHtml = (label, val, pct, color) => `
+      <div>
+        <div class="breakdown-item-head">
+          <span>${escapeHtml(label)}</span>
+          <span class="mono">${val} (${pct}%)</span>
+        </div>
+        <div class="usage-bar-track">
+          <div class="usage-bar-fill" style="width:${pct}%;background:${color}"></div>
+        </div>
+      </div>
+    `;
+
+    bWrap.innerHTML = [
+      rowHtml("Google Sign-In", ab.googleOnly + ab.both, Math.round(((ab.googleOnly + ab.both) / authTotal) * 100), "linear-gradient(90deg,#3b82f6,#60a5fa)"),
+      rowHtml("Email / Password", ab.passwordOnly + ab.both, Math.round(((ab.passwordOnly + ab.both) / authTotal) * 100), "linear-gradient(90deg,#e50914,#ff4d57)"),
+      rowHtml("📺 Live TV Rooms", rmLive, rmLive + rmVod > 0 ? Math.round((rmLive / rmTotal) * 100) : 0, "linear-gradient(90deg,#f59e0b,#fbbf24)"),
+      rowHtml("🎬 Movie / VOD Rooms", rmVod, rmLive + rmVod > 0 ? Math.round((rmVod / rmTotal) * 100) : 0, "linear-gradient(90deg,#10b981,#34d399)")
+    ].join("");
   }
 }
 
@@ -239,6 +344,16 @@ function renderDashboard(data) {
   const maintText = c.maintenanceMode ? t("sys_maint_on") : t("sys_maint_off");
   const updText = c.forceUpdate ? t("sys_update_on", { v: c.minVersionCode || 1 }) : t("sys_update_off");
   $("kpiSystemBadges").textContent = `${maintText} • ${updText}`;
+
+  // Sync Quick Toggles
+  if ($("quickMaintToggle")) $("quickMaintToggle").checked = !!c.maintenanceMode;
+  if ($("quickForceToggle")) $("quickForceToggle").checked = !!c.forceUpdate;
+  if ($("quickLatestRelMeta")) {
+    $("quickLatestRelMeta").textContent = `v${c.latestVersionName || "3.2.2"} • minCode ${c.minVersionCode || 1}`;
+  }
+
+  renderUsageMonitor(data.usage);
+  renderAnalyticsCharts(data.charts, r);
 
   // Online users list
   const onlineList = p.onlineUsers || [];
@@ -273,25 +388,6 @@ function renderDashboard(data) {
         <span class="muted-text">${escapeHtml(fmtDate(lg.createdAt))}</span>
       </div>
     `).join("");
-  }
-
-  // Live rooms preview (also visible in Rooms nav)
-  const rooms = r.rooms || [];
-  const roomsEl = $("liveRoomsPreview");
-  if (roomsEl) {
-    if (rooms.length === 0) {
-      roomsEl.innerHTML = `<div class="empty-state">${escapeHtml(t("empty_rooms"))}</div>`;
-    } else {
-      roomsEl.innerHTML = rooms.map((rm) => `
-        <div class="list-row">
-          <div>
-            <div class="list-row-title">${escapeHtml(rm.room_name)} <span class="mono muted-text">#${escapeHtml(rm.room_code)}</span></div>
-            <div class="list-row-sub">Host: ${escapeHtml(rm.host_name)} • ${escapeHtml(rm.content_title)}</div>
-          </div>
-          <span class="count-chip">${rm.participant_count} 👥</span>
-        </div>
-      `).join("");
-    }
   }
 }
 
@@ -328,6 +424,7 @@ function renderUsersTable(res) {
       const canEdit = myRank >= ROLE_RANK.ADMIN && (isSelf || state.me?.role === "SUPER_ADMIN" || targetRank < myRank);
       const canBan = !isSelf && u.role !== "SUPER_ADMIN" && targetRank < myRank;
       const canDelete = !isSelf && u.role !== "SUPER_ADMIN" && myRank >= ROLE_RANK.ADMIN && (u.role !== "ADMIN" || state.me?.role === "SUPER_ADMIN");
+      const canNotify = myRank >= ROLE_RANK.ADMIN;
 
       const authTags = [
         u.isGoogleLinked ? "Google" : "",
@@ -340,24 +437,26 @@ function renderUsersTable(res) {
 
       return `
         <tr>
-          <td>
+          <td data-label="${escapeHtml(t("col_user"))}">
             <div class="user-cell">
               <span class="user-cell-name">${escapeHtml(u.fullName || u.username)}</span>
               <span class="user-cell-meta">@${escapeHtml(u.username)} • ${escapeHtml(u.email)}</span>
               ${u.isBanned && u.banReason ? `<span class="muted-text">⚠ ${escapeHtml(u.banReason)}</span>` : ""}
             </div>
           </td>
-          <td><span class="role-badge ${roleBadgeClass(u.role)}">${escapeHtml(u.role)}</span></td>
-          <td>${statusHtml}</td>
-          <td class="mono muted-text">${escapeHtml(authTags)}</td>
-          <td>
+          <td data-label="${escapeHtml(t("col_role"))}"><span class="role-badge ${roleBadgeClass(u.role)}">${escapeHtml(u.role)}</span></td>
+          <td data-label="${escapeHtml(t("col_status"))}">${statusHtml}</td>
+          <td data-label="${escapeHtml(t("col_auth"))}" class="mono muted-text">${escapeHtml(authTags)}</td>
+          <td data-label="${escapeHtml(t("col_dates"))}">
             <div class="user-cell">
               <span>${escapeHtml(fmtDate(u.lastLoginAt))}</span>
               <span class="muted-text">${escapeHtml(fmtDate(u.createdAt))}</span>
             </div>
           </td>
-          <td>
+          <td data-label="${escapeHtml(t("col_actions"))}">
             <div class="actions-cell">
+              <button type="button" class="btn btn-ghost btn-sm" data-action="details" data-id="${u.id}">${escapeHtml(t("btn_user_details"))}</button>
+              ${canNotify ? `<button type="button" class="btn btn-ghost btn-sm" data-action="notify" data-id="${u.id}">🔔 ${escapeHtml(t("btn_send_direct_notif"))}</button>` : ""}
               ${canEdit ? `<button type="button" class="btn btn-secondary btn-sm" data-action="edit" data-id="${u.id}">${escapeHtml(t("btn_edit"))}</button>` : ""}
               ${canBan ? `<button type="button" class="btn ${u.isBanned ? "btn-success" : "btn-danger"} btn-sm" data-action="ban" data-id="${u.id}">${escapeHtml(u.isBanned ? t("btn_unban") : t("btn_ban"))}</button>` : ""}
               ${canDelete ? `<button type="button" class="btn btn-ghost btn-sm" data-action="delete" data-id="${u.id}">${escapeHtml(t("btn_delete"))}</button>` : ""}
@@ -375,6 +474,92 @@ function renderUsersTable(res) {
   });
   $("btnUsersPrev").disabled = (res.page || 1) <= 1;
   $("btnUsersNext").disabled = (res.page || 1) >= (res.totalPages || 1);
+}
+
+async function openUserDetailsModal(userId) {
+  const body = $("userDetailsBody");
+  if (!body) return;
+  body.innerHTML = `<div class="empty-state">...</div>`;
+  openModal("userDetailsModal");
+  try {
+    const res = await AdminApi.getUserDetails(userId);
+    const u = res.user;
+    if (!u) return;
+    const avatarSrc = u.avatarBase64
+      ? (u.avatarBase64.startsWith("data:") ? u.avatarBase64 : `data:image/jpeg;base64,${u.avatarBase64}`)
+      : (u.photoUri && u.photoUri.startsWith("http") ? u.photoUri : "");
+    const avatarHtml = avatarSrc
+      ? `<img src="${escapeHtml(avatarSrc)}" alt="Avatar" />`
+      : `<span>${escapeHtml((u.fullName || u.username || "U").slice(0, 1).toUpperCase())}</span>`;
+    const logs = u.recentAuditLogs || [];
+    const canNotify = (ROLE_RANK[state.me?.role] || 0) >= ROLE_RANK.ADMIN;
+
+    body.innerHTML = `
+      <div class="user-detail-hero">
+        <div class="user-detail-avatar">${avatarHtml}</div>
+        <div style="flex:1">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <strong style="font-size:1.05rem">${escapeHtml(u.fullName || u.username)}</strong>
+            <span class="role-badge ${roleBadgeClass(u.role)}">${escapeHtml(u.role)}</span>
+            <span class="status-badge ${u.isBanned ? "status-banned" : "status-active"}">${escapeHtml(u.isBanned ? t("status_banned") : t("status_active"))}</span>
+          </div>
+          <div class="user-cell-meta" style="margin-top:4px">@${escapeHtml(u.username)} • ${escapeHtml(u.email)}</div>
+        </div>
+        ${canNotify ? `<button type="button" id="btnDetailNotifyUser" class="btn btn-primary btn-sm">🔔 ${escapeHtml(t("btn_send_direct_notif"))}</button>` : ""}
+      </div>
+
+      <div class="detail-kv-grid">
+        <div class="detail-kv"><div class="detail-kv-label">User ID / Lang</div><div class="detail-kv-val mono">#${u.id} • ${(u.appLang || "ar").toUpperCase()}</div></div>
+        <div class="detail-kv"><div class="detail-kv-label">Friends</div><div class="detail-kv-val mono">${Number(u.friendsCount || 0)} 👥</div></div>
+        <div class="detail-kv"><div class="detail-kv-label">Auth Methods</div><div class="detail-kv-val mono">${[u.isGoogleLinked ? "Google" : "", u.hasPassword ? "Password" : ""].filter(Boolean).join(" + ") || "—"}</div></div>
+        <div class="detail-kv"><div class="detail-kv-label">Last Login</div><div class="detail-kv-val">${escapeHtml(fmtDate(u.lastLoginAt))}</div></div>
+        <div class="detail-kv"><div class="detail-kv-label">Registered</div><div class="detail-kv-val">${escapeHtml(fmtDate(u.createdAt))}</div></div>
+        <div class="detail-kv"><div class="detail-kv-label">Ban Status</div><div class="detail-kv-val">${u.isBanned ? `⚠ ${escapeHtml(u.banReason || "Banned")} (${escapeHtml(fmtDate(u.bannedAt))})` : "Clean"}</div></div>
+      </div>
+
+      <div class="field">
+        <label>Recent Admin Audit History</label>
+        <div class="list-stack">
+          ${logs.length === 0 ? `<div class="empty-state" style="padding:14px">${escapeHtml(t("empty_audit"))}</div>` : logs.map((lg) => `
+            <div class="list-row">
+              <div>
+                <div class="list-row-title mono">${escapeHtml(lg.action)}</div>
+                <div class="list-row-sub">${escapeHtml(lg.adminEmail)} • ${escapeHtml(JSON.stringify(lg.details || {}))}</div>
+              </div>
+              <span class="muted-text">${escapeHtml(fmtDate(lg.createdAt))}</span>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+    `;
+
+    $("btnDetailNotifyUser")?.addEventListener("click", () => {
+      closeModal("userDetailsModal");
+      switchView("notifications");
+      opsManager.openTargetedNotification(u.username || u.email);
+    });
+  } catch (err) {
+    body.innerHTML = `<div class="empty-state">${escapeHtml(err.message)}</div>`;
+  }
+}
+
+async function exportUsersData(format) {
+  try {
+    const res = await AdminApi.exportUsers();
+    const list = res.users || [];
+    const dateTag = new Date().toISOString().slice(0, 10);
+    if (format === "json") {
+      downloadBlob(`reyzo-users-${dateTag}.json`, JSON.stringify(list, null, 2), "application/json;charset=utf-8");
+    } else {
+      const headers = ["id", "username", "fullName", "email", "role", "isBanned", "banReason", "isGoogleLinked", "hasPassword", "appLang", "createdAt", "lastLoginAt"];
+      const csvEsc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const rows = [headers.join(","), ...list.map((u) => headers.map((h) => csvEsc(u[h])).join(","))];
+      downloadBlob(`reyzo-users-${dateTag}.csv`, "\uFEFF" + rows.join("\n"), "text/csv;charset=utf-8");
+    }
+    showToast(`✓ Exported ${list.length} users (${format.toUpperCase()})`, "success");
+  } catch (err) {
+    showToast(err.message, "error");
+  }
 }
 
 function openEditUserModal(userId) {
@@ -420,50 +605,87 @@ function openDeleteUserModal(userId) {
   openModal("deleteUserModal");
 }
 
-// ==================== REMOTE APP CONFIG ====================
+// ==================== REMOTE APP CONFIG & RELEASE HISTORY ====================
+function renderReleaseHistory(list) {
+  state.releaseHistory = Array.isArray(list) ? list : [];
+  const el = $("releaseHistoryList");
+  const cnt = $("releaseHistoryCount");
+  if (cnt) cnt.textContent = `${state.releaseHistory.length} / 5`;
+  if (!el) return;
+  const isAdmin = (ROLE_RANK[state.me?.role] || 0) >= ROLE_RANK.ADMIN;
+
+  if (state.releaseHistory.length === 0) {
+    el.innerHTML = `<div class="empty-state" style="padding:14px">${escapeHtml(t("release_history_empty"))}</div>`;
+    return;
+  }
+
+  el.innerHTML = state.releaseHistory.map((rel, idx) => `
+    <div class="release-row">
+      <div class="user-cell">
+        <span class="user-cell-name mono">v${escapeHtml(rel.latest_version_name)} <span class="muted-text">(minCode ${Number(rel.min_version_code || 1)})</span> ${idx === 0 ? `<span class="status-badge status-active">CURRENT</span>` : ""}</span>
+        <span class="user-cell-meta">${escapeHtml(rel.update_url)}</span>
+        <span class="muted-text" style="font-size:0.75rem">${escapeHtml(rel.saved_by || "")} • ${escapeHtml(fmtDate(rel.saved_at))}</span>
+      </div>
+      ${isAdmin ? `<button type="button" class="btn btn-secondary btn-sm" data-rollback-id="${escapeHtml(rel.id)}" data-rollback-ver="v${escapeHtml(rel.latest_version_name)}">↺ ${escapeHtml(t("btn_rollback"))}</button>` : ""}
+    </div>
+  `).join("");
+}
+
+function populateConfigForm(c) {
+  $("cfgMaintenanceMode").checked = !!c.maintenance_mode;
+  $("cfgMaintenanceMsg").value = c.maintenance_message || "";
+  if ($("cfgMaintenanceMsgEn")) $("cfgMaintenanceMsgEn").value = c.maintenance_message_en || "";
+  if ($("cfgMaintenanceMsgFr")) $("cfgMaintenanceMsgFr").value = c.maintenance_message_fr || "";
+  if ($("cfgAnnouncementEnabled")) $("cfgAnnouncementEnabled").checked = !!c.announcement_enabled;
+  $("cfgAnnouncementText").value = c.announcement_text || "";
+  if ($("cfgAnnouncementTextEn")) $("cfgAnnouncementTextEn").value = c.announcement_text_en || "";
+  if ($("cfgAnnouncementTextFr")) $("cfgAnnouncementTextFr").value = c.announcement_text_fr || "";
+
+  $("cfgForceUpdate").checked = !!c.force_update;
+  $("cfgMinVersionCode").value = String(c.min_version_code || 28);
+  $("cfgLatestVersionName").value = c.latest_version_name || "3.2.2";
+  $("cfgUpdateUrl").value = c.update_url || "";
+  $("cfgUpdateMsg").value = c.update_message || "";
+  if ($("cfgUpdateMsgEn")) $("cfgUpdateMsgEn").value = c.update_message_en || "";
+  if ($("cfgUpdateMsgFr")) $("cfgUpdateMsgFr").value = c.update_message_fr || "";
+  if ($("cfgChangelogAr")) $("cfgChangelogAr").value = c.changelog_ar || "";
+  if ($("cfgChangelogEn")) $("cfgChangelogEn").value = c.changelog_en || "";
+  if ($("cfgChangelogFr")) $("cfgChangelogFr").value = c.changelog_fr || "";
+
+  renderReleaseHistory(c.release_history || []);
+
+  const ff = c.feature_flags || {};
+  $("flagWatchTogether").checked = ff.watch_together_enabled !== false;
+  $("flagRegistration").checked = ff.registration_enabled !== false;
+  $("flagGuestMode").checked = ff.guest_mode_enabled !== false;
+  $("flagGoogleSignIn").checked = ff.google_signin_enabled !== false;
+
+  $("cfgAdsEnabled").checked = c.ads_enabled !== false;
+  $("cfgAdSeconds").value = String(c.ad_seconds ?? 10);
+  $("cfgAdUrl").value = c.ad_url || "";
+  $("cfgBannerBadge").value = c.banner_badge || "";
+  $("cfgBannerTitle").value = c.banner_title || "";
+  $("cfgBannerStreamId").value = c.banner_stream_id || "";
+
+  if ($("cfgTelegramChannelUrl")) $("cfgTelegramChannelUrl").value = c.telegram_channel_url || "https://t.me/reyzo_official";
+  if ($("cfgSupportUrl")) $("cfgSupportUrl").value = c.support_url || "https://t.me/REYZO_Support";
+  if ($("cfgSupportEmail")) $("cfgSupportEmail").value = c.support_email || "reyzonsupport@gmail.com";
+
+  $("cfgXtreamHost").value = c.xtream_host || "";
+  // Credentials are write-only for security (never expose raw username/password in UI)
+  $("cfgXtreamUser").value = "";
+  $("cfgXtreamPass").value = "";
+  $("xtreamSavedNotice")?.classList.toggle("hidden", !c.has_xtream_credentials);
+
+  $("configUpdatedMeta").textContent = c.updated_at
+    ? t("config_updated_by", { by: c.updated_by || "system", time: fmtDate(c.updated_at) })
+    : "—";
+}
+
 async function loadConfig() {
   try {
     const res = await AdminApi.getConfig();
-    const c = res.config || {};
-    $("cfgMaintenanceMode").checked = !!c.maintenance_mode;
-    $("cfgMaintenanceMsg").value = c.maintenance_message || "";
-    if ($("cfgMaintenanceMsgEn")) $("cfgMaintenanceMsgEn").value = c.maintenance_message_en || "";
-    if ($("cfgMaintenanceMsgFr")) $("cfgMaintenanceMsgFr").value = c.maintenance_message_fr || "";
-    $("cfgAnnouncementText").value = c.announcement_text || "";
-    if ($("cfgAnnouncementTextEn")) $("cfgAnnouncementTextEn").value = c.announcement_text_en || "";
-    if ($("cfgAnnouncementTextFr")) $("cfgAnnouncementTextFr").value = c.announcement_text_fr || "";
-
-    $("cfgForceUpdate").checked = !!c.force_update;
-    $("cfgMinVersionCode").value = String(c.min_version_code || 1);
-    $("cfgLatestVersionName").value = c.latest_version_name || "3.0.0";
-    $("cfgUpdateUrl").value = c.update_url || "";
-    $("cfgUpdateMsg").value = c.update_message || "";
-    if ($("cfgUpdateMsgEn")) $("cfgUpdateMsgEn").value = c.update_message_en || "";
-    if ($("cfgUpdateMsgFr")) $("cfgUpdateMsgFr").value = c.update_message_fr || "";
-
-    const ff = c.feature_flags || {};
-    $("flagWatchTogether").checked = ff.watch_together_enabled !== false;
-    $("flagRegistration").checked = ff.registration_enabled !== false;
-    $("flagGuestMode").checked = ff.guest_mode_enabled !== false;
-    $("flagGoogleSignIn").checked = ff.google_signin_enabled !== false;
-
-    $("cfgAdsEnabled").checked = c.ads_enabled !== false;
-    $("cfgAdSeconds").value = String(c.ad_seconds ?? 10);
-    $("cfgAdUrl").value = c.ad_url || "";
-    $("cfgBannerBadge").value = c.banner_badge || "";
-    $("cfgBannerTitle").value = c.banner_title || "";
-    $("cfgBannerStreamId").value = c.banner_stream_id || "";
-
-    if ($("cfgTelegramChannelUrl")) $("cfgTelegramChannelUrl").value = c.telegram_channel_url || "https://t.me/reyzo_official";
-    if ($("cfgSupportUrl")) $("cfgSupportUrl").value = c.support_url || "https://t.me/REYZO_Support";
-
-    $("cfgXtreamHost").value = c.xtream_host || "";
-    $("cfgXtreamUser").value = c.xtream_username || "";
-    $("cfgXtreamPass").value = c.xtream_password || "";
-
-    $("configUpdatedMeta").textContent = c.updated_at
-      ? t("config_updated_by", { by: c.updated_by || "system", time: fmtDate(c.updated_at) })
-      : "—";
+    populateConfigForm(res.config || {});
   } catch (err) {
     showToast(err.message, "error");
   }
@@ -479,6 +701,7 @@ async function saveConfig(e) {
       maintenance_message: $("cfgMaintenanceMsg").value.trim(),
       maintenance_message_en: $("cfgMaintenanceMsgEn")?.value.trim() || "",
       maintenance_message_fr: $("cfgMaintenanceMsgFr")?.value.trim() || "",
+      announcement_enabled: $("cfgAnnouncementEnabled") ? $("cfgAnnouncementEnabled").checked : true,
       announcement_text: $("cfgAnnouncementText").value.trim(),
       announcement_text_en: $("cfgAnnouncementTextEn")?.value.trim() || "",
       announcement_text_fr: $("cfgAnnouncementTextFr")?.value.trim() || "",
@@ -489,6 +712,9 @@ async function saveConfig(e) {
       update_message: $("cfgUpdateMsg").value.trim(),
       update_message_en: $("cfgUpdateMsgEn")?.value.trim() || "",
       update_message_fr: $("cfgUpdateMsgFr")?.value.trim() || "",
+      changelog_ar: $("cfgChangelogAr")?.value.trim() || "",
+      changelog_en: $("cfgChangelogEn")?.value.trim() || "",
+      changelog_fr: $("cfgChangelogFr")?.value.trim() || "",
       ads_enabled: $("cfgAdsEnabled").checked,
       ad_seconds: parseInt($("cfgAdSeconds").value, 10) || 0,
       ad_url: $("cfgAdUrl").value.trim(),
@@ -497,9 +723,8 @@ async function saveConfig(e) {
       banner_stream_id: $("cfgBannerStreamId").value.trim(),
       telegram_channel_url: $("cfgTelegramChannelUrl")?.value.trim() || "",
       support_url: $("cfgSupportUrl")?.value.trim() || "",
+      support_email: $("cfgSupportEmail")?.value.trim() || "",
       xtream_host: $("cfgXtreamHost").value.trim(),
-      xtream_username: $("cfgXtreamUser").value.trim(),
-      xtream_password: $("cfgXtreamPass").value.trim(),
       feature_flags: {
         watch_together_enabled: $("flagWatchTogether").checked,
         registration_enabled: $("flagRegistration").checked,
@@ -507,12 +732,13 @@ async function saveConfig(e) {
         google_signin_enabled: $("flagGoogleSignIn").checked
       }
     };
+    const xu = $("cfgXtreamUser").value.trim();
+    const xp = $("cfgXtreamPass").value.trim();
+    if (xu) payload.xtream_username = xu;
+    if (xp) payload.xtream_password = xp;
+
     const res = await AdminApi.saveConfig(payload);
-    const c = res.config || {};
-    $("configUpdatedMeta").textContent = t("config_updated_by", {
-      by: c.updated_by || state.me?.email || "admin",
-      time: fmtDate(c.updated_at || Date.now())
-    });
+    populateConfigForm(res.config || {});
     showToast(t("toast_config_saved"), "success");
   } catch (err) {
     showToast(err.message, "error");
@@ -536,16 +762,16 @@ async function loadAuditLogs() {
     } else {
       tbody.innerHTML = logs.map((lg) => `
         <tr>
-          <td class="muted-text">${escapeHtml(fmtDate(lg.createdAt))}</td>
-          <td>
+          <td data-label="${escapeHtml(t("audit_col_time"))}" class="muted-text">${escapeHtml(fmtDate(lg.createdAt))}</td>
+          <td data-label="${escapeHtml(t("audit_col_admin"))}">
             <div class="user-cell">
               <span>${escapeHtml(lg.adminEmail)}</span>
               <span class="role-badge ${roleBadgeClass(lg.adminRole)}">${escapeHtml(lg.adminRole)}</span>
             </div>
           </td>
-          <td class="mono">${escapeHtml(lg.action)}</td>
-          <td class="mono muted-text">${escapeHtml(lg.targetType)} #${escapeHtml(lg.targetId)}</td>
-          <td class="mono muted-text" style="max-width:300px;word-break:break-word">${escapeHtml(JSON.stringify(lg.details || {}))}</td>
+          <td data-label="${escapeHtml(t("audit_col_action"))}" class="mono">${escapeHtml(lg.action)}</td>
+          <td data-label="${escapeHtml(t("audit_col_target"))}" class="mono muted-text">${escapeHtml(lg.targetType)} #${escapeHtml(lg.targetId)}</td>
+          <td data-label="${escapeHtml(t("audit_col_details"))}" class="mono muted-text" style="max-width:300px;word-break:break-word">${escapeHtml(JSON.stringify(lg.details || {}))}</td>
         </tr>
       `).join("");
     }
@@ -574,6 +800,7 @@ function bindEvents() {
       if (state.activeView === "content") contentManager.load();
       if (state.activeView === "rooms") opsManager.loadRooms();
       if (state.activeView === "notifications") opsManager.loadNotifications();
+      if (state.activeView === "config") renderReleaseHistory(state.releaseHistory);
     });
   });
 
@@ -680,10 +907,32 @@ function bindEvents() {
     btn.addEventListener("click", () => switchView(btn.getAttribute("data-jump")));
   });
 
-  // Dashboard refresh
+  // Dashboard refresh & Quick Toggles
   $("btnRefreshDash").addEventListener("click", () => loadDashboard(false));
+  $("quickMaintToggle")?.addEventListener("change", async (e) => {
+    const val = e.target.checked;
+    try {
+      await AdminApi.saveConfig({ maintenance_mode: val });
+      showToast(t("toast_config_saved"), "success");
+      loadDashboard(true);
+    } catch (err) {
+      e.target.checked = !val;
+      showToast(err.message, "error");
+    }
+  });
+  $("quickForceToggle")?.addEventListener("change", async (e) => {
+    const val = e.target.checked;
+    try {
+      await AdminApi.saveConfig({ force_update: val });
+      showToast(t("toast_config_saved"), "success");
+      loadDashboard(true);
+    } catch (err) {
+      e.target.checked = !val;
+      showToast(err.message, "error");
+    }
+  });
 
-  // Users filters & pagination
+  // Users filters, export & pagination
   let searchTimer = null;
   $("usersSearchInput").addEventListener("input", () => {
     clearTimeout(searchTimer);
@@ -695,6 +944,8 @@ function bindEvents() {
   $("usersRoleFilter").addEventListener("change", () => { state.usersPage = 1; loadUsers(); });
   $("usersStatusFilter").addEventListener("change", () => { state.usersPage = 1; loadUsers(); });
   $("btnReloadUsers").addEventListener("click", () => loadUsers());
+  $("btnExportUsersCsv")?.addEventListener("click", () => exportUsersData("csv"));
+  $("btnExportUsersJson")?.addEventListener("click", () => exportUsersData("json"));
   $("btnUsersPrev").addEventListener("click", () => {
     if (state.usersPage > 1) { state.usersPage--; loadUsers(); }
   });
@@ -708,7 +959,15 @@ function bindEvents() {
     if (!btn) return;
     const action = btn.getAttribute("data-action");
     const id = parseInt(btn.getAttribute("data-id"), 10);
-    if (action === "edit") openEditUserModal(id);
+    if (action === "details") openUserDetailsModal(id);
+    else if (action === "notify") {
+      const u = state.usersCache.find((x) => x.id === id);
+      if (u) {
+        switchView("notifications");
+        opsManager.openTargetedNotification(u.username || u.email);
+      }
+    }
+    else if (action === "edit") openEditUserModal(id);
     else if (action === "ban") openBanUserModal(id);
     else if (action === "delete") openDeleteUserModal(id);
   });
@@ -766,8 +1025,84 @@ function bindEvents() {
     }
   });
 
-  // Remote config submit
+  // Remote config submit + GitHub sync + APK URL tester + Rollback + Clear Xtream
   $("configForm").addEventListener("submit", saveConfig);
+
+  $("btnFetchGithubRelease")?.addEventListener("click", async () => {
+    const btn = $("btnFetchGithubRelease");
+    btn.disabled = true;
+    try {
+      const res = await AdminApi.latestGithubRelease();
+      if (res.versionName) $("cfgLatestVersionName").value = res.versionName;
+      if (res.apkUrl) $("cfgUpdateUrl").value = res.apkUrl;
+      if (res.suggestedVersionCode) $("cfgMinVersionCode").value = String(res.suggestedVersionCode);
+      showToast(t("toast_github_synced", { v: res.tag || res.versionName || "latest" }), "success");
+    } catch (err) {
+      showToast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("btnTestApkUrl")?.addEventListener("click", async () => {
+    const url = $("cfgUpdateUrl").value.trim();
+    const badge = $("apkTestResultBadge");
+    if (!url) {
+      showToast("Enter update URL first", "error");
+      return;
+    }
+    const btn = $("btnTestApkUrl");
+    btn.disabled = true;
+    if (badge) {
+      badge.className = "test-result-pill";
+      badge.textContent = "Testing...";
+    }
+    try {
+      const r = await AdminApi.testUrl(url);
+      if (badge) {
+        badge.className = `test-result-pill ${r.ok ? "ok" : "fail"}`;
+        const sizeTxt = r.sizeMB ? ` • ${r.sizeMB} MB` : "";
+        badge.textContent = r.ok ? `✓ HTTP ${r.status}${sizeTxt} • ${r.latencyMs}ms` : `✕ ${r.statusText || ("HTTP " + r.status)}`;
+      }
+      showToast(r.ok ? `✓ APK reachable (HTTP ${r.status})` : `✕ APK test failed (${r.statusText || r.status})`, r.ok ? "success" : "error");
+    } catch (err) {
+      if (badge) {
+        badge.className = "test-result-pill fail";
+        badge.textContent = `✕ ${err.message}`;
+      }
+      showToast(err.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("releaseHistoryList")?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-rollback-id]");
+    if (!btn) return;
+    const id = btn.getAttribute("data-rollback-id");
+    const ver = btn.getAttribute("data-rollback-ver") || "";
+    if (!window.confirm(t("confirm_rollback", { v: ver }))) return;
+    btn.disabled = true;
+    try {
+      const res = await AdminApi.rollbackRelease(id);
+      populateConfigForm(res.config || {});
+      showToast(t("toast_rollback_ok", { v: ver }), "success");
+    } catch (err) {
+      showToast(err.message, "error");
+      btn.disabled = false;
+    }
+  });
+
+  $("btnClearXtreamCreds")?.addEventListener("click", async () => {
+    if (!window.confirm(t("confirm_delete_generic"))) return;
+    try {
+      const res = await AdminApi.saveConfig({ clear_xtream_credentials: true });
+      populateConfigForm(res.config || {});
+      showToast(t("toast_config_saved"), "success");
+    } catch (err) {
+      showToast(err.message, "error");
+    }
+  });
 
   // Audit filters & pagination
   $("auditActionFilter").addEventListener("change", () => { state.auditPage = 1; loadAuditLogs(); });

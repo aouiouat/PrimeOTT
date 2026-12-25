@@ -1,7 +1,9 @@
 /**
- * REYZO Admin Panel — Phase 2 Content Manager UI Controller
- * Handles Live Categories, Live Channels (dynamic multi-source editor + 1-click panel import),
- * and VOD Overrides (hide titles + inject priority direct streams).
+ * REYZO Admin Panel — Content Manager UI Controller (v3.3)
+ * Handles:
+ *  - Live Categories, Live Channels (multi-source editor + live Stream Health Test)
+ *  - Smart JSON & M3U Import (auto-strips decorative dividers, base64 logos, invalid URLs, duplicates) + Export JSON Backup
+ *  - VOD Overrides (hide titles + inject priority direct streams)
  */
 
 import { AdminApi } from "./api.js";
@@ -22,6 +24,18 @@ function escapeHtml(val) {
     .replace(/'/g, "&#39;");
 }
 
+function downloadJsonFile(filename, dataObj) {
+  const blob = new Blob([JSON.stringify(dataObj, null, 2)], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 export function createContentManager({ getMe, showToast, openModal, closeModal }) {
   const cState = {
     subtab: "categories",
@@ -29,7 +43,8 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
     channels: [],
     chPage: 1,
     chTotalPages: 1,
-    vods: []
+    vods: [],
+    streamHealth: {} // channelId -> { ok, status, latencyMs }
   };
 
   function canAdmin() {
@@ -91,7 +106,7 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
     }
     tbody.innerHTML = cState.categories.map((c) => `
       <tr>
-        <td>
+        <td data-label="${escapeHtml(t("col_cat_name"))}">
           <div class="channel-cell">
             ${c.iconUrl ? `<img class="channel-thumb" src="${escapeHtml(c.iconUrl)}" alt="" onerror="this.style.display='none'" />` : ""}
             <div class="user-cell">
@@ -100,14 +115,14 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
             </div>
           </div>
         </td>
-        <td class="mono">${c.sortOrder}</td>
-        <td class="mono">${c.channelCount}</td>
-        <td>
+        <td data-label="${escapeHtml(t("col_cat_order"))}" class="mono">${c.sortOrder}</td>
+        <td data-label="${escapeHtml(t("col_cat_channels"))}" class="mono">${c.channelCount}</td>
+        <td data-label="${escapeHtml(t("col_status"))}">
           <span class="status-badge ${c.isHidden ? "status-banned" : "status-active"}">
             ${escapeHtml(c.isHidden ? t("status_hidden") : t("status_visible"))}
           </span>
         </td>
-        <td>
+        <td data-label="${escapeHtml(t("col_actions"))}">
           <div class="actions-cell">
             ${isAdmin ? `
               <button type="button" class="btn btn-secondary btn-sm" data-cat-act="edit" data-id="${escapeHtml(c.id)}">${escapeHtml(t("btn_edit"))}</button>
@@ -166,28 +181,34 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
       tbody.innerHTML = cState.channels.map((ch) => {
         const badgeClass = ch.isBroken ? "badge-warn" : (ch.isHidden ? "status-banned" : "status-active");
         const badgeText = ch.isBroken ? t("status_broken") : (ch.isHidden ? t("status_hidden") : t("status_visible"));
+        const health = cState.streamHealth[ch.id];
+        const healthHtml = health
+          ? `<span class="test-result-pill ${health.ok ? "ok" : "fail"}" style="margin-top:4px">${health.ok ? `✓ ${health.status} • ${health.latencyMs}ms` : `✕ ${health.status || "ERR"}`}</span>`
+          : "";
         return `
           <tr>
-            <td>
+            <td data-label="${escapeHtml(t("col_ch_name"))}">
               <div class="channel-cell">
                 ${ch.logoUrl ? `<img class="channel-thumb" src="${escapeHtml(ch.logoUrl)}" alt="" onerror="this.style.display='none'" />` : ""}
                 <div class="user-cell">
                   <span class="user-cell-name">${escapeHtml(ch.name)}</span>
                   <span class="user-cell-meta">${escapeHtml(ch.id)}</span>
+                  ${healthHtml}
                 </div>
               </div>
             </td>
-            <td>${escapeHtml(ch.categoryName || ch.categoryId)}</td>
-            <td class="mono">${(ch.sources || []).length}</td>
-            <td><span class="status-badge ${badgeClass}">${escapeHtml(badgeText)}</span></td>
-            <td>
+            <td data-label="${escapeHtml(t("col_ch_cat"))}">${escapeHtml(ch.categoryName || ch.categoryId)}</td>
+            <td data-label="${escapeHtml(t("col_ch_sources"))}" class="mono">${(ch.sources || []).length}</td>
+            <td data-label="${escapeHtml(t("col_status"))}"><span class="status-badge ${badgeClass}">${escapeHtml(badgeText)}</span></td>
+            <td data-label="${escapeHtml(t("col_actions"))}">
               <div class="actions-cell">
+                <button type="button" class="btn btn-ghost btn-sm" data-ch-act="test" data-id="${escapeHtml(ch.id)}">⚡ ${escapeHtml(t("btn_test_stream"))}</button>
                 ${isAdmin ? `
                   <button type="button" class="btn btn-secondary btn-sm" data-ch-act="edit" data-id="${escapeHtml(ch.id)}">${escapeHtml(t("btn_edit"))}</button>
                   <button type="button" class="btn btn-ghost btn-sm" data-ch-act="hide" data-id="${escapeHtml(ch.id)}">${escapeHtml(ch.isHidden ? t("btn_show") : t("btn_hide"))}</button>
                   <button type="button" class="btn ${ch.isBroken ? "btn-success" : "btn-ghost"} btn-sm" data-ch-act="broken" data-id="${escapeHtml(ch.id)}">${escapeHtml(ch.isBroken ? t("btn_mark_fixed") : t("btn_mark_broken"))}</button>
                   <button type="button" class="btn btn-danger btn-sm" data-ch-act="delete" data-id="${escapeHtml(ch.id)}">${escapeHtml(t("btn_delete"))}</button>
-                ` : "—"}
+                ` : ""}
               </div>
             </td>
           </tr>
@@ -266,20 +287,20 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
     }
     tbody.innerHTML = cState.vods.map((v) => `
       <tr>
-        <td>
+        <td data-label="${escapeHtml(t("col_vod_title"))}">
           <div class="user-cell">
             <span class="user-cell-name">${escapeHtml(v.title || `TMDB #${v.tmdbId}`)}</span>
             <span class="user-cell-meta">TMDB #${escapeHtml(v.tmdbId)} ${v.note ? `• ${escapeHtml(v.note)}` : ""}</span>
           </div>
         </td>
-        <td><span class="role-badge ${v.mediaType === "tv" ? "role-mod" : "role-super"}">${escapeHtml(v.mediaType === "tv" ? t("type_tv") : t("type_movie"))}</span></td>
-        <td class="mono">${(v.customStreams || []).length}</td>
-        <td>
+        <td data-label="${escapeHtml(t("col_vod_type"))}"><span class="role-badge ${v.mediaType === "tv" ? "role-mod" : "role-super"}">${escapeHtml(v.mediaType === "tv" ? t("type_tv") : t("type_movie"))}</span></td>
+        <td data-label="${escapeHtml(t("col_vod_streams"))}" class="mono">${(v.customStreams || []).length}</td>
+        <td data-label="${escapeHtml(t("col_status"))}">
           <span class="status-badge ${v.isHidden ? "status-banned" : "status-active"}">
             ${escapeHtml(v.isHidden ? t("status_hidden") : t("status_visible"))}
           </span>
         </td>
-        <td>
+        <td data-label="${escapeHtml(t("col_actions"))}">
           <div class="actions-cell">
             ${isAdmin ? `
               <button type="button" class="btn btn-secondary btn-sm" data-vod-act="edit" data-id="${v.id}">${escapeHtml(t("btn_edit"))}</button>
@@ -329,7 +350,7 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
       btn.addEventListener("click", () => switchSubtab(btn.getAttribute("data-content-tab")));
     });
 
-    // Import catalog JSON into D1 (standalone, zero legacy panel dependency)
+    // Smart Import JSON or M3U into D1 (auto-strips separators, base64 logos, duplicates)
     $("btnImportJson")?.addEventListener("click", () => {
       const inp = $("importJsonFileInput");
       if (inp) {
@@ -345,13 +366,45 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
       if (btn) btn.disabled = true;
       try {
         const text = await file.text();
-        const parsed = JSON.parse(text);
-        const res = await AdminApi.importCatalogJson(parsed);
+        const isM3u = /\.m3u8?$/i.test(file.name) || text.trim().startsWith("#EXTM3U");
+        let res;
+        if (isM3u) {
+          res = await AdminApi.importCatalogM3u(text);
+        } else {
+          const parsed = JSON.parse(text);
+          res = await AdminApi.importCatalogJson(parsed);
+        }
+        const cs = res.cleaningStats || {};
+        const reportEl = $("catalogCleanReport");
+        if (reportEl) {
+          reportEl.classList.remove("hidden");
+          reportEl.textContent = `✓ Imported ${res.importedCategories || 0} categories & ${res.importedChannels || 0} channels — Auto-cleaned: ${cs.removedSeparators || 0} decorative dividers, ${cs.removedDuplicates || 0} duplicates, ${cs.cleanedLogos || 0} base64/invalid logos, ${cs.removedInvalidUrls || 0} broken URLs.`;
+        }
         showToast(t("toast_imported", { cats: res.importedCategories || 0, chs: res.importedChannels || 0 }), "success");
         await loadCategories();
         if (cState.subtab === "channels") await loadChannels();
       } catch (err) {
         showToast(err instanceof SyntaxError ? t("toast_invalid_json") : err.message, "error");
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+
+    // Export full catalog JSON backup
+    $("btnExportCatalog")?.addEventListener("click", async () => {
+      const btn = $("btnExportCatalog");
+      if (btn) btn.disabled = true;
+      try {
+        const res = await AdminApi.exportCatalog();
+        const dateTag = new Date().toISOString().slice(0, 10);
+        downloadJsonFile(`reyzo-catalog-${dateTag}.json`, {
+          exportedAt: res.exportedAt,
+          categories: res.categories || [],
+          channels: res.channels || []
+        });
+        showToast(`✓ Exported ${(res.channels || []).length} channels`, "success");
+      } catch (err) {
+        showToast(err.message, "error");
       } finally {
         if (btn) btn.disabled = false;
       }
@@ -426,7 +479,25 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
       const id = btn.getAttribute("data-id");
       const ch = cState.channels.find((x) => x.id === id);
       if (!ch) return;
-      if (act === "edit") {
+      if (act === "test") {
+        const primaryUrl = ch.sources?.[0]?.url || "";
+        if (!primaryUrl) {
+          showToast("No stream URL found", "error");
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = "...";
+        try {
+          const r = await AdminApi.testUrl(primaryUrl);
+          cState.streamHealth[ch.id] = { ok: !!r.ok, status: r.status || 0, latencyMs: r.latencyMs || 0 };
+          showToast(r.ok ? `✓ ${ch.name}: HTTP ${r.status} (${r.latencyMs}ms)` : `✕ ${ch.name}: ${r.statusText || ("HTTP " + r.status)}`, r.ok ? "success" : "error");
+          renderChannels({ page: cState.chPage, totalPages: cState.chTotalPages, total: cState.channels.length });
+        } catch (err) {
+          showToast(err.message, "error");
+          btn.disabled = false;
+          btn.textContent = `⚡ ${t("btn_test_stream")}`;
+        }
+      } else if (act === "edit") {
         openChannelModal(ch);
       } else if (act === "hide") {
         try {
@@ -547,7 +618,7 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
     bindEvents,
     load() {
       const isAdmin = canAdmin();
-      ["btnImportJson", "btnAddCategory", "btnAddChannel", "btnAddVod"].forEach((id) => {
+      ["btnImportJson", "btnExportCatalog", "btnAddCategory", "btnAddChannel", "btnAddVod"].forEach((id) => {
         const el = $(id);
         if (el) el.classList.toggle("hidden", !isAdmin);
       });

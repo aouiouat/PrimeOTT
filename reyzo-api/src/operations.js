@@ -184,6 +184,121 @@ export async function handleAdminOperationsRoutes(request, env, url, path, helpe
     return jsonResp({ success: true, roomCode: code, disconnectedPeers, reason });
   }
 
+  const roomPartMatch = path.match(/^\/api\/admin\/rooms\/([A-Za-z0-9_-]+)\/participants$/);
+  if (roomPartMatch && request.method === "GET") {
+    const auth = await requireAdmin(request, env, "MODERATOR", helpers);
+    if (auth.error) return auth.error;
+    const code = roomPartMatch[1].toUpperCase().trim();
+    let participants = [];
+    let wsPeers = [];
+    if (env.ROOM_HUB) {
+      try {
+        const regStub = env.ROOM_HUB.get(env.ROOM_HUB.idFromName("__ROOMS_REGISTRY__"));
+        const statsResp = await regStub.fetch("https://internal/internal/rooms/stats");
+        if (statsResp.ok) {
+          const stats = await statsResp.json();
+          const rm = (stats.rooms || []).find(r => r.room_code === code);
+          if (rm && Array.isArray(rm.participants)) participants = rm.participants;
+        }
+      } catch (_) {}
+      try {
+        const roomStub = env.ROOM_HUB.get(env.ROOM_HUB.idFromName("room:" + code));
+        const pResp = await roomStub.fetch("https://internal/internal/ws/peers");
+        if (pResp.ok) {
+          const pj = await pResp.json();
+          wsPeers = Array.isArray(pj.peers) ? pj.peers : [];
+        }
+      } catch (_) {}
+    }
+    return jsonResp({ success: true, roomCode: code, participants, wsPeers });
+  }
+
+  const roomBroadcastMatch = path.match(/^\/api\/admin\/rooms\/([A-Za-z0-9_-]+)\/broadcast$/);
+  if (roomBroadcastMatch && request.method === "POST") {
+    const auth = await requireAdmin(request, env, "MODERATOR", helpers);
+    if (auth.error) return auth.error;
+    const code = roomBroadcastMatch[1].toUpperCase().trim();
+    try {
+      const body = await request.json();
+      const text = (body.text || "").toString().trim().slice(0, 500);
+      if (!text) return jsonResp({ success: false, message: "نص الرسالة مطلوب" }, 400);
+      let delivered = 0;
+      if (env.ROOM_HUB) {
+        const roomStub = env.ROOM_HUB.get(env.ROOM_HUB.idFromName("room:" + code));
+        const r = await roomStub.fetch("https://internal/internal/ws/broadcast", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, senderName: "REYZO Admin" })
+        });
+        if (r.ok) {
+          const j = await r.json();
+          delivered = Number(j.delivered || 0);
+        }
+      }
+      await logAudit(env, auth.user, "ROOM_ADMIN_BROADCAST", "ROOM", code, { text, delivered }, request);
+      return jsonResp({ success: true, roomCode: code, delivered });
+    } catch (e) {
+      return jsonResp({ success: false, message: e.message }, 400);
+    }
+  }
+
+  const roomMuteMatch = path.match(/^\/api\/admin\/rooms\/([A-Za-z0-9_-]+)\/mute-all$/);
+  if (roomMuteMatch && request.method === "POST") {
+    const auth = await requireAdmin(request, env, "MODERATOR", helpers);
+    if (auth.error) return auth.error;
+    const code = roomMuteMatch[1].toUpperCase().trim();
+    let delivered = 0;
+    if (env.ROOM_HUB) {
+      const roomStub = env.ROOM_HUB.get(env.ROOM_HUB.idFromName("room:" + code));
+      const r = await roomStub.fetch("https://internal/internal/ws/mute-all", { method: "POST" });
+      if (r.ok) {
+        const j = await r.json();
+        delivered = Number(j.delivered || 0);
+      }
+    }
+    await logAudit(env, auth.user, "ROOM_MUTE_ALL", "ROOM", code, { delivered }, request);
+    return jsonResp({ success: true, roomCode: code, delivered });
+  }
+
+  const roomKickMatch = path.match(/^\/api\/admin\/rooms\/([A-Za-z0-9_-]+)\/kick$/);
+  if (roomKickMatch && request.method === "POST") {
+    const auth = await requireAdmin(request, env, "MODERATOR", helpers);
+    if (auth.error) return auth.error;
+    const code = roomKickMatch[1].toUpperCase().trim();
+    try {
+      const body = await request.json();
+      const userId = (body.userId || "").toString().trim();
+      const userName = (body.userName || "").toString().trim();
+      const reason = (body.reason || "").toString().trim().slice(0, 200);
+      if (!userId && !userName) {
+        return jsonResp({ success: false, message: "معرّف المستخدم مطلوب" }, 400);
+      }
+      let kickedCount = 0;
+      if (env.ROOM_HUB) {
+        const roomStub = env.ROOM_HUB.get(env.ROOM_HUB.idFromName("room:" + code));
+        const r = await roomStub.fetch("https://internal/internal/ws/kick", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ userId, userName, reason })
+        });
+        if (r.ok) {
+          const j = await r.json();
+          kickedCount = Number(j.kickedCount || 0);
+        }
+        const regStub = env.ROOM_HUB.get(env.ROOM_HUB.idFromName("__ROOMS_REGISTRY__"));
+        await regStub.fetch("https://internal/internal/remove-participant", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code, userId, userName })
+        });
+      }
+      await logAudit(env, auth.user, "ROOM_USER_KICKED", "ROOM", code, { userId, userName, reason, kickedCount }, request);
+      return jsonResp({ success: true, roomCode: code, kickedCount });
+    } catch (e) {
+      return jsonResp({ success: false, message: e.message }, 400);
+    }
+  }
+
   // ==================== 2. IN-APP NOTIFICATIONS MANAGER ====================
   if (path === "/api/admin/notifications" && request.method === "GET") {
     const auth = await requireAdmin(request, env, "MODERATOR", helpers);

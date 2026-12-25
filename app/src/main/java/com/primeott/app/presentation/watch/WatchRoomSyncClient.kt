@@ -36,6 +36,8 @@ class WatchRoomSyncClient(
     private val onPeerPresenceEvent: (String, String, Boolean) -> Unit = { _, _, _ -> },
     private val onForceMuteReceived: () -> Unit = {},
     private val onRoomClosedByHost: (String) -> Unit = {},
+    private val onAdminBroadcastReceived: (String) -> Unit = {},
+    private val onUserKickedReceived: (String) -> Unit = {},
     private val onConnectionStateChanged: (Boolean) -> Unit = {}
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -260,6 +262,17 @@ class WatchRoomSyncClient(
                 "ROOM_CLOSED" -> {
                     val reason = data.optString("reason", "").trim()
                     onRoomClosedByHost(reason)
+                }
+                "ADMIN_BROADCAST" -> {
+                    val text = data.optString("text", "").trim()
+                    if (text.isNotEmpty()) onAdminBroadcastReceived(text)
+                }
+                "USER_KICKED" -> {
+                    val targetId = data.optString("targetUserId", "").trim()
+                    if (targetId.isEmpty() || targetId == localUserId) {
+                        val reason = data.optString("reason", "").trim()
+                        onUserKickedReceived(reason)
+                    }
                 }
             }
         } catch (_: Exception) {}

@@ -25,6 +25,50 @@ const DEFAULT_FEATURE_FLAGS = {
 
 const DEFAULT_TELEGRAM_CHANNEL_URL = "https://t.me/reyzo_official";
 const DEFAULT_SUPPORT_URL = "https://t.me/REYZO_Support";
+const DEFAULT_SUPPORT_EMAIL = "reyzonsupport@gmail.com";
+
+function maskSensitiveUrl(raw) {
+  const s = String(raw || "");
+  if (!s) return "";
+  return s
+    .replace(/([?&](?:password|pass|pwd|token|secret|key|auth)=)[^&\s]+/gi, "$1***")
+    .replace(/(https?:\/\/[^:/@\s]+:)[^@\s]+@/gi, "$1***@");
+}
+
+function sanitizeAuditDetails(details) {
+  if (!details || typeof details !== "object") return {};
+  const SENSITIVE_KEYS = /password|pass|secret|token|xtream_pass|xtream_user|credential|api_key/i;
+  const walk = (v, depth = 0) => {
+    if (depth > 4 || v === null || v === undefined) return v;
+    if (typeof v === "string") return maskSensitiveUrl(v);
+    if (Array.isArray(v)) return v.slice(0, 50).map(item => walk(item, depth + 1));
+    if (typeof v === "object") {
+      const out = {};
+      for (const [k, val] of Object.entries(v)) {
+        if (SENSITIVE_KEYS.test(k)) {
+          out[k] = val ? "***" : "";
+        } else {
+          out[k] = walk(val, depth + 1);
+        }
+      }
+      return out;
+    }
+    return v;
+  };
+  return walk(details, 0);
+}
+
+export function parseReleaseHistory(rawJson) {
+  try {
+    const arr = JSON.parse(rawJson || "[]");
+    if (!Array.isArray(arr)) return [];
+    return arr
+      .filter(x => x && typeof x === "object" && (x.latest_version_name || x.update_url))
+      .slice(0, 5);
+  } catch (_) {
+    return [];
+  }
+}
 
 export function getSuperAdminEmail(env) {
   return (env.SUPER_ADMIN_EMAIL || DEFAULT_SUPER_ADMIN_EMAIL).toString().toLowerCase().trim();
@@ -85,7 +129,7 @@ const DEFAULT_TEXTS = {
   }
 };
 
-export function buildStructuredConfig(cfgMap, updatedAt = 0, updatedBy = "") {
+export function buildStructuredConfig(cfgMap, updatedAt = 0, updatedBy = "", maskSecrets = false) {
   let featureFlags = { ...DEFAULT_FEATURE_FLAGS };
   if (cfgMap.feature_flags) {
     try {
@@ -96,18 +140,29 @@ export function buildStructuredConfig(cfgMap, updatedAt = 0, updatedBy = "") {
     } catch (_) {}
   }
 
+  const hasXtreamPass = !!(cfgMap.xtream_password && cfgMap.xtream_password.length > 0);
+  const hasXtreamUser = !!(cfgMap.xtream_username && cfgMap.xtream_username.length > 0);
+  const announcementEnabled = cfgMap.announcement_enabled !== undefined
+    ? cfgMap.announcement_enabled === "true"
+    : !!(cfgMap.announcement_text || cfgMap.announcement_text_en || cfgMap.announcement_text_fr);
+
   return {
     maintenance_mode: cfgMap.maintenance_mode === "true",
     maintenance_message: cfgMap.maintenance_message || DEFAULT_TEXTS.maintenance.ar,
     maintenance_message_en: cfgMap.maintenance_message_en || DEFAULT_TEXTS.maintenance.en,
     maintenance_message_fr: cfgMap.maintenance_message_fr || DEFAULT_TEXTS.maintenance.fr,
     min_version_code: Math.max(1, parseInt(cfgMap.min_version_code || "1", 10) || 1),
-    latest_version_name: cfgMap.latest_version_name || "2.9.1",
+    latest_version_name: cfgMap.latest_version_name || "3.2.2",
     force_update: cfgMap.force_update === "true",
     update_url: cfgMap.update_url || "https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/latest",
     update_message: cfgMap.update_message || DEFAULT_TEXTS.update.ar,
     update_message_en: cfgMap.update_message_en || DEFAULT_TEXTS.update.en,
     update_message_fr: cfgMap.update_message_fr || DEFAULT_TEXTS.update.fr,
+    changelog_ar: cfgMap.changelog_ar || "",
+    changelog_en: cfgMap.changelog_en || "",
+    changelog_fr: cfgMap.changelog_fr || "",
+    release_history: parseReleaseHistory(cfgMap.release_history_json),
+    announcement_enabled: announcementEnabled,
     announcement_text: cfgMap.announcement_text || "",
     announcement_text_en: cfgMap.announcement_text_en || "",
     announcement_text_fr: cfgMap.announcement_text_fr || "",
@@ -118,10 +173,12 @@ export function buildStructuredConfig(cfgMap, updatedAt = 0, updatedBy = "") {
     banner_title: cfgMap.banner_title || "REYZO Cinema & Live",
     banner_stream_id: cfgMap.banner_stream_id || "6171",
     xtream_host: cfgMap.xtream_host || "",
-    xtream_username: cfgMap.xtream_username || "",
-    xtream_password: cfgMap.xtream_password || "",
+    xtream_username: maskSecrets ? "" : (cfgMap.xtream_username || ""),
+    xtream_password: maskSecrets ? "" : (cfgMap.xtream_password || ""),
+    has_xtream_credentials: hasXtreamUser || hasXtreamPass,
     telegram_channel_url: cfgMap.telegram_channel_url || DEFAULT_TELEGRAM_CHANNEL_URL,
     support_url: cfgMap.support_url || DEFAULT_SUPPORT_URL,
+    support_email: cfgMap.support_email || DEFAULT_SUPPORT_EMAIL,
     feature_flags: featureFlags,
     updated_at: updatedAt,
     updated_by: updatedBy
@@ -142,11 +199,18 @@ export function resolveLocalizedConfig(cfg, rawLang = "ar") {
       ? (cfg.update_message_fr || DEFAULT_TEXTS.update.fr)
       : (cfg.update_message || DEFAULT_TEXTS.update.ar);
 
-  const annText = lang === "en"
+  const changelog = lang === "en"
+    ? (cfg.changelog_en || cfg.changelog_ar || "")
+    : lang === "fr"
+      ? (cfg.changelog_fr || cfg.changelog_ar || "")
+      : (cfg.changelog_ar || "");
+
+  const rawAnnText = lang === "en"
     ? (cfg.announcement_text_en || cfg.announcement_text || "")
     : lang === "fr"
       ? (cfg.announcement_text_fr || cfg.announcement_text || "")
       : (cfg.announcement_text || "");
+  const annText = cfg.announcement_enabled ? rawAnnText : "";
 
   return {
     maintenance: {
@@ -168,16 +232,24 @@ export function resolveLocalizedConfig(cfg, rawLang = "ar") {
         ar: cfg.update_message || DEFAULT_TEXTS.update.ar,
         en: cfg.update_message_en || DEFAULT_TEXTS.update.en,
         fr: cfg.update_message_fr || DEFAULT_TEXTS.update.fr
+      },
+      changelog,
+      changelogs: {
+        ar: cfg.changelog_ar || "",
+        en: cfg.changelog_en || "",
+        fr: cfg.changelog_fr || ""
       }
     },
+    announcement_enabled: !!cfg.announcement_enabled,
     announcement_text: annText,
     announcements: {
-      ar: cfg.announcement_text || "",
-      en: cfg.announcement_text_en || "",
-      fr: cfg.announcement_text_fr || ""
+      ar: cfg.announcement_enabled ? (cfg.announcement_text || "") : "",
+      en: cfg.announcement_enabled ? (cfg.announcement_text_en || "") : "",
+      fr: cfg.announcement_enabled ? (cfg.announcement_text_fr || "") : ""
     },
     telegram_channel_url: cfg.telegram_channel_url || DEFAULT_TELEGRAM_CHANNEL_URL,
     support_url: cfg.support_url || DEFAULT_SUPPORT_URL,
+    support_email: cfg.support_email || DEFAULT_SUPPORT_EMAIL,
     feature_flags: cfg.feature_flags,
     updated_at: cfg.updated_at || 0
   };
@@ -186,6 +258,7 @@ export function resolveLocalizedConfig(cfg, rawLang = "ar") {
 export async function logAudit(env, adminUser, action, targetType, targetId, details, request) {
   try {
     const ip = request ? (request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For") || "") : "";
+    const safeDetails = sanitizeAuditDetails(details || {});
     await env.DB.prepare(
       `INSERT INTO audit_logs (admin_id, admin_email, admin_role, action, target_type, target_id, details_json, ip_address, created_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
@@ -196,7 +269,7 @@ export async function logAudit(env, adminUser, action, targetType, targetId, det
       action,
       targetType || "",
       String(targetId || ""),
-      JSON.stringify(details || {}),
+      JSON.stringify(safeDetails),
       ip.slice(0, 64),
       Date.now()
     ).run();
@@ -251,7 +324,7 @@ export async function handlePublicAppConfig(request, env, helpers) {
   const url = new URL(request.url);
   const lang = (url.searchParams.get("lang") || "ar").toLowerCase().slice(0, 2);
   const { map, latestUpdatedAt, latestUpdatedBy } = await loadAppConfigMap(env.DB);
-  const cfg = buildStructuredConfig(map, latestUpdatedAt, latestUpdatedBy);
+  const cfg = buildStructuredConfig(map, latestUpdatedAt, latestUpdatedBy, false);
   const localized = resolveLocalizedConfig(cfg, lang);
 
   return jsonResp({
@@ -266,6 +339,7 @@ export async function handlePublicAppConfig(request, env, helpers) {
     ad_url: cfg.ad_url || "https://www.google.com",
     telegram_channel_url: localized.telegram_channel_url,
     support_url: localized.support_url,
+    support_email: localized.support_email,
     remote_config: {
       ads_enabled: cfg.ads_enabled,
       ad_seconds: cfg.ad_seconds,
@@ -275,6 +349,7 @@ export async function handlePublicAppConfig(request, env, helpers) {
     },
     maintenance: localized.maintenance,
     update: localized.update,
+    announcement_enabled: localized.announcement_enabled,
     announcement_text: localized.announcement_text,
     announcements: localized.announcements,
     feature_flags: localized.feature_flags,
@@ -444,8 +519,9 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
     const now = Date.now();
     const dayAgo = now - 24 * 3600 * 1000;
     const weekAgo = now - 7 * 24 * 3600 * 1000;
+    const twoWeeksAgo = now - 14 * 24 * 3600 * 1000;
 
-    const [userCounts, configData, auditRes] = await Promise.all([
+    const [userCounts, dailySignupsRes, tableCountsRes, configData, auditRes] = await Promise.all([
       env.DB.prepare(`
         SELECT
           COUNT(*) AS total,
@@ -454,23 +530,56 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
           SUM(CASE WHEN role = 'MODERATOR' THEN 1 ELSE 0 END) AS moderators,
           SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS new24h,
           SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS new7d,
-          SUM(CASE WHEN last_login_at >= ? THEN 1 ELSE 0 END) AS active24h
+          SUM(CASE WHEN last_login_at >= ? THEN 1 ELSE 0 END) AS active24h,
+          SUM(CASE WHEN LENGTH(COALESCE(google_sub, '')) > 0 AND has_password = 1 THEN 1 ELSE 0 END) AS authBoth,
+          SUM(CASE WHEN LENGTH(COALESCE(google_sub, '')) > 0 AND has_password = 0 THEN 1 ELSE 0 END) AS authGoogleOnly,
+          SUM(CASE WHEN LENGTH(COALESCE(google_sub, '')) = 0 THEN 1 ELSE 0 END) AS authPasswordOnly
         FROM users
       `).bind(dayAgo, weekAgo, dayAgo).first(),
+      env.DB.prepare(`SELECT created_at FROM users WHERE created_at >= ? ORDER BY created_at ASC`).bind(twoWeeksAgo).all(),
+      env.DB.prepare(`
+        SELECT
+          (SELECT COUNT(*) FROM live_categories) AS categories,
+          (SELECT COUNT(*) FROM live_channels) AS channels,
+          (SELECT COUNT(*) FROM live_channels WHERE is_broken = 1) AS brokenChannels,
+          (SELECT COUNT(*) FROM notifications) AS notifications,
+          (SELECT COUNT(*) FROM audit_logs) AS auditLogs
+      `).first().catch(() => ({ categories: 0, channels: 0, brokenChannels: 0, notifications: 0, auditLogs: 0 })),
       loadAppConfigMap(env.DB),
       env.DB.prepare(
         "SELECT id, admin_email, admin_role, action, target_type, target_id, details_json, ip_address, created_at FROM audit_logs ORDER BY created_at DESC LIMIT 8"
       ).all()
     ]);
 
+    // Build 14-day signup time series
+    const dayMap = new Map();
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date(now - i * 86400000);
+      const iso = d.toISOString().slice(0, 10);
+      dayMap.set(iso, { date: iso, label: iso.slice(5), count: 0 });
+    }
+    for (const row of (dailySignupsRes.results || [])) {
+      const ts = Number(row.created_at || 0);
+      if (ts > 0) {
+        const iso = new Date(ts).toISOString().slice(0, 10);
+        if (dayMap.has(iso)) dayMap.get(iso).count += 1;
+      }
+    }
+    const usersByDay = Array.from(dayMap.values());
+
     let presenceStats = { onlineCount: 0, onlineUsers: [] };
     let roomsStats = { activeCount: 0, totalViewers: 0, rooms: [] };
+    let usageCounters = { day: new Date().toISOString().slice(0, 10), workersRequests: 0, d1ApproxQueries: 0 };
 
     if (env.ROOM_HUB) {
       try {
         const pStub = env.ROOM_HUB.get(env.ROOM_HUB.idFromName("__PRESENCE_HUB__"));
-        const pResp = await pStub.fetch("https://internal/internal/presence/stats");
+        const [pResp, uResp] = await Promise.all([
+          pStub.fetch("https://internal/internal/presence/stats"),
+          pStub.fetch("https://internal/internal/usage/stats")
+        ]);
         if (pResp.ok) presenceStats = await pResp.json();
+        if (uResp.ok) usageCounters = await uResp.json();
       } catch (_) {}
 
       try {
@@ -480,7 +589,28 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
       } catch (_) {}
     }
 
-    const cfg = buildStructuredConfig(configData.map, configData.latestUpdatedAt, configData.latestUpdatedBy);
+    const activeRoomsList = Array.isArray(roomsStats.rooms) ? roomsStats.rooms : [];
+    const liveRoomsCount = activeRoomsList.filter(rm => (rm.content_type || "").toUpperCase() === "LIVE").length;
+    const vodRoomsCount = activeRoomsList.length - liveRoomsCount;
+
+    // Cloudflare free-tier daily quota estimates (100k Workers req/day, 100k KV reads/day, 5M D1 rows read/day)
+    const workersLimit = 100000;
+    const kvLimit = 100000;
+    const d1ReadsLimit = 5000000;
+    const d1WritesLimit = 100000;
+    const totalDbRows = Number(userCounts?.total || 0) + Number(tableCountsRes?.channels || 0) + Number(tableCountsRes?.categories || 0) + Number(tableCountsRes?.notifications || 0) + Number(tableCountsRes?.auditLogs || 0);
+    const workersUsed = Number(usageCounters.workersRequests || 0);
+    const d1QueriesUsed = Number(usageCounters.d1ApproxQueries || 0);
+    const d1EstReads = d1QueriesUsed * Math.max(8, Math.min(80, Math.ceil(totalDbRows / 10)));
+    const d1EstWrites = Math.round(d1QueriesUsed * 0.15);
+
+    const workersPct = Math.min(100, Math.round((workersUsed / workersLimit) * 1000) / 10);
+    const kvPct = 0; // 100% Zero-KV architecture!
+    const d1ReadPct = Math.min(100, Math.round((d1EstReads / d1ReadsLimit) * 1000) / 10);
+    const d1WritePct = Math.min(100, Math.round((d1EstWrites / d1WritesLimit) * 1000) / 10);
+    const maxPct = Math.max(workersPct, kvPct, d1ReadPct, d1WritePct);
+
+    const cfg = buildStructuredConfig(configData.map, configData.latestUpdatedAt, configData.latestUpdatedBy, true);
 
     return jsonResp({
       success: true,
@@ -501,14 +631,53 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
       rooms: {
         activeCount: Number(roomsStats.activeCount || 0),
         totalViewers: Number(roomsStats.totalViewers || 0),
-        rooms: Array.isArray(roomsStats.rooms) ? roomsStats.rooms : []
+        liveCount: liveRoomsCount,
+        vodCount: vodRoomsCount,
+        rooms: activeRoomsList
+      },
+      content: {
+        categories: Number(tableCountsRes?.categories || 0),
+        channels: Number(tableCountsRes?.channels || 0),
+        brokenChannels: Number(tableCountsRes?.brokenChannels || 0),
+        notifications: Number(tableCountsRes?.notifications || 0)
+      },
+      charts: {
+        usersByDay,
+        authBreakdown: {
+          googleOnly: Number(userCounts?.authGoogleOnly || 0),
+          passwordOnly: Number(userCounts?.authPasswordOnly || 0),
+          both: Number(userCounts?.authBoth || 0)
+        },
+        roomTypes: {
+          live: liveRoomsCount,
+          vod: vodRoomsCount
+        }
+      },
+      usage: {
+        day: usageCounters.day || new Date().toISOString().slice(0, 10),
+        zeroKv: true,
+        alert70: maxPct >= 70,
+        maxPct,
+        workers: { used: workersUsed, limit: workersLimit, pct: workersPct },
+        kv: { used: 0, limit: kvLimit, pct: 0 },
+        d1: {
+          totalRows: totalDbRows,
+          estReads: d1EstReads,
+          readsLimit: d1ReadsLimit,
+          readsPct: d1ReadPct,
+          estWrites: d1EstWrites,
+          writesLimit: d1WritesLimit,
+          writesPct: d1WritePct
+        }
       },
       config: {
         maintenanceMode: cfg.maintenance_mode,
         forceUpdate: cfg.force_update,
         minVersionCode: cfg.min_version_code,
         latestVersionName: cfg.latest_version_name,
-        adsEnabled: cfg.ads_enabled
+        updateUrl: cfg.update_url,
+        adsEnabled: cfg.ads_enabled,
+        announcementEnabled: cfg.announcement_enabled
       },
       recentAuditLogs: (auditRes.results || []).map(r => ({
         id: r.id,
@@ -525,6 +694,29 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
   }
 
   // ==================== 3. USERS MANAGEMENT (/api/admin/users*) ====================
+  if (path === "/api/admin/users/export" && request.method === "GET") {
+    const auth = await requireAdmin(request, env, "ADMIN", helpers);
+    if (auth.error) return auth.error;
+
+    const rows = await env.DB.prepare(
+      `SELECT id, email, username, full_name, role, is_banned, ban_reason, banned_at,
+              has_password, google_sub, avatar, photo_uri,
+              CASE WHEN LENGTH(avatar_b64) > 0 THEN 1 ELSE 0 END AS has_avatar_b64,
+              app_lang, created_at, updated_at, last_login_at
+       FROM users
+       ORDER BY created_at DESC
+       LIMIT 2000`
+    ).all();
+
+    await logAudit(env, auth.user, "USERS_EXPORTED", "USER", "bulk", { count: (rows.results || []).length }, request);
+    return jsonResp({
+      success: true,
+      exportedAt: Date.now(),
+      count: (rows.results || []).length,
+      users: (rows.results || []).map(toAdminUserSummary)
+    });
+  }
+
   if (path === "/api/admin/users" && request.method === "GET") {
     const auth = await requireAdmin(request, env, "MODERATOR", helpers);
     if (auth.error) return auth.error;
@@ -636,16 +828,27 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
       if (auth.error) return auth.error;
       const target = await env.DB.prepare("SELECT * FROM users WHERE id = ?").bind(targetId).first();
       if (!target) return jsonResp({ success: false, message: "المستخدم غير موجود" }, 404);
-      const friendsCount = await env.DB.prepare(
-        "SELECT COUNT(*) AS cnt FROM friendships WHERE user_key = ?"
-      ).bind(target.username).first();
+      const [friendsCount, userAudits] = await Promise.all([
+        env.DB.prepare("SELECT COUNT(*) AS cnt FROM friendships WHERE user_key = ?").bind(target.username).first(),
+        env.DB.prepare(
+          "SELECT id, admin_email, admin_role, action, details_json, created_at FROM audit_logs WHERE target_type = 'USER' AND target_id = ? ORDER BY created_at DESC LIMIT 10"
+        ).bind(String(target.id)).all()
+      ]);
 
       return jsonResp({
         success: true,
         user: {
           ...toAdminUserSummary(target),
           avatarBase64: target.avatar_b64 || "",
-          friendsCount: Number(friendsCount?.cnt || 0)
+          friendsCount: Number(friendsCount?.cnt || 0),
+          recentAuditLogs: (userAudits.results || []).map(r => ({
+            id: r.id,
+            adminEmail: r.admin_email,
+            adminRole: r.admin_role,
+            action: r.action,
+            details: (() => { try { return JSON.parse(r.details_json || "{}"); } catch (_) { return {}; } })(),
+            createdAt: r.created_at
+          }))
         }
       });
     }
@@ -814,7 +1017,7 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
     const { map, latestUpdatedAt, latestUpdatedBy } = await loadAppConfigMap(env.DB);
     return jsonResp({
       success: true,
-      config: buildStructuredConfig(map, latestUpdatedAt, latestUpdatedBy)
+      config: buildStructuredConfig(map, latestUpdatedAt, latestUpdatedBy, true)
     });
   }
 
@@ -826,6 +1029,8 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
       const body = await request.json();
       const now = Date.now();
       const actor = auth.user.email;
+      const existingData = await loadAppConfigMap(env.DB);
+      const existingMap = existingData.map || {};
       const updates = [];
       const changedKeys = [];
 
@@ -851,6 +1056,10 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
       if (body.update_message !== undefined) setKey("update_message", body.update_message.toString().trim().slice(0, 500));
       if (body.update_message_en !== undefined) setKey("update_message_en", body.update_message_en.toString().trim().slice(0, 500));
       if (body.update_message_fr !== undefined) setKey("update_message_fr", body.update_message_fr.toString().trim().slice(0, 500));
+      if (body.changelog_ar !== undefined) setKey("changelog_ar", body.changelog_ar.toString().trim().slice(0, 1000));
+      if (body.changelog_en !== undefined) setKey("changelog_en", body.changelog_en.toString().trim().slice(0, 1000));
+      if (body.changelog_fr !== undefined) setKey("changelog_fr", body.changelog_fr.toString().trim().slice(0, 1000));
+      if (body.announcement_enabled !== undefined) setKey("announcement_enabled", body.announcement_enabled ? "true" : "false");
       if (body.announcement_text !== undefined) setKey("announcement_text", body.announcement_text.toString().trim().slice(0, 500));
       if (body.announcement_text_en !== undefined) setKey("announcement_text_en", body.announcement_text_en.toString().trim().slice(0, 500));
       if (body.announcement_text_fr !== undefined) setKey("announcement_text_fr", body.announcement_text_fr.toString().trim().slice(0, 500));
@@ -861,10 +1070,21 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
       if (body.banner_title !== undefined) setKey("banner_title", body.banner_title.toString().trim().slice(0, 150));
       if (body.banner_stream_id !== undefined) setKey("banner_stream_id", body.banner_stream_id.toString().trim().slice(0, 60));
       if (body.xtream_host !== undefined) setKey("xtream_host", body.xtream_host.toString().trim().slice(0, 300));
-      if (body.xtream_username !== undefined) setKey("xtream_username", body.xtream_username.toString().trim().slice(0, 120));
-      if (body.xtream_password !== undefined) setKey("xtream_password", body.xtream_password.toString().trim().slice(0, 120));
+      // Only update Xtream credentials if explicitly submitted (never wipe on masked GET roundtrip)
+      if (body.clear_xtream_credentials === true) {
+        setKey("xtream_username", "");
+        setKey("xtream_password", "");
+      } else {
+        if (body.xtream_username && body.xtream_username.toString().trim()) {
+          setKey("xtream_username", body.xtream_username.toString().trim().slice(0, 120));
+        }
+        if (body.xtream_password && body.xtream_password.toString().trim()) {
+          setKey("xtream_password", body.xtream_password.toString().trim().slice(0, 120));
+        }
+      }
       if (body.telegram_channel_url !== undefined) setKey("telegram_channel_url", body.telegram_channel_url.toString().trim().slice(0, 500));
       if (body.support_url !== undefined) setKey("support_url", body.support_url.toString().trim().slice(0, 500));
+      if (body.support_email !== undefined) setKey("support_email", body.support_email.toString().trim().slice(0, 160));
 
       if (body.feature_flags && typeof body.feature_flags === "object") {
         const cleanFlags = {
@@ -876,18 +1096,198 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
         setKey("feature_flags", JSON.stringify(cleanFlags));
       }
 
+      // Auto-record Release History (last 5 unique releases) whenever version/URL changes
+      const nextVer = (body.latest_version_name !== undefined ? body.latest_version_name.toString().trim() : (existingMap.latest_version_name || "")).slice(0, 40);
+      const nextCode = body.min_version_code !== undefined ? Math.max(1, parseInt(body.min_version_code, 10) || 1) : (parseInt(existingMap.min_version_code || "1", 10) || 1);
+      const nextUrl = (body.update_url !== undefined ? body.update_url.toString().trim() : (existingMap.update_url || "")).slice(0, 500);
+      const releaseTouched = body.latest_version_name !== undefined || body.update_url !== undefined || body.min_version_code !== undefined || body.changelog_ar !== undefined;
+      if (releaseTouched && nextVer && nextUrl) {
+        const hist = parseReleaseHistory(existingMap.release_history_json);
+        const entry = {
+          id: "rel_" + now,
+          latest_version_name: nextVer,
+          min_version_code: nextCode,
+          update_url: nextUrl,
+          changelog_ar: (body.changelog_ar !== undefined ? body.changelog_ar.toString().trim() : (existingMap.changelog_ar || "")).slice(0, 1000),
+          changelog_en: (body.changelog_en !== undefined ? body.changelog_en.toString().trim() : (existingMap.changelog_en || "")).slice(0, 1000),
+          changelog_fr: (body.changelog_fr !== undefined ? body.changelog_fr.toString().trim() : (existingMap.changelog_fr || "")).slice(0, 1000),
+          saved_at: now,
+          saved_by: actor
+        };
+        const deduped = [entry, ...hist.filter(h => !(h.latest_version_name === nextVer && Number(h.min_version_code) === nextCode))].slice(0, 5);
+        setKey("release_history_json", JSON.stringify(deduped));
+      }
+
       if (updates.length > 0) {
         await env.DB.batch(updates);
-        await logAudit(env, auth.user, "CONFIG_UPDATED", "APP_CONFIG", "global", { changedKeys }, request);
+        const safeChangedKeys = changedKeys.filter(k => k !== "release_history_json");
+        await logAudit(env, auth.user, "CONFIG_UPDATED", "APP_CONFIG", "global", {
+          changedKeys: safeChangedKeys,
+          maintenance_mode: body.maintenance_mode,
+          force_update: body.force_update,
+          latest_version_name: body.latest_version_name
+        }, request);
       }
 
       const { map, latestUpdatedAt, latestUpdatedBy } = await loadAppConfigMap(env.DB);
       return jsonResp({
         success: true,
-        config: buildStructuredConfig(map, latestUpdatedAt, latestUpdatedBy)
+        config: buildStructuredConfig(map, latestUpdatedAt, latestUpdatedBy, true)
       });
     } catch (e) {
       return jsonResp({ success: false, message: e.message }, 400);
+    }
+  }
+
+  // ==================== 4b. RELEASE HISTORY ROLLBACK (/api/admin/releases/rollback) ====================
+  if (path === "/api/admin/releases/rollback" && request.method === "POST") {
+    const auth = await requireAdmin(request, env, "ADMIN", helpers);
+    if (auth.error) return auth.error;
+    try {
+      const body = await request.json();
+      const releaseId = (body.releaseId || "").toString().trim();
+      const existingData = await loadAppConfigMap(env.DB);
+      const hist = parseReleaseHistory(existingData.map.release_history_json);
+      const target = hist.find(h => h.id === releaseId) || (Number.isInteger(body.index) ? hist[body.index] : null);
+      if (!target) {
+        return jsonResp({ success: false, message: "الإصدار غير موجود في السجل" }, 404);
+      }
+
+      const now = Date.now();
+      const actor = auth.user.email;
+      const setStmt = (k, v) => env.DB.prepare(
+        `INSERT INTO app_config (key, value, updated_at, updated_by)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`
+      ).bind(k, String(v), now, actor);
+
+      await env.DB.batch([
+        setStmt("latest_version_name", target.latest_version_name),
+        setStmt("min_version_code", target.min_version_code || 1),
+        setStmt("update_url", target.update_url),
+        setStmt("changelog_ar", target.changelog_ar || ""),
+        setStmt("changelog_en", target.changelog_en || ""),
+        setStmt("changelog_fr", target.changelog_fr || "")
+      ]);
+
+      await logAudit(env, auth.user, "RELEASE_ROLLBACK", "APP_CONFIG", target.latest_version_name, {
+        latest_version_name: target.latest_version_name,
+        min_version_code: target.min_version_code,
+        update_url: target.update_url
+      }, request);
+
+      const { map, latestUpdatedAt, latestUpdatedBy } = await loadAppConfigMap(env.DB);
+      return jsonResp({
+        success: true,
+        rolledBackTo: target,
+        config: buildStructuredConfig(map, latestUpdatedAt, latestUpdatedBy, true)
+      });
+    } catch (e) {
+      return jsonResp({ success: false, message: e.message }, 400);
+    }
+  }
+
+  // ==================== 4c. ADMIN TOOLS: GITHUB LATEST RELEASE & URL/STREAM TESTER ====================
+  if (path === "/api/admin/tools/latest-github-release" && request.method === "GET") {
+    const auth = await requireAdmin(request, env, "MODERATOR", helpers);
+    if (auth.error) return auth.error;
+    try {
+      const repo = "makhloufadel2002-dotcom/PrimeOTT";
+      const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+        headers: {
+          "User-Agent": "REYZO-Admin/3.3",
+          "Accept": "application/vnd.github+json"
+        }
+      });
+      if (!r.ok) {
+        return jsonResp({ success: false, message: `GitHub API HTTP ${r.status}` }, 502);
+      }
+      const rel = await r.json();
+      const tag = String(rel.tag_name || "").trim();
+      const versionName = tag.replace(/^v/i, "");
+      let apkUrl = "";
+      if (Array.isArray(rel.assets)) {
+        const apkAsset = rel.assets.find(a => (a.name || "").toLowerCase().endsWith(".apk"));
+        if (apkAsset && apkAsset.browser_download_url) apkUrl = apkAsset.browser_download_url;
+      }
+      if (!apkUrl && tag) {
+        const bodyText = String(rel.body || "");
+        const directMatch = bodyText.match(/https:\/\/github\.com\/[^\s)]+\.apk/i);
+        apkUrl = directMatch ? directMatch[0] : `https://github.com/${repo}/raw/${tag}/REYZO-${tag}.apk`;
+      }
+      // Try extracting versionCode hint from release body if mentioned (e.g., versionCode = 28 or versionCode 28)
+      const vcMatch = String(rel.body || "").match(/versionCode\s*[:=]?\s*(\d+)/i);
+      const suggestedVersionCode = vcMatch ? parseInt(vcMatch[1], 10) : null;
+
+      return jsonResp({
+        success: true,
+        tag,
+        versionName,
+        apkUrl,
+        suggestedVersionCode,
+        publishedAt: rel.published_at || "",
+        htmlUrl: rel.html_url || `https://github.com/${repo}/releases/latest`,
+        notes: String(rel.body || "").slice(0, 1200)
+      });
+    } catch (e) {
+      return jsonResp({ success: false, message: e.message }, 502);
+    }
+  }
+
+  if (path === "/api/admin/tools/test-url" && request.method === "POST") {
+    const auth = await requireAdmin(request, env, "MODERATOR", helpers);
+    if (auth.error) return auth.error;
+    try {
+      const body = await request.json();
+      const targetUrl = (body.url || "").toString().trim();
+      if (!targetUrl.startsWith("http://") && !targetUrl.startsWith("https://")) {
+        return jsonResp({ success: false, ok: false, message: "رابط غير صالح (يجب أن يبدأ بـ http:// أو https://)" }, 400);
+      }
+      const started = Date.now();
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6500);
+      let resp;
+      try {
+        resp = await fetch(targetUrl, {
+          method: "HEAD",
+          redirect: "follow",
+          signal: controller.signal,
+          headers: { "User-Agent": "IPTVSmartersPlayer" }
+        });
+        // Some HLS servers reject HEAD with 405/403/501 — retry lightweight GET with Range
+        if (!resp.ok && (resp.status === 405 || resp.status === 403 || resp.status === 501)) {
+          resp = await fetch(targetUrl, {
+            method: "GET",
+            redirect: "follow",
+            signal: controller.signal,
+            headers: { "User-Agent": "IPTVSmartersPlayer", "Range": "bytes=0-1023" }
+          });
+        }
+      } finally {
+        clearTimeout(timer);
+      }
+      const latencyMs = Date.now() - started;
+      const contentLength = parseInt(resp.headers.get("content-length") || "0", 10) || 0;
+      const contentType = resp.headers.get("content-type") || "";
+      return jsonResp({
+        success: true,
+        ok: resp.ok || resp.status === 206,
+        status: resp.status,
+        statusText: resp.statusText || "",
+        latencyMs,
+        contentType,
+        contentLength,
+        sizeMB: contentLength > 0 ? Math.round((contentLength / (1024 * 1024)) * 100) / 100 : null,
+        finalUrl: maskSensitiveUrl(resp.url || targetUrl)
+      });
+    } catch (e) {
+      return jsonResp({
+        success: true,
+        ok: false,
+        status: 0,
+        statusText: e.name === "AbortError" ? "TIMEOUT" : (e.message || "NETWORK_ERROR"),
+        latencyMs: 6500
+      });
     }
   }
 
@@ -927,7 +1327,7 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
         action: r.action,
         targetType: r.target_type,
         targetId: r.target_id,
-        details: (() => { try { return JSON.parse(r.details_json || "{}"); } catch (_) { return {}; } })(),
+        details: (() => { try { return sanitizeAuditDetails(JSON.parse(r.details_json || "{}")); } catch (_) { return {}; } })(),
         ipAddress: r.ip_address,
         createdAt: r.created_at
       }))

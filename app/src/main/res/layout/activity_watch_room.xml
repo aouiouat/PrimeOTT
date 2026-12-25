@@ -606,6 +606,7 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
+            android:minHeight="140dp"
             android:background="@drawable/wt_bg_sheet"
             android:orientation="vertical"
             android:paddingTop="8dp">
@@ -699,6 +700,7 @@
                 android:id="@+id/chatComposerBar"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:minHeight="60dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingHorizontal="12dp"

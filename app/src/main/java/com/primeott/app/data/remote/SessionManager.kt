@@ -36,9 +36,11 @@ object SessionManager {
     var REMOTE_UPDATE_VERSION = 3
     var REMOTE_UPDATE_URL = ""
     var REMOTE_UPDATE_MSG = ""
+    var REMOTE_UPDATE_CHANGELOG = ""
     var LIVEKIT_URL = ""
     var TELEGRAM_CHANNEL_URL = "https://t.me/reyzo_official"
     var SUPPORT_URL = "https://t.me/REYZO_Support"
+    var SUPPORT_EMAIL = "reyzonsupport@gmail.com"
 
     // Remote Admin Control (synced from reyzo-api /api/app/config)
     var MAINTENANCE_MODE = false
@@ -70,6 +72,7 @@ object SessionManager {
             LATEST_VERSION_NAME = u.optString("latest_version_name", "")
             REMOTE_UPDATE_URL = u.optString("url", "")
             REMOTE_UPDATE_MSG = u.optString("message", "")
+            REMOTE_UPDATE_CHANGELOG = u.optString("changelog", "").trim()
         }
         if (root.has("announcement_text")) {
             ANNOUNCEMENT_TEXT = root.optString("announcement_text", "")
@@ -81,6 +84,10 @@ object SessionManager {
         val sup = root.optString("support_url", "").trim()
         if (sup.startsWith("http://") || sup.startsWith("https://")) {
             SUPPORT_URL = sup
+        }
+        val supEmail = root.optString("support_email", "").trim()
+        if (supEmail.contains("@")) {
+            SUPPORT_EMAIL = supEmail
         }
         root.optJSONObject("feature_flags")?.let { ff ->
             WATCH_TOGETHER_ENABLED = ff.optBoolean("watch_together_enabled", true)

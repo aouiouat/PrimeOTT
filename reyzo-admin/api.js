@@ -70,6 +70,9 @@ export const AdminApi = {
     return apiRequest(`/api/admin/users?${qs.toString()}`);
   },
 
+  getUserDetails: (id) => apiRequest(`/api/admin/users/${id}`),
+  exportUsers: () => apiRequest("/api/admin/users/export"),
+
   updateUser: (id, payload) =>
     apiRequest(`/api/admin/users/${id}`, { method: "PATCH", body: payload }),
 
@@ -87,12 +90,20 @@ export const AdminApi = {
   saveConfig: (payload) =>
     apiRequest("/api/admin/config", { method: "PUT", body: payload }),
 
+  rollbackRelease: (releaseId) =>
+    apiRequest("/api/admin/releases/rollback", { method: "POST", body: { releaseId } }),
+
+  latestGithubRelease: () => apiRequest("/api/admin/tools/latest-github-release"),
+
+  testUrl: (url) =>
+    apiRequest("/api/admin/tools/test-url", { method: "POST", body: { url } }),
+
   listAuditLogs: ({ action = "", page = 1, limit = 30 } = {}) => {
     const qs = new URLSearchParams({ action, page: String(page), limit: String(limit) });
     return apiRequest(`/api/admin/audit-logs?${qs.toString()}`);
   },
 
-  // Phase 2: Content Management (Categories, Channels, Import, VOD Overrides)
+  // Phase 2: Content Management (Categories, Channels, Import/Export, VOD Overrides)
   listCategories: () => apiRequest("/api/admin/categories"),
   createCategory: (payload) => apiRequest("/api/admin/categories", { method: "POST", body: payload }),
   updateCategory: (id, payload) => apiRequest(`/api/admin/categories/${encodeURIComponent(id)}`, { method: "PATCH", body: payload }),
@@ -108,6 +119,8 @@ export const AdminApi = {
   deleteChannel: (id) => apiRequest(`/api/admin/channels/${encodeURIComponent(id)}`, { method: "DELETE" }),
 
   importCatalogJson: (payload) => apiRequest("/api/admin/catalog/import-json", { method: "POST", body: payload }),
+  importCatalogM3u: (m3uText) => apiRequest("/api/admin/catalog/import-m3u", { method: "POST", body: { m3uText } }),
+  exportCatalog: () => apiRequest("/api/admin/catalog/export"),
 
   listVodOverrides: ({ q = "", media_type = "ALL" } = {}) => {
     const qs = new URLSearchParams({ q, media_type });
@@ -119,6 +132,16 @@ export const AdminApi = {
 
   // Phase 3: Active Watch Rooms & In-App Notifications
   listRooms: () => apiRequest("/api/admin/rooms"),
+  getRoomParticipants: (code) => apiRequest(`/api/admin/rooms/${encodeURIComponent(code)}/participants`),
+  broadcastRoomMessage: (code, text) =>
+    apiRequest(`/api/admin/rooms/${encodeURIComponent(code)}/broadcast`, { method: "POST", body: { text } }),
+  muteAllRoom: (code) =>
+    apiRequest(`/api/admin/rooms/${encodeURIComponent(code)}/mute-all`, { method: "POST" }),
+  kickRoomUser: (code, { userId = "", userName = "", reason = "" } = {}) =>
+    apiRequest(`/api/admin/rooms/${encodeURIComponent(code)}/kick`, {
+      method: "POST",
+      body: { userId, userName, reason }
+    }),
   forceCloseRoom: (code, reason = "") =>
     apiRequest(`/api/admin/rooms/${encodeURIComponent(code)}/close`, {
       method: "POST",

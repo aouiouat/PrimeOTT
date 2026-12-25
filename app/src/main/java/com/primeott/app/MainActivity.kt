@@ -310,9 +310,11 @@ class MainActivity : AppCompatActivity() {
                 activeGateType = "UPDATE"
                 isUpdateDialogShowing = true
                 val verLabel = sm.LATEST_VERSION_NAME.ifBlank { "v${BuildConfig.VERSION_NAME}" }
-                val msg = sm.REMOTE_UPDATE_MSG.ifBlank {
+                val baseMsg = sm.REMOTE_UPDATE_MSG.ifBlank {
                     getString(R.string.gate_update_default_msg, verLabel)
                 }
+                val changelog = sm.REMOTE_UPDATE_CHANGELOG.trim()
+                val msg = if (changelog.isNotEmpty()) "$baseMsg\n\n$changelog" else baseMsg
                 val updateUrl = sm.REMOTE_UPDATE_URL.ifBlank {
                     "https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/latest"
                 }

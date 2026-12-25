@@ -317,8 +317,32 @@
   - في `WatchRoomActivity`: تقليص المساحة العلوية مؤقتاً عند فتح الكيبورد عمودياً وإخفاء شريط التنقل السفلي في `MainActivity` مع تمرير آخر الرسائل ليبقى مربع الكتابة `Write a message...` وزر الإرسال ظاهرين 100% فوق الكيبورد، وتعميم الحل على جميع الـ `BottomSheetDialog` ونافذة البحث.
 - [x] **Release Build & Publish (`REYZO v3.2.1`, `versionCode = 27`):** رفع `versionCode = 27` و`versionName = "3.2.1"`، بناء `./gradlew assembleRelease` بنجاح، التحقق من `aapt2 dump badging` وتوقيع الـ APK، ورفع `REYZO-v3.2.1.apk` على `apk-releases` + GitHub Release `v3.2.1`.
 
+---
 
-
-
-
-
+## REYZO v3.2.2 + Admin Panel v3.3 + `reyzo-api` v3.3.0 — Full 13-Point Admin Control Center & WatchRoom IME Root-Cause Fix COMPLETED ✅
+- **Branch:** `cleanup/restructure`
+- **Current App Version:** `v3.2.2` (`versionCode = 28`)
+- **Admin Panel URL (Cloudflare Pages — Deployed Live):** https://reyzo-admin.pages.dev
+- **Unified Standalone API URL (Deployed Live):** `https://reyzo-api.reyzo-app.workers.dev` (`version: 3.3.0`, Zero-KV D1 + Durable Objects)
+- **APK Size:** `10.0 MB` (`10,455,350` bytes)
+- **APK SHA-256:** `25602ea352ad3fa07333eddae13fcba7a556b13598767aed754e00c75c83cae2`
+- **APK Signing SHA-1:** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73`
+- **Direct APK Link (HTTP 200 — جاهز لـ `update_url`):** https://github.com/makhloufadel2002-dotcom/PrimeOTT/raw/v3.2.2/REYZO-v3.2.2.apk
+- **GitHub Release:** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/tag/v3.2.2
+- [x] **Admin Panel v3.3 & `reyzo-api` v3.3.0 (All 13 Features Live):**
+  1. **Brand Identity & Mobile Card Tables:** شعار `R` القرمزي (`/assets/reyzo-logo.png`) في Favicon وشاشة الدخول والشريط الجانبي، وتحويل الجداول إلى بطاقات مرتبة تلقائياً على شاشات الهاتف (`< 720px`).
+  2. **GitHub Releases Sync & APK Tester:** زر **جلب آخر إصدار من GitHub** (`/api/admin/tools/latest-github-release`) + زر **فحص الرابط (Test APK)** (`/api/admin/tools/test-url`) مع تحديث الافتراضي إلى `3.2.2`.
+  3. **Dashboard Analytics & Quick Toggles:** رسم بياني لآخر 14 يوماً للمستخدمين الجدد، توزيع المصادقة والغرف، وأزرار تحكم سريعة مباشرة لوضع الصيانة والتحديث الإجباري.
+  4. **Users Upgrades:** نافذة تفاصيل المستخدم (`GET /api/admin/users/:id` مع الصورة وعدد الأصدقاء وسجل العمليات)، زر إشعار مباشر، وتصدير **CSV / JSON** (`/api/admin/users/export`).
+  5. **Content Manager & Stream Health Test:** فحص البث الحي (`Test Stream`) لكل قناة، فلترة سريعة، وتصدير الكتالوج JSON (`/api/admin/catalog/export`).
+  6. **Live Watch Rooms Controls (Zero-KV عبر `RoomHubDO`):** عرض الحاضرين، إرسال رسالة نظام من الإدارة (`ADMIN_BROADCAST`)، كتم الصوت للجميع (`MUTE_ALL`)، وطرد مستخدم (`USER_KICKED`) بدون أي استهلاك KV.
+  7. **Notification Templates & Live Phone Preview:** 4 قوالب جاهزة بضغطة زر ومعاينة حية على هاتف باللغات الثلاث (AR / EN / FR).
+  8. **Cloudflare Daily Usage Monitor:** بطاقة مراقبة استهلاك Workers / D1 وتأكيد `0% KV` (Zero-KV) مع تنبيه واضح عند تجاوز `70%`.
+  9. **Remote Config Fields:** حقول `@reyzo_official`، `@REYZO_Support`، بريد الدعم `support_email`، ومفتاح + نص شريط الإعلان العلوي الاختياري داخل التطبيق (`HomeFragment`).
+  10. **Release History & Quick Rollback:** حفظ آخر 5 إصدارات تلقائياً مع زر رجوع سريع (`/api/admin/releases/rollback`).
+  11. **Multilingual Update Changelog (AR / FR / EN):** 3 خانات لملاحظات التحديث تُعرض تلقائياً داخل نافذة التحديث في التطبيق (`MainActivity` و`InAppUpdater`) بلغة المستخدم.
+  12. **Smart Import Auto-Cleaning (JSON & M3U):** حذف الفواصل الديكورية (`---`, `⭐⭐`, `◉◉`, `••`)، حذف شعارات `data:image/base64` والروابط الناقصة، ومنع التكرار تلقائياً مع تقرير تنظيف فوري.
+  13. **Security & Audit Log:** إخفاء بيانات دخول Xtream (Write-only)، تنقية الأسرار من سجلات العمليات تلقائياً، وتوثيق كل الإجراءات الحساسة في `audit_logs`.
+- [x] **WatchRoom Portrait Keyboard (IME) Root-Cause Fix (`KeyboardInsetsHelper.kt`, `WatchRoomActivity.kt`, `activity_watch_room.xml`):**
+  - اعتماد رصد مزدوج للكيبورد (`WindowInsetsCompat.Type.ime()` + `OnGlobalLayoutListener` عبر `getWindowVisibleDisplayFrame`) على الحاوية الجذرية الظاهرة دائماً `rootWatchTogether` بدلاً من الحاوية المخفية عند البداية.
+  - عند فتح الكيبورد في الوضع العمودي: إخفاء `participantsScrollRow` و`roomInfoRow` (وشريط الإيموجي إن كان مفتوحاً)، وتقليص ارتفاع مشغّل الفيديو ديناميكياً حسب الارتفاع المرئي الفعلي فوق الكيبورد لضمان `minHeight >= 176dp` للدردشة وبقاء `chatComposerBar` (حقل `Write a message...` + زر الإرسال) ظاهراً 100% فوق لوحة المفاتيح مع عودة سلسة عند إغلاق الكيبورد.

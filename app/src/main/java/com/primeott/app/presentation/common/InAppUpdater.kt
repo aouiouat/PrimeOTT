@@ -188,6 +188,29 @@ object InAppUpdater {
         }
         card.addView(tvTitle)
 
+        val changelogText = com.primeott.app.data.remote.SessionManager.REMOTE_UPDATE_CHANGELOG.trim()
+        if (changelogText.isNotEmpty()) {
+            val tvChangelog = TextView(activity).apply {
+                text = changelogText
+                setTextColor(Color.parseColor("#E2E8F0"))
+                textSize = 12.5f
+                typeface = fontReg ?: Typeface.DEFAULT
+                gravity = Gravity.START
+                setLineSpacing(dp(2).toFloat(), 1f)
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#1AFFFFFF"))
+                    cornerRadius = dp(10).toFloat()
+                    setStroke(dp(1), Color.parseColor("#2AFFFFFF"))
+                }
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    topMargin = dp(10)
+                    bottomMargin = dp(4)
+                }
+            }
+            card.addView(tvChangelog)
+        }
+
         val tvStatus = TextView(activity).apply {
             text = activity.getString(R.string.updater_preparing)
             setTextColor(Color.parseColor("#CBD5E1"))

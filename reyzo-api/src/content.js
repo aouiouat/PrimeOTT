@@ -504,14 +504,214 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
     }
   }
 
-  // ---- 3. BULK JSON CATALOG IMPORT INTO D1 (No Legacy Panel Dependency) ----
-  if (path === "/api/admin/catalog/import-json" && request.method === "POST") {
+  // ---- 3. SMART BULK JSON/M3U CATALOG IMPORT & EXPORT (D1, Auto-Clean & Dedupe) ----
+  const isDecorativeSeparator = (name) => {
+    const raw = String(name || "").trim();
+    if (!raw || raw.length < 2) return true;
+    // Matches lines composed mostly of dashes, stars, dots, bullets, boxes, arrows, equals, hashes, etc.
+    if (/^[\s\-_=*~•·●◉◎★☆⭐◆◇■□▪▫▸▹►◄▶◀➤➔➜━─═┃│║+<>|/\\#]+$/.test(raw)) return true;
+    // Also matches wrapped decorative headers like "--- SPORTS ---", "⭐⭐ VIP ⭐⭐", "◉◉ NEWS ◉◉", "••• AR •••"
+    if (/(?:---+|===+|═══+|━━━+|\*\*\*+|###+|⭐⭐+|◉◉+|••+|●●+)/.test(raw) && raw.replace(/[^a-zA-Z0-9\u0600-\u06FF]/g, "").length <= 16) {
+      return true;
+    }
+    return false;
+  };
+
+  const sanitizeLogoUrl = (rawLogo) => {
+    const s = String(rawLogo || "").trim();
+    if (!s) return { url: "", cleaned: false };
+    if (/^data:image\//i.test(s) || /base64,/i.test(s)) return { url: "", cleaned: true };
+    if (!/^https?:\/\/[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/i.test(s)) return { url: "", cleaned: true };
+    if (s.length > 500) return { url: "", cleaned: true };
+    return { url: s, cleaned: false };
+  };
+
+  const isValidStreamUrl = (u) => {
+    const s = String(u || "").trim();
+    return /^https?:\/\/[^\s]{6,}$/i.test(s);
+  };
+
+  const cleanAndDedupeCatalog = (rawCats, rawChs) => {
+    const stats = {
+      rawCategories: rawCats.length,
+      rawChannels: rawChs.length,
+      removedSeparators: 0,
+      removedInvalidUrls: 0,
+      removedDuplicates: 0,
+      cleanedLogos: 0
+    };
+
+    const seenCatIds = new Set();
+    const cleanedCats = [];
+    for (let i = 0; i < rawCats.length; i++) {
+      const c = rawCats[i];
+      if (!c || typeof c !== "object") continue;
+      const name = String(c.name || "").trim();
+      if (!name || isDecorativeSeparator(name)) {
+        stats.removedSeparators++;
+        continue;
+      }
+      const id = String(c.id || `cat_${i + 1}`).trim();
+      if (seenCatIds.has(id)) continue;
+      seenCatIds.add(id);
+      const logoRes = sanitizeLogoUrl(c.icon_url || c.iconUrl || "");
+      if (logoRes.cleaned) stats.cleanedLogos++;
+      cleanedCats.push({
+        id,
+        name,
+        icon_url: logoRes.url,
+        sort_order: Number(c.sort_order ?? c.sortOrder ?? cleanedCats.length)
+      });
+    }
+
+    const seenUrls = new Set();
+    const seenNameCat = new Set();
+    const cleanedChs = [];
+
+    for (let i = 0; i < rawChs.length; i++) {
+      const ch = rawChs[i];
+      if (!ch || typeof ch !== "object") continue;
+      const name = String(ch.name || "").trim();
+      if (!name || isDecorativeSeparator(name)) {
+        stats.removedSeparators++;
+        continue;
+      }
+      const rawSources = Array.isArray(ch.sources)
+        ? ch.sources
+        : (ch.url ? [{ label: "Server 1", url: ch.url, qualities: [] }] : []);
+      const validSources = normalizeSources(rawSources).filter(s => isValidStreamUrl(s.url));
+      if (validSources.length === 0) {
+        stats.removedInvalidUrls++;
+        continue;
+      }
+
+      const primaryUrlNorm = validSources[0].url.trim().toLowerCase();
+      const catId = String(ch.category_id || ch.categoryId || (cleanedCats[0]?.id || "cat_general")).trim();
+      const nameKey = `${catId.toLowerCase()}::${name.toLowerCase().replace(/\s+/g, " ")}`;
+      if (seenUrls.has(primaryUrlNorm) || seenNameCat.has(nameKey)) {
+        stats.removedDuplicates++;
+        continue;
+      }
+      seenUrls.add(primaryUrlNorm);
+      seenNameCat.add(nameKey);
+
+      const logoRes = sanitizeLogoUrl(ch.logo_url || ch.logoUrl || "");
+      if (logoRes.cleaned) stats.cleanedLogos++;
+
+      cleanedChs.push({
+        id: String(ch.id || `ch_${Date.now()}_${i}`).trim(),
+        category_id: catId,
+        name,
+        logo_url: logoRes.url,
+        sources: validSources
+      });
+    }
+
+    stats.keptCategories = cleanedCats.length;
+    stats.keptChannels = cleanedChs.length;
+    return { categories: cleanedCats, channels: cleanedChs, stats };
+  };
+
+  const parseM3uPlaylist = (m3uText) => {
+    const lines = String(m3uText || "").split(/\r?\n/);
+    const catMap = new Map();
+    const channels = [];
+    let pending = null;
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      if (line.startsWith("#EXTINF:")) {
+        const logoMatch = line.match(/tvg-logo="([^"]*)"/i);
+        const groupMatch = line.match(/group-title="([^"]*)"/i);
+        const commaIdx = line.lastIndexOf(",");
+        const name = commaIdx >= 0 ? line.slice(commaIdx + 1).trim() : "";
+        const groupName = (groupMatch && groupMatch[1] ? groupMatch[1].trim() : "") || "General";
+        pending = {
+          name,
+          logo_url: logoMatch ? logoMatch[1].trim() : "",
+          groupName
+        };
+      } else if (!line.startsWith("#") && pending) {
+        const gKey = pending.groupName.toLowerCase();
+        if (!catMap.has(gKey)) {
+          catMap.set(gKey, {
+            id: "cat_" + gKey.replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 32) + "_" + (catMap.size + 1),
+            name: pending.groupName,
+            icon_url: "",
+            sort_order: catMap.size
+          });
+        }
+        const cat = catMap.get(gKey);
+        channels.push({
+          id: `m3u_${channels.length + 1}_${Date.now().toString(36)}`,
+          category_id: cat.id,
+          name: pending.name,
+          logo_url: pending.logo_url,
+          sources: [{ label: "Live", url: line, qualities: [] }]
+        });
+        pending = null;
+      }
+    }
+    return { categories: Array.from(catMap.values()), channels };
+  };
+
+  if (path === "/api/admin/catalog/export" && request.method === "GET") {
+    const auth = await requireAdmin(request, env, "ADMIN", helpers);
+    if (auth.error) return auth.error;
+    const [catsRes, chRes] = await Promise.all([
+      env.DB.prepare("SELECT id, name, icon_url, sort_order, is_hidden FROM live_categories ORDER BY sort_order ASC, name ASC").all(),
+      env.DB.prepare("SELECT id, category_id, name, logo_url, sources_json, sort_order, is_hidden, is_broken FROM live_channels ORDER BY sort_order ASC, name ASC").all()
+    ]);
+    const categories = (catsRes.results || []).map(r => ({
+      id: r.id,
+      name: r.name,
+      icon_url: r.icon_url || "",
+      sort_order: Number(r.sort_order || 0),
+      is_hidden: !!r.is_hidden
+    }));
+    const channels = (chRes.results || []).map(r => ({
+      id: r.id,
+      category_id: r.category_id,
+      name: r.name,
+      logo_url: r.logo_url || "",
+      sources: safeJsonParse(r.sources_json, []),
+      sort_order: Number(r.sort_order || 0),
+      is_hidden: !!r.is_hidden,
+      is_broken: !!r.is_broken
+    }));
+    await logAudit(env, auth.user, "CATALOG_EXPORTED", "CATALOG", "json-export", {
+      categoriesCount: categories.length,
+      channelsCount: channels.length
+    }, request);
+    return jsonResp({
+      success: true,
+      exportedAt: Date.now(),
+      categories,
+      channels
+    });
+  }
+
+  if ((path === "/api/admin/catalog/import-json" || path === "/api/admin/catalog/import-m3u") && request.method === "POST") {
     const auth = await requireAdmin(request, env, "ADMIN", helpers);
     if (auth.error) return auth.error;
     try {
       const data = await request.json();
-      const cats = Array.isArray(data.categories) ? data.categories : [];
-      const chs = Array.isArray(data.channels) ? data.channels : [];
+      let rawCats = [];
+      let rawChs = [];
+      let importType = "json";
+
+      if (path === "/api/admin/catalog/import-m3u" || typeof data.m3uText === "string") {
+        importType = "m3u";
+        const parsedM3u = parseM3uPlaylist(data.m3uText || "");
+        rawCats = parsedM3u.categories;
+        rawChs = parsedM3u.channels;
+      } else {
+        rawCats = Array.isArray(data.categories) ? data.categories : [];
+        rawChs = Array.isArray(data.channels) ? data.channels : [];
+      }
+
+      const { categories: cats, channels: chs, stats } = cleanAndDedupeCatalog(rawCats, rawChs);
       const now = Date.now();
 
       const catStmts = cats.map((c, idx) =>
@@ -522,29 +722,34 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
         ).bind(String(c.id || `cat_${idx}`), String(c.name || "Category"), String(c.icon_url || ""), Number(c.sort_order ?? idx), now, now)
       );
 
-      const chStmts = chs.map((ch, idx) => {
-        const sources = normalizeSources(ch.sources);
-        return env.DB.prepare(
+      const chStmts = chs.map((ch, idx) =>
+        env.DB.prepare(
           `INSERT INTO live_channels (id, category_id, name, logo_url, sources_json, sort_order, is_hidden, is_broken, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, ?)
            ON CONFLICT(id) DO UPDATE SET category_id = excluded.category_id, name = excluded.name, logo_url = excluded.logo_url, sources_json = excluded.sources_json, updated_at = excluded.updated_at`
-        ).bind(String(ch.id || `ch_${idx}`), String(ch.category_id || "1"), String(ch.name || "Channel"), String(ch.logo_url || ""), JSON.stringify(sources), idx, now, now);
-      });
+        ).bind(String(ch.id || `ch_${idx}`), String(ch.category_id || "1"), String(ch.name || "Channel"), String(ch.logo_url || ""), JSON.stringify(ch.sources), idx, now, now)
+      );
 
       const allStmts = [...catStmts, ...chStmts];
       for (let i = 0; i < allStmts.length; i += 40) {
         await env.DB.batch(allStmts.slice(i, i + 40));
       }
 
-      await logAudit(env, auth.user, "CATALOG_IMPORTED", "CATALOG", "json-import", {
+      await logAudit(env, auth.user, "CATALOG_IMPORTED", "CATALOG", `${importType}-import`, {
+        importType,
         importedCategories: cats.length,
-        importedChannels: chs.length
+        importedChannels: chs.length,
+        removedSeparators: stats.removedSeparators,
+        removedDuplicates: stats.removedDuplicates,
+        cleanedLogos: stats.cleanedLogos
       }, request);
 
       return jsonResp({
         success: true,
+        importType,
         importedCategories: cats.length,
-        importedChannels: chs.length
+        importedChannels: chs.length,
+        cleaningStats: stats
       });
     } catch (e) {
       return jsonResp({ success: false, message: e.message }, 500);

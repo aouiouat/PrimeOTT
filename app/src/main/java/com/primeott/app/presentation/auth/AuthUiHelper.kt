@@ -32,7 +32,10 @@ object AuthUiHelper {
 
     private const val DEFAULT_TELEGRAM_CHANNEL_URL = "https://t.me/reyzo_official"
     private const val DEFAULT_TELEGRAM_SUPPORT_URL = "https://t.me/REYZO_Support"
-    const val SUPPORT_EMAIL = "reyzonsupport@gmail.com"
+    private const val DEFAULT_SUPPORT_EMAIL = "reyzonsupport@gmail.com"
+
+    val SUPPORT_EMAIL: String
+        get() = SessionManager.SUPPORT_EMAIL.trim().ifBlank { DEFAULT_SUPPORT_EMAIL }
 
     /**
      * Dynamically adapts horizontal padding, centered max width (480dp on tablets/TV),

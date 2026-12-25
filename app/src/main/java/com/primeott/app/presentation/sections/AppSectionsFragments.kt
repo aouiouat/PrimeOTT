@@ -517,6 +517,8 @@ class HomeFragment : Fragment() {
         val sectionTitleTypeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
 
         binding.tvRecentHeader.typeface = sectionTitleTypeface
+        refreshAnnouncementBanner(binding)
+        view.postDelayed({ _binding?.let { refreshAnnouncementBanner(it) } }, 1500L)
 
         binding.rvHomeChannels.layoutManager = LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false)
         binding.rvHomeSeries.layoutManager = LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false)
@@ -1155,9 +1157,26 @@ class HomeFragment : Fragment() {
         dialog.show()
     }
 
+    private var dismissedAnnouncementText: String = ""
+
+    private fun refreshAnnouncementBanner(binding: FragmentHomeBinding) {
+        val text = SessionManager.ANNOUNCEMENT_TEXT.trim()
+        if (text.isNotEmpty() && text != dismissedAnnouncementText) {
+            binding.tvHomeAnnouncementText.text = text
+            binding.homeAnnouncementBar.visibility = View.VISIBLE
+            binding.btnDismissAnnouncement.setOnClickListener {
+                dismissedAnnouncementText = text
+                binding.homeAnnouncementBar.visibility = View.GONE
+            }
+        } else {
+            binding.homeAnnouncementBar.visibility = View.GONE
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         _binding?.let {
+            refreshAnnouncementBanner(it)
             loadRecentHistorySection(it)
             updateHeroFavoriteButtonIcon(it)
         }
