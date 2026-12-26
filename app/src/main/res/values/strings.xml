@@ -588,4 +588,8 @@
     <string name="ai_error_generic">تعذر الاتصال بـ REYZO AI حالياً، حاول مجدداً.</string>
     <string name="ai_describe_hint">صف مشهدًا أو قصة الفيلم الذي نسيت اسمه وسأجده لك فوراً!</string>
     <string name="ai_new_chat">محادثة جديدة</string>
+    <string name="ai_peek_label">ملخص بدون حرق</string>
+    <string name="ai_more_picks">✨ اقترح المزيد</string>
+    <string name="ai_more_picks_prompt">اقترح لي 3 خيارات أخرى مختلفة بنفس المستوى الرائع</string>
+    <string name="ai_copied">تم النسخ ✓</string>
 </resources>

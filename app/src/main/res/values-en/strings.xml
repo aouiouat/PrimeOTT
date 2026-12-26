@@ -588,4 +588,8 @@
     <string name="ai_error_generic">Could not reach REYZO AI right now, please try again.</string>
     <string name="ai_describe_hint">Describe a scene or plot of the movie you forgot and I\'ll find it!</string>
     <string name="ai_new_chat">New Chat</string>
+    <string name="ai_peek_label">Spoiler-Free AI</string>
+    <string name="ai_more_picks">✨ More Picks</string>
+    <string name="ai_more_picks_prompt">Suggest 3 more great, different picks with a similar vibe</string>
+    <string name="ai_copied">Copied ✓</string>
 </resources>

@@ -198,7 +198,11 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
               </div>
             </td>
             <td data-label="${escapeHtml(t("col_ch_cat"))}">${escapeHtml(ch.categoryName || ch.categoryId)}</td>
-            <td data-label="${escapeHtml(t("col_ch_sources"))}" class="mono">${(ch.sources || []).length}</td>
+            <td data-label="${escapeHtml(t("col_ch_sources"))}" class="mono">${(() => {
+              const srcs = ch.sources || [];
+              const qCount = srcs.reduce((acc, s) => acc + (Array.isArray(s.qualities) ? s.qualities.length : 0), 0);
+              return qCount > 0 ? `${srcs.length} (${qCount}Q)` : String(srcs.length);
+            })()}</td>
             <td data-label="${escapeHtml(t("col_status"))}"><span class="status-badge ${badgeClass}">${escapeHtml(badgeText)}</span></td>
             <td data-label="${escapeHtml(t("col_actions"))}">
               <div class="actions-cell">
@@ -225,17 +229,67 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
     $("btnChannelsNext").disabled = (res.page || 1) >= (res.totalPages || 1);
   }
 
-  function addChannelSourceRow(label = "", url = "") {
-    const container = $("chSourcesList");
-    const row = document.createElement("div");
-    row.className = "source-row";
-    row.innerHTML = `
-      <input type="text" class="src-label" placeholder="FHD / Server" value="${escapeHtml(label)}" />
-      <input type="url" class="src-url" dir="ltr" placeholder="https://.../stream.m3u8" value="${escapeHtml(url)}" required />
-      <button type="button" class="icon-btn btn-remove-src" aria-label="Remove">✕</button>
+  function ensureQualityDatalist() {
+    if (document.getElementById("reyzoQualityPresets")) return;
+    const dl = document.createElement("datalist");
+    dl.id = "reyzoQualityPresets";
+    ["4K", "FHD", "HD", "SD", "LOW", "1080p", "720p", "480p", "AUTO"].forEach((q) => {
+      const opt = document.createElement("option");
+      opt.value = q;
+      dl.appendChild(opt);
+    });
+    document.body.appendChild(dl);
+  }
+
+  function addSourceQualityRow(qListEl, qLabel = "FHD", qUrl = "") {
+    ensureQualityDatalist();
+    const qRow = document.createElement("div");
+    qRow.className = "quality-row";
+    qRow.innerHTML = `
+      <input type="text" class="qual-label" list="reyzoQualityPresets" placeholder="FHD / HD / SD" value="${escapeHtml(qLabel)}" />
+      <input type="url" class="qual-url" dir="ltr" placeholder="${escapeHtml(t("ph_quality_url"))}" value="${escapeHtml(qUrl)}" />
+      <button type="button" class="icon-btn btn-remove-qual" aria-label="Remove quality">✕</button>
     `;
-    row.querySelector(".btn-remove-src").addEventListener("click", () => row.remove());
-    container.appendChild(row);
+    qRow.querySelector(".btn-remove-qual").addEventListener("click", () => qRow.remove());
+    qListEl.appendChild(qRow);
+  }
+
+  function addChannelSourceRow(label = "", url = "", qualities = []) {
+    ensureQualityDatalist();
+    const container = $("chSourcesList");
+    const nextIdx = container.querySelectorAll(".source-card").length + 1;
+    const card = document.createElement("div");
+    card.className = "source-card";
+    card.innerHTML = `
+      <div class="source-card-head">
+        <input type="text" class="src-label" placeholder="${escapeHtml(t("ph_source_name"))}" value="${escapeHtml(label || `Server ${nextIdx}`)}" />
+        <button type="button" class="icon-btn btn-remove-src" aria-label="Remove">✕</button>
+      </div>
+      <input type="url" class="src-url" dir="ltr" placeholder="${escapeHtml(t("ph_source_default_url"))}" value="${escapeHtml(url)}" />
+      <div class="source-qualities-box">
+        <div class="source-qualities-head">
+          <span class="source-qualities-label">${escapeHtml(t("lbl_source_qualities"))}</span>
+          <button type="button" class="btn btn-ghost btn-xs btn-add-quality">${escapeHtml(t("btn_add_quality"))}</button>
+        </div>
+        <div class="source-qualities-list"></div>
+      </div>
+    `;
+    const qList = card.querySelector(".source-qualities-list");
+    card.querySelector(".btn-remove-src").addEventListener("click", () => card.remove());
+    card.querySelector(".btn-add-quality").addEventListener("click", () => {
+      const presets = ["4K", "FHD", "HD", "SD", "LOW"];
+      const used = new Set(Array.from(qList.querySelectorAll(".qual-label")).map((i) => i.value.trim().toUpperCase()));
+      const nextPreset = presets.find((p) => !used.has(p)) || "HD";
+      addSourceQualityRow(qList, nextPreset, "");
+    });
+    if (Array.isArray(qualities) && qualities.length > 0) {
+      qualities.forEach((q) => {
+        if (q && (q.url || q.label)) {
+          addSourceQualityRow(qList, q.label || "HD", q.url || "");
+        }
+      });
+    }
+    container.appendChild(card);
   }
 
   function openChannelModal(ch = null) {
@@ -255,8 +309,10 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
 
     const list = $("chSourcesList");
     list.innerHTML = "";
-    const sources = ch && Array.isArray(ch.sources) && ch.sources.length > 0 ? ch.sources : [{ label: "Server 1", url: "" }];
-    sources.forEach((s) => addChannelSourceRow(s.label || "", s.url || ""));
+    const sources = ch && Array.isArray(ch.sources) && ch.sources.length > 0
+      ? ch.sources
+      : [{ label: "Server 1", url: "", qualities: [] }];
+    sources.forEach((s) => addChannelSourceRow(s.label || "", s.url || "", Array.isArray(s.qualities) ? s.qualities : []));
     openModal("channelModal");
   }
 
@@ -592,11 +648,24 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
     $("channelForm")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const editId = $("chEditId").value.trim();
-      const sources = Array.from($("chSourcesList").querySelectorAll(".source-row")).map((row, idx) => ({
-        label: row.querySelector(".src-label").value.trim() || `Server ${idx + 1}`,
-        url: row.querySelector(".src-url").value.trim(),
-        qualities: []
-      })).filter((s) => s.url);
+      const sources = Array.from($("chSourcesList").querySelectorAll(".source-card")).map((card, idx) => {
+        const label = card.querySelector(".src-label")?.value.trim() || `Server ${idx + 1}`;
+        const baseUrl = card.querySelector(".src-url")?.value.trim() || "";
+        const qualities = Array.from(card.querySelectorAll(".quality-row")).map((qRow, qIdx) => ({
+          label: qRow.querySelector(".qual-label")?.value.trim() || `Q${qIdx + 1}`,
+          url: qRow.querySelector(".qual-url")?.value.trim() || ""
+        })).filter((q) => q.url);
+        return {
+          label,
+          url: baseUrl || (qualities[0]?.url || ""),
+          qualities
+        };
+      }).filter((s) => s.url);
+
+      if (sources.length === 0) {
+        showToast(t("err_need_source_url"), "error");
+        return;
+      }
 
       const payload = {
         name: $("chNameInput").value.trim(),

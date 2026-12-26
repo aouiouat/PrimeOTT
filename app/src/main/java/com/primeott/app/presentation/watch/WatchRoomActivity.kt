@@ -85,6 +85,9 @@ class WatchTogetherController(
 
     private var voiceChatManager: VoiceChatManager? = null
     private lateinit var playerEngine: PrimePlayerEngine
+    private lateinit var liveTvPlayerEngine: com.primeott.app.presentation.player.LiveTvPlayerEngine
+    private var isUsingLiveVlcEngine: Boolean = false
+    private val allChannelsFullMap = LinkedHashMap<String, com.primeott.app.domain.model.Channel>()
     private lateinit var streamSniffer: WatchRoomStreamSniffer
     private lateinit var subtitleManager: WatchRoomSubtitleManager
     private lateinit var playerUI: WatchRoomPlayerUI
@@ -96,6 +99,7 @@ class WatchTogetherController(
     private lateinit var layoutActiveRoomContainer: LinearLayout
     private lateinit var playerFrameContainer: FrameLayout
     private lateinit var watchPlayerView: PlayerView
+    private lateinit var watchVlcLayout: org.videolan.libvlc.util.VLCVideoLayout
     private lateinit var emojiFloatingOverlay: FrameLayout
 
     private lateinit var tvRoomHeaderTitle: TextView
@@ -231,6 +235,7 @@ class WatchTogetherController(
         playerFrameContainer = rootView.findViewById(R.id.playerFrameContainer)
         watchPlayerView = rootView.findViewById(R.id.watchPlayerView)
         watchPlayerView.useController = false
+        watchVlcLayout = rootView.findViewById(R.id.watchVlcLayout)
         emojiFloatingOverlay = rootView.findViewById(R.id.emojiFloatingOverlay)
 
         tvRoomHeaderTitle = rootView.findViewById(R.id.tvRoomHeaderTitle)
@@ -499,9 +504,72 @@ class WatchTogetherController(
         )
 
         val reconnectOverlay = com.primeott.app.presentation.player.PlayerReconnectOverlay(hostContext) {
-            playerEngine.retryCurrentSource()
+            if (isUsingLiveVlcEngine) {
+                liveTvPlayerEngine.retryCurrentSource()
+            } else {
+                playerEngine.retryCurrentSource()
+            }
         }
         reconnectOverlay.attachTo(playerFrameContainer)
+
+        liveTvPlayerEngine = com.primeott.app.presentation.player.LiveTvPlayerEngine(
+            context = hostContext,
+            scope = controllerScope,
+            onSourceSwitched = { _, src ->
+                mainHandler.post {
+                    val srvLabel = src.label.ifBlank { "LIVE TV" }
+                    currentRoom?.streamServerLabel = srvLabel
+                    currentRoom?.streamUrl = src.url
+                    currentRoom?.streamReferer = src.referer
+                    currentRoom?.streamOrigin = src.origin
+                    if (this::playerUI.isInitialized) {
+                        playerUI.updateServerPillText("  $srvLabel")
+                    }
+                }
+            },
+            onTracksUpdated = { qualityBadge, _, _ ->
+                mainHandler.post {
+                    if (this::playerUI.isInitialized && qualityBadge.isNotBlank()) {
+                        playerUI.updateQualityPillText("  $qualityBadge")
+                    }
+                }
+            },
+            onBufferingChanged = { isBuff ->
+                mainHandler.post {
+                    if (this::playerUI.isInitialized && isUsingLiveVlcEngine) {
+                        playerUI.setBuffering(isBuff)
+                    }
+                }
+            },
+            onFirstFrameRendered = {
+                mainHandler.post {
+                    if (!isUsingLiveVlcEngine) return@post
+                    reconnectOverlay.hide()
+                    if (this::playerUI.isInitialized) {
+                        playerUI.setBuffering(false)
+                        playerUI.syncActiveVideoSurface()
+                        playerUI.updatePlayPauseIcon(liveTvPlayerEngine.isPlaying())
+                        playerUI.scheduleAutoHideControls()
+                    }
+                    val room = currentRoom
+                    if (room != null && room.hostId == localUserId) {
+                        triggerPlaybackSyncBroadcast()
+                    }
+                }
+            },
+            onPlaybackExhausted = {
+                mainHandler.post {
+                    if (this::playerUI.isInitialized && isUsingLiveVlcEngine) {
+                        playerUI.setBuffering(false)
+                    }
+                }
+            },
+            onReconnectStateChanged = { attempt, maxAttempts, failed ->
+                if (isUsingLiveVlcEngine) {
+                    reconnectOverlay.updateState(attempt, maxAttempts, failed)
+                }
+            }
+        )
 
         playerEngine = PrimePlayerEngine(
             context = hostContext,
@@ -559,6 +627,7 @@ class WatchTogetherController(
                 }
             },
             onReconnectStateChanged = { attempt, maxAttempts, failed ->
+                if (isUsingLiveVlcEngine) return@PrimePlayerEngine
                 val hasMoreProviders = streamSniffer.currentProviderTargets.indices.any { it !in streamSniffer.triedProviderIndices }
                 if (failed && hasMoreProviders) {
                     reconnectOverlay.hide()
@@ -575,6 +644,8 @@ class WatchTogetherController(
             watchPlayerView = watchPlayerView,
             playerFrameContainer = playerFrameContainer,
             playerEngine = playerEngine,
+            liveTvPlayerEngine = liveTvPlayerEngine,
+            isUsingLiveVlc = { isUsingLiveVlcEngine },
             subtitleManager = subtitleManager,
             scope = controllerScope,
             onTogglePlayPause = { toggleSyncPlayPauseAction() },
@@ -582,7 +653,7 @@ class WatchTogetherController(
             onSeekToExactMs = { targetPos ->
                 val room = currentRoom
                 val exo = playerEngine.player
-                if (room != null && exo != null) {
+                if (room != null && exo != null && !isUsingLiveVlcEngine) {
                     if (room.hostId == localUserId) {
                         exo.seekTo(targetPos)
                         room.playbackPositionMs = targetPos
@@ -594,7 +665,7 @@ class WatchTogetherController(
             },
             onServerSelected = { idx, srv -> switchServerInRoom(idx, srv) },
             getProviderTargets = { streamSniffer.currentProviderTargets },
-            getCurrentProviderIndex = { streamSniffer.currentProviderIndex },
+            getCurrentProviderIndex = { if (isUsingLiveVlcEngine) liveTvPlayerEngine.getCurrentIndex() else streamSniffer.currentProviderIndex },
             getCurrentStreamId = { currentRoom?.streamId ?: "" },
             onPlayStateTextUpdate = { _ -> }
         )
@@ -811,6 +882,13 @@ class WatchTogetherController(
     }
 
     private fun applySmartPlaybackDriftCorrection(targetPosMs: Long, isPlaying: Boolean) {
+        if (isUsingLiveVlcEngine) {
+            if (liveTvPlayerEngine.isPlaying() != isPlaying) {
+                if (isPlaying) liveTvPlayerEngine.resume() else liveTvPlayerEngine.pause()
+                playerUI.updatePlayPauseIcon(isPlaying)
+            }
+            return
+        }
         val player = playerEngine.player ?: return
         if (player.isPlaying != isPlaying) {
             player.playWhenReady = isPlaying
@@ -891,11 +969,12 @@ class WatchTogetherController(
         val room = currentRoom ?: return
         if (streamSniffer.isExtractingNewMovie || room.streamUrl.isBlank()) return
         statSyncCount++
-        val player = playerEngine.player
+        val activePlaying = if (isUsingLiveVlcEngine) liveTvPlayerEngine.isPlaying() else (playerEngine.player?.isPlaying ?: room.isPlaying)
+        val activePosMs = if (isUsingLiveVlcEngine) 0L else (playerEngine.player?.currentPosition ?: room.playbackPositionMs)
         syncClient.broadcastPlaybackSync(
             room = room,
-            isPlaying = player?.isPlaying ?: room.isPlaying,
-            currentPosMs = player?.currentPosition ?: room.playbackPositionMs,
+            isPlaying = activePlaying,
+            currentPosMs = activePosMs,
             lastSyncedMessageId = lastSyncedMessageId,
             isMicMuted = voiceChatManager?.isMuted() ?: true
         )
@@ -905,6 +984,18 @@ class WatchTogetherController(
         val room = currentRoom ?: return
         if (room.hostId != localUserId) {
             Toast.makeText(hostContext, hostContext.getString(R.string.wt_host_only_server), Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (isUsingLiveVlcEngine) {
+            playerUI.updateServerPillText("  ${target.label.ifBlank { "LIVE ${index + 1}" }}")
+            playerUI.setBuffering(true)
+            val liveSources = liveTvPlayerEngine.getSources()
+            if (index in liveSources.indices) {
+                liveTvPlayerEngine.switchSource(index)
+            } else {
+                playStreamSourceInEngine(target, room.streamTitle, seekMs = 0L)
+            }
+            triggerPlaybackSyncBroadcast()
             return
         }
         streamSniffer.currentProviderIndex = index
@@ -1020,6 +1111,10 @@ class WatchTogetherController(
             }
         } else {
             playerEngine.pauseAndReleaseSocket()
+            liveTvPlayerEngine.pauseAndReleaseSocket()
+            isUsingLiveVlcEngine = false
+            watchVlcLayout.visibility = View.GONE
+            watchPlayerView.visibility = View.VISIBLE
             playerUI.setBuffering(false)
             if (isHost) {
                 openMediaPickerSheet(room.preferredPickerTab.ifBlank { "MOVIES" })
@@ -1279,6 +1374,48 @@ class WatchTogetherController(
         playerUI.setBuffering(true)
         playerUI.showControlsWithFade()
 
+        val isLiveStream = currentRoom?.isMovie == false
+        if (isLiveStream) {
+            isUsingLiveVlcEngine = true
+            playerEngine.pauseAndReleaseSocket()
+            watchPlayerView.visibility = View.GONE
+            watchVlcLayout.visibility = View.VISIBLE
+
+            val liveSources = mutableListOf<StreamSource>()
+            val matchedChannel = currentRoom?.streamId?.let { allChannelsFullMap[it] }
+                ?: allChannelsFullMap.values.firstOrNull { ch ->
+                    ch.streamUrls.any { it.trim() == cleanUrl } || ch.namedSources.any { it.url.trim() == cleanUrl }
+                }
+            if (matchedChannel != null) {
+                matchedChannel.namedSources.forEach { ns ->
+                    if (ns.url.isNotBlank() && liveSources.none { it.url == ns.url }) {
+                        liveSources.add(ns)
+                    }
+                }
+                matchedChannel.streamUrls.forEachIndexed { idx, raw ->
+                    if (raw.isNotBlank() && liveSources.none { it.url == raw }) {
+                        liveSources.add(StreamSource(label = "Server ${idx + 1}", url = raw, isDirectStream = true))
+                    }
+                }
+            }
+            if (liveSources.none { it.url == readySource.url }) {
+                liveSources.add(0, readySource)
+            }
+            val startIdx = liveSources.indexOfFirst { it.url == readySource.url }.coerceAtLeast(0)
+            liveTvPlayerEngine.playSources(
+                videoLayout = watchVlcLayout,
+                sources = liveSources,
+                startIndex = startIdx
+            )
+            playerUI.syncActiveVideoSurface()
+            return
+        }
+
+        isUsingLiveVlcEngine = false
+        liveTvPlayerEngine.pauseAndReleaseSocket()
+        watchVlcLayout.visibility = View.GONE
+        watchPlayerView.visibility = View.VISIBLE
+
         val allToPlay = mutableListOf(readySource)
         streamSniffer.resolvedDirectStreams.forEach { s ->
             if (s.url != readySource.url) allToPlay.add(s)
@@ -1333,7 +1470,9 @@ class WatchTogetherController(
 
             val channels = withContext(Dispatchers.IO) { OttRepository.fetchChannelsByCategory("ALL") }
             allChannelsList.clear()
+            allChannelsFullMap.clear()
             for (ch in channels) {
+                allChannelsFullMap[ch.id] = ch
                 val url = ch.streamUrls.firstOrNull() ?: ch.namedSources.firstOrNull()?.url ?: continue
                 allChannelsList.add(
                     MediaStreamOption(
@@ -1359,6 +1498,7 @@ class WatchTogetherController(
         }
 
         playerEngine.pauseAndReleaseSocket()
+        liveTvPlayerEngine.pauseAndReleaseSocket()
         playerUI.resetProgressUI()
 
         room.streamTitle = media.title
@@ -1377,7 +1517,8 @@ class WatchTogetherController(
             }
         } else {
             streamSniffer.isExtractingNewMovie = false
-            val chSource = StreamSource(
+            val firstNamed = allChannelsFullMap[media.id]?.namedSources?.firstOrNull()
+            val chSource = firstNamed ?: StreamSource(
                 label = "LIVE TV",
                 url = media.streamUrl,
                 referer = media.referer,
@@ -1418,6 +1559,23 @@ class WatchTogetherController(
         val room = currentRoom ?: return
         if (room.hostId != localUserId) {
             Toast.makeText(hostContext, hostContext.getString(R.string.wt_host_only_playback), Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (isUsingLiveVlcEngine) {
+            if (liveTvPlayerEngine.isPlaying()) {
+                liveTvPlayerEngine.pause()
+                room.isPlaying = false
+                room.status = "PAUSED"
+                playerUI.updatePlayPauseIcon(false)
+            } else {
+                liveTvPlayerEngine.resume()
+                room.isPlaying = true
+                room.status = "LIVE"
+                playerUI.updatePlayPauseIcon(true)
+            }
+            room.playbackPositionMs = 0L
+            triggerPlaybackSyncBroadcast()
+            updateRoomHeaderAndPermissionsUI()
             return
         }
         val exo = playerEngine.player ?: return
@@ -2044,6 +2202,10 @@ class WatchTogetherController(
         chatVoiceLiveBanner?.visibility = View.GONE
         streamSniffer.cleanupHeadlessSniffer()
         playerEngine.pauseAndReleaseSocket()
+        liveTvPlayerEngine.pauseAndReleaseSocket()
+        isUsingLiveVlcEngine = false
+        watchVlcLayout.visibility = View.GONE
+        watchPlayerView.visibility = View.VISIBLE
         voiceChatManager?.stopVoiceChat()
         syncClient.disconnectWebSocket()
         currentRoom = null
@@ -2182,6 +2344,8 @@ class WatchTogetherController(
         if (!isPhone) return
         if (playerUI.isFullscreenPlayer != isLandscape) {
             playerUI.applyFullscreenMode(enterFullscreen = isLandscape, changeOrientation = false)
+        } else {
+            playerUI.syncActiveVideoSurface()
         }
     }
 
@@ -2216,6 +2380,9 @@ class WatchTogetherController(
         mainHandler.removeCallbacksAndMessages(null)
         voiceChatManager?.release()
         playerEngine.release()
+        if (this::liveTvPlayerEngine.isInitialized) {
+            liveTvPlayerEngine.release()
+        }
     }
 }
 

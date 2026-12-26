@@ -31,8 +31,10 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.primeott.app.domain.model.StreamSource
 import com.primeott.app.presentation.detail.VectorIcons
+import com.primeott.app.presentation.player.LiveTvPlayerEngine
 import com.primeott.app.presentation.player.PrimePlayerEngine
 import kotlinx.coroutines.*
+import org.videolan.libvlc.MediaPlayer
 import kotlin.math.max
 import kotlin.math.min
 
@@ -44,6 +46,8 @@ class WatchRoomPlayerUI(
     private val watchPlayerView: PlayerView,
     private val playerFrameContainer: FrameLayout,
     private val playerEngine: PrimePlayerEngine,
+    private val liveTvPlayerEngine: LiveTvPlayerEngine,
+    private val isUsingLiveVlc: () -> Boolean,
     private val subtitleManager: WatchRoomSubtitleManager,
     private val scope: CoroutineScope,
     private val onTogglePlayPause: () -> Unit,
@@ -55,6 +59,21 @@ class WatchRoomPlayerUI(
     private val getCurrentStreamId: () -> String,
     private val onPlayStateTextUpdate: (Boolean) -> Unit
 ) {
+    private data class WatchScreenSizeMode(
+        val vlcScaleType: MediaPlayer.ScaleType,
+        val fillExactBounds: Boolean,
+        val exoResizeMode: Int,
+        val labelRes: Int
+    )
+
+    private val screenSizeModes = listOf(
+        WatchScreenSizeMode(MediaPlayer.ScaleType.SURFACE_BEST_FIT, false, AspectRatioFrameLayout.RESIZE_MODE_FIT, R.string.live_size_fit),
+        WatchScreenSizeMode(MediaPlayer.ScaleType.SURFACE_FILL, true, AspectRatioFrameLayout.RESIZE_MODE_FILL, R.string.live_size_fill),
+        WatchScreenSizeMode(MediaPlayer.ScaleType.SURFACE_FIT_SCREEN, false, AspectRatioFrameLayout.RESIZE_MODE_ZOOM, R.string.live_size_zoom),
+        WatchScreenSizeMode(MediaPlayer.ScaleType.SURFACE_16_9, false, AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH, R.string.live_size_16_9),
+        WatchScreenSizeMode(MediaPlayer.ScaleType.SURFACE_4_3, false, AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT, R.string.live_size_4_3)
+    )
+
     lateinit var appCustomControlsOverlay: FrameLayout
     lateinit var tvAppPlayerTitle: TextView
     lateinit var btnAppServerPill: TextView
@@ -72,7 +91,9 @@ class WatchRoomPlayerUI(
     lateinit var tvAppElapsed: TextView
     lateinit var sbAppRedSeekBar: SeekBar
     lateinit var tvAppDuration: TextView
+    lateinit var btnAppSizeToggle: TextView
     lateinit var btnAppFullscreenToggle: ImageView
+    private var tvSizeHud: TextView? = null
 
     var selectedQualityHeight: Int? = null
     var isFullscreenPlayer = false
@@ -83,8 +104,20 @@ class WatchRoomPlayerUI(
     private var originalPlayerHeightPx = 0
     private var isDestroyed = false
 
+    private fun isActivePlayerPlaying(): Boolean =
+        if (isUsingLiveVlc()) liveTvPlayerEngine.isPlaying() else playerEngine.isPlaying()
+
+    private val hideSizeHudRunnable = Runnable {
+        tvSizeHud?.let { hud ->
+            hud.animate().alpha(0f).setDuration(180L).withEndAction {
+                hud.visibility = View.GONE
+                hud.alpha = 1f
+            }.start()
+        }
+    }
+
     private val autoHideControlsRunnable = Runnable {
-        if (playerEngine.isPlaying() && !isUserSeekingRedBar) {
+        if (isActivePlayerPlaying() && !isUserSeekingRedBar) {
             hideControlsSmoothly()
         }
     }
@@ -320,6 +353,22 @@ class WatchRoomPlayerUI(
         }
         bottomSeekRow.addView(tvAppDuration)
 
+        btnAppSizeToggle = TextView(hostContext).apply {
+            text = "⊞"
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            gravity = Gravity.CENTER
+            background = makeGlassChip()
+            layoutParams = LinearLayout.LayoutParams(WatchRoomUtils.dp(hostContext, 30), WatchRoomUtils.dp(hostContext, 30)).apply {
+                marginEnd = WatchRoomUtils.dp(hostContext, 7)
+            }
+            setOnClickListener {
+                resetAutoHideControls()
+                toggleAspectRatio()
+            }
+        }
+        bottomSeekRow.addView(btnAppSizeToggle)
+
         btnAppFullscreenToggle = ImageView(hostContext).apply {
             setImageDrawable(VectorIcons.createFullscreenIcon(hostContext, isFullscreen = false))
             setPadding(WatchRoomUtils.dp(hostContext, 6), WatchRoomUtils.dp(hostContext, 6), WatchRoomUtils.dp(hostContext, 6), WatchRoomUtils.dp(hostContext, 6))
@@ -331,6 +380,27 @@ class WatchRoomPlayerUI(
         appCustomControlsOverlay.addView(bottomSeekRow)
         playerFrameContainer.addView(appCustomControlsOverlay)
 
+        // Floating HUD pill for Phone-Fitted Screen Size mode feedback (Fit / Fill / Zoom / 16:9 / 4:3)
+        tvSizeHud = TextView(hostContext).apply {
+            setTextColor(Color.WHITE)
+            textSize = 13.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#CC0A0C12"))
+                cornerRadius = dpF(999f)
+                setStroke(max(1, dp(1)), Color.parseColor("#55FFFFFF"))
+            }
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+            visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            )
+        }
+        playerFrameContainer.addView(tvSizeHud)
+
         // Attach Android TV D-Pad focus highlights to all interactive player controls
         listOf(
             btnAppServerPill,
@@ -340,6 +410,7 @@ class WatchRoomPlayerUI(
             btnAppRewind15,
             btnAppPlayPauseSlot,
             btnAppForward15,
+            btnAppSizeToggle,
             btnAppFullscreenToggle
         ).forEach { ctrl ->
             com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
@@ -541,14 +612,33 @@ class WatchRoomPlayerUI(
         }
     }
 
-    fun toggleAspectRatio() {
-        currentResizeModeIndex = (currentResizeModeIndex + 1) % 3
-        watchPlayerView.resizeMode = when (currentResizeModeIndex) {
-            1 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-            2 -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-            else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+    fun applyActiveVideoScale(showHud: Boolean = false) {
+        val mode = screenSizeModes.getOrElse(currentResizeModeIndex) { screenSizeModes[0] }
+        watchPlayerView.resizeMode = mode.exoResizeMode
+        liveTvPlayerEngine.setVideoScaleType(mode.vlcScaleType, mode.fillExactBounds)
+        if (showHud) {
+            tvSizeHud?.let { hud ->
+                hud.removeCallbacks(hideSizeHudRunnable)
+                hud.animate().cancel()
+                hud.alpha = 1f
+                hud.text = hostContext.getString(mode.labelRes)
+                hud.visibility = View.VISIBLE
+                hud.postDelayed(hideSizeHudRunnable, 1400L)
+            }
         }
-        Toast.makeText(hostContext, hostContext.getString(R.string.wt_aspect_changed), Toast.LENGTH_SHORT).show()
+    }
+
+    fun syncActiveVideoSurface() {
+        applyActiveVideoScale(showHud = false)
+        if (isUsingLiveVlc()) {
+            playerFrameContainer.post { liveTvPlayerEngine.syncVideoSurfaceNow() }
+            playerFrameContainer.postDelayed({ liveTvPlayerEngine.syncVideoSurfaceNow() }, 180L)
+        }
+    }
+
+    fun toggleAspectRatio() {
+        currentResizeModeIndex = (currentResizeModeIndex + 1) % screenSizeModes.size
+        applyActiveVideoScale(showHud = true)
     }
 
     fun setBuffering(buffering: Boolean) {
@@ -637,7 +727,7 @@ class WatchRoomPlayerUI(
     fun scheduleAutoHideControls() {
         if (!this::appCustomControlsOverlay.isInitialized) return
         appCustomControlsOverlay.removeCallbacks(autoHideControlsRunnable)
-        if (playerEngine.isPlaying() && !isUserSeekingRedBar) {
+        if (isActivePlayerPlaying() && !isUserSeekingRedBar) {
             appCustomControlsOverlay.postDelayed(autoHideControlsRunnable, 3400L)
         }
     }
@@ -777,9 +867,8 @@ class WatchRoomPlayerUI(
                 act.window.attributes = attrs
             }
 
-            // Fill 100% of screen edge-to-edge for Movies, Series, and Live TV channels
-            currentResizeModeIndex = 2
-            watchPlayerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            // Fill 100% of phone screen edge-to-edge for Movies, Series, and Live TV channels (Fill mode = index 1)
+            currentResizeModeIndex = 1
             watchPlayerView.layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -798,6 +887,7 @@ class WatchRoomPlayerUI(
                 playerFrameContainer.layoutParams = lp
             }
             playerFrameContainer.requestLayout()
+            syncActiveVideoSurface()
             // Start clean without any controls cluttering the video
             hideControlsSmoothly()
         } else {
@@ -824,7 +914,6 @@ class WatchRoomPlayerUI(
             insetsController.show(WindowInsetsCompat.Type.systemBars())
 
             currentResizeModeIndex = 0
-            watchPlayerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
 
             playerFrameContainer.clipToOutline = true
             playerFrameContainer.invalidateOutline()
@@ -837,11 +926,16 @@ class WatchRoomPlayerUI(
                 playerFrameContainer.layoutParams = lp
             }
             playerFrameContainer.requestLayout()
+            syncActiveVideoSurface()
         }
     }
 
     private fun showServersPopup() {
-        val providers = getProviderTargets().ifEmpty { playerEngine.getSources() }
+        val providers = if (isUsingLiveVlc()) {
+            liveTvPlayerEngine.getSources().ifEmpty { getProviderTargets() }
+        } else {
+            getProviderTargets().ifEmpty { playerEngine.getSources() }
+        }
         if (providers.isEmpty()) {
             Toast.makeText(hostContext, hostContext.getString(R.string.wt_server_active), Toast.LENGTH_SHORT).show()
             return
@@ -931,6 +1025,49 @@ class WatchRoomPlayerUI(
         }
         card.addView(header)
 
+        if (isUsingLiveVlc()) {
+            val activeSrc = liveTvPlayerEngine.getSources().getOrNull(liveTvPlayerEngine.getCurrentIndex())
+            val selectedKey = liveTvPlayerEngine.getSelectedQualityKey()
+            val detectedBadge = liveTvPlayerEngine.getCurrentQualityBadge().ifBlank { "AUTO" }
+
+            val isAutoSel = selectedKey == "AUTO"
+            card.addView(TextView(hostContext).apply {
+                text = "Auto ($detectedBadge)"
+                setTextColor(if (isAutoSel) Color.WHITE else Color.parseColor("#CBD5E1"))
+                textSize = 13.5f
+                setTypeface(typeface, Typeface.BOLD)
+                background = if (isAutoSel) WatchRoomUtils.makeRoundedBg(hostContext, Color.parseColor("#26FFFFFF"), 10f, Color.parseColor("#55FFFFFF"), 1f) else null
+                setPadding(WatchRoomUtils.dp(hostContext, 12), WatchRoomUtils.dp(hostContext, 10), WatchRoomUtils.dp(hostContext, 12), WatchRoomUtils.dp(hostContext, 10))
+                setOnClickListener {
+                    liveTvPlayerEngine.selectQualityForCurrentServer("AUTO", null)
+                    updateQualityPillText("  $detectedBadge")
+                    dialog.dismiss()
+                }
+            })
+
+            activeSrc?.qualities?.forEach { qOpt ->
+                val isSel = selectedKey.equals(qOpt.label, ignoreCase = true)
+                card.addView(TextView(hostContext).apply {
+                    text = qOpt.label
+                    setTextColor(if (isSel) Color.WHITE else Color.parseColor("#CBD5E1"))
+                    textSize = 13.5f
+                    setTypeface(typeface, Typeface.BOLD)
+                    background = if (isSel) WatchRoomUtils.makeRoundedBg(hostContext, Color.parseColor("#26FFFFFF"), 10f, Color.parseColor("#55FFFFFF"), 1f) else null
+                    setPadding(WatchRoomUtils.dp(hostContext, 12), WatchRoomUtils.dp(hostContext, 10), WatchRoomUtils.dp(hostContext, 12), WatchRoomUtils.dp(hostContext, 10))
+                    setOnClickListener {
+                        liveTvPlayerEngine.selectQualityForCurrentServer(qOpt.label, qOpt.url)
+                        updateQualityPillText("  ${qOpt.label}")
+                        dialog.dismiss()
+                    }
+                })
+            }
+
+            dialog.setContentView(card)
+            dialog.show()
+            dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
+            return
+        }
+
         val realQualities = playerEngine.getAvailableQualityTracks()
         val detectedBadge = playerEngine.getCurrentDetectedQualityLabel()
 
@@ -990,6 +1127,7 @@ class WatchRoomPlayerUI(
     fun release() {
         isDestroyed = true
         progressTickJob?.cancel()
+        tvSizeHud?.removeCallbacks(hideSizeHudRunnable)
         if (this::appCustomControlsOverlay.isInitialized) {
             appCustomControlsOverlay.removeCallbacks(autoHideControlsRunnable)
         }

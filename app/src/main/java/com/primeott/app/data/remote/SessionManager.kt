@@ -224,8 +224,29 @@ object SessionManager {
         prefs(context).edit().putBoolean(KEY_ONBOARDED, done).apply()
     }
 
+    fun detectDeviceLanguage(): String {
+        val sysCode = try {
+            val config = android.content.res.Resources.getSystem().configuration
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N && !config.locales.isEmpty) {
+                config.locales.get(0).language
+            } else {
+                @Suppress("DEPRECATION")
+                config.locale?.language
+            }
+        } catch (_: Exception) {
+            null
+        }?.lowercase(java.util.Locale.ROOT) ?: java.util.Locale.getDefault().language.lowercase(java.util.Locale.ROOT)
+
+        return when {
+            sysCode.startsWith("ar") -> "ar"
+            sysCode.startsWith("fr") -> "fr"
+            else -> "en"
+        }
+    }
+
     fun getLanguage(context: Context): String {
-        val lang = prefs(context).getString(KEY_LANG, "ar") ?: "ar"
+        val saved = prefs(context).getString(KEY_LANG, null)
+        val lang = if (!saved.isNullOrBlank()) saved else detectDeviceLanguage()
         CURRENT_APP_LANG = lang
         return lang
     }

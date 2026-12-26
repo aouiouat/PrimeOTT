@@ -219,7 +219,11 @@ class ContentDetailActivity : AppCompatActivity() {
     private lateinit var btnDownloadBox: FrameLayout
     private lateinit var ivDownloadIcon: ImageView
     private lateinit var tvDownloadProgressPct: TextView
-    private lateinit var btnAiDetailSummary: TextView
+    private lateinit var btnAiDetailSummary: LinearLayout
+    private lateinit var tvAiPeekLabel: TextView
+    private var aiPeekAnimator: ValueAnimator? = null
+    private var aiPeekExpandRunnable: Runnable? = null
+    private var aiPeekCollapseRunnable: Runnable? = null
 
     private lateinit var seriesContainer: LinearLayout
     private lateinit var seasonTabsRow: LinearLayout
@@ -633,12 +637,19 @@ class ContentDetailActivity : AppCompatActivity() {
         ivDownloadIcon = findViewById(R.id.ivDownloadIcon)
         tvDownloadProgressPct = findViewById(R.id.tvDownloadProgressPct)
         btnAiDetailSummary = findViewById(R.id.btnAiDetailSummary)
+        tvAiPeekLabel = findViewById(R.id.tvAiPeekLabel)
         btnAiDetailSummary.visibility = if (SessionManager.AI_ENABLED) View.VISIBLE else View.GONE
         com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
-            btnAiDetailSummary, scaleOnFocus = 1.03f, cornerRadiusDp = 22f, makeFocusable = true
+            btnAiDetailSummary, scaleOnFocus = 1.06f, cornerRadiusDp = 20f, makeFocusable = true
         )
-        btnAiDetailSummary.setOnClickListener { showAiDetailSummarySheet() }
+        btnAiDetailSummary.setOnClickListener {
+            cancelAiButtonAutoPeek()
+            showAiDetailSummarySheet()
+        }
         AnimUtils.attachPressBounce(btnAiDetailSummary)
+        if (SessionManager.AI_ENABLED) {
+            scheduleAiButtonAutoPeek()
+        }
 
         seriesContainer = findViewById(R.id.seriesContainer)
         seasonTabsRow = findViewById(R.id.seasonTabsRow)
@@ -3123,6 +3134,74 @@ class ContentDetailActivity : AppCompatActivity() {
         btnFavBox.setColorFilter(if (isFav) "#FF2E3B".toColorInt() else Color.WHITE)
     }
 
+    private fun scheduleAiButtonAutoPeek() {
+        cancelAiButtonAutoPeek()
+        val label = tvAiPeekLabel
+        val density = resources.displayMetrics.density
+        val startPad = (5 * density).toInt()
+
+        val expandRunnable = Runnable {
+            if (isFinishing || isDestroyed) return@Runnable
+            val textWidth = label.paint.measureText(label.text?.toString().orEmpty()).toInt()
+            val maxTarget = (resources.displayMetrics.widthPixels * 0.46f).toInt()
+            val targetWidth = (textWidth + startPad + (8 * density).toInt()).coerceAtMost(maxTarget)
+            if (targetWidth <= 0) return@Runnable
+
+            aiPeekAnimator?.cancel()
+            aiPeekAnimator = ValueAnimator.ofInt(0, targetWidth).apply {
+                duration = 380L
+                interpolator = android.view.animation.DecelerateInterpolator()
+                addUpdateListener { anim ->
+                    val w = anim.animatedValue as Int
+                    val frac = anim.animatedFraction
+                    label.layoutParams = label.layoutParams.apply { width = w }
+                    label.setPaddingRelative((startPad * frac).toInt(), 0, (4 * density * frac).toInt(), 0)
+                    label.alpha = frac
+                    label.requestLayout()
+                }
+                start()
+            }
+
+            val collapseRunnable = Runnable {
+                if (isFinishing || isDestroyed) return@Runnable
+                val currentW = label.width.coerceAtLeast(targetWidth)
+                aiPeekAnimator?.cancel()
+                aiPeekAnimator = ValueAnimator.ofInt(currentW, 0).apply {
+                    duration = 360L
+                    interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+                    addUpdateListener { anim ->
+                        val w = anim.animatedValue as Int
+                        val inv = 1f - anim.animatedFraction
+                        label.layoutParams = label.layoutParams.apply { width = w }
+                        label.setPaddingRelative((startPad * inv).toInt(), 0, (4 * density * inv).toInt(), 0)
+                        label.alpha = inv
+                        label.requestLayout()
+                    }
+                    start()
+                }
+            }
+            aiPeekCollapseRunnable = collapseRunnable
+            btnAiDetailSummary.postDelayed(collapseRunnable, 3400L)
+        }
+        aiPeekExpandRunnable = expandRunnable
+        btnAiDetailSummary.postDelayed(expandRunnable, 750L)
+    }
+
+    private fun cancelAiButtonAutoPeek() {
+        aiPeekExpandRunnable?.let { btnAiDetailSummary.removeCallbacks(it) }
+        aiPeekCollapseRunnable?.let { btnAiDetailSummary.removeCallbacks(it) }
+        aiPeekExpandRunnable = null
+        aiPeekCollapseRunnable = null
+        aiPeekAnimator?.cancel()
+        aiPeekAnimator = null
+        if (::tvAiPeekLabel.isInitialized) {
+            tvAiPeekLabel.layoutParams = tvAiPeekLabel.layoutParams.apply { width = 0 }
+            tvAiPeekLabel.setPaddingRelative(0, 0, 0, 0)
+            tvAiPeekLabel.alpha = 0f
+            tvAiPeekLabel.requestLayout()
+        }
+    }
+
     private fun showAiDetailSummarySheet() {
         val vod = currentVod ?: return
         if (!SessionManager.AI_ENABLED) {
@@ -3480,6 +3559,9 @@ class ContentDetailActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        if (::btnAiDetailSummary.isInitialized) {
+            cancelAiButtonAutoPeek()
+        }
         detailsFetchJob?.cancel()
         streamFetchJob?.cancel()
         snifferTimeoutJob?.cancel()

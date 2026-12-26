@@ -581,6 +581,26 @@
 
 ---
 
+## REYZO v3.4.1 (`versionCode = 40`) — AI UI Luxury Upgrade, Detail Auto-Peek, Auto Device Language, LibVLC Watch Together & Admin Multi-Quality Sources COMPLETED ✅
+- **Current Version:** `v3.4.1` (`versionCode = 40`) — Signed with original key via GitHub Actions (`SHA-1: 7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73`)
+- **Direct APK Link:** `https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/download/v3.4.1/REYZO-v3.4.1.apk`
+- **Admin Panel Deployed:** `reyzo-admin` على `https://reyzo-admin.pages.dev` (`a837fd8d.reyzo-admin.pages.dev`)
+- [x] **1. إصلاح شريط الدردشة وتطوير واجهة `✦ REYZO AI` بالكامل (`ReyzoAiActivity.kt`):**
+  - إصلاح جذري لاختفاء خانة الكتابة وزر الإرسال خلف شريط التنقّل السفلي (`3-button nav` / `gesture nav` / الكيبورد) على جميع الهواتف والأحجام عبر `WindowInsetsCompat` (`maxOf(ime.bottom, systemBars.bottom)`) + `displayCutout` + fallback ذكي لهواتف MIUI/OneUI/ColorOS + توسيط تلقائي للتابلت وAndroid TV (`maxWidth = 660dp`).
+  - ترقية بصرية شاملة: رأس أنيق في سطر واحد + شاشة ترحيب OLED متحركة مع كرة متوهجة نابضة `✦` و4 بطاقات Bento تفاعلية سريعة + شريط المزاج + شارة وضع «صف الفيلم» + زر نسخ الردود `⧉` + شريحة متابعة **`✨ اقترح المزيد`** + شارة التقييم الذهبية `★` فوق بوستر بطاقات TMDB.
+- [x] **2. نقل زر الذكاء الاصطناعي في صفحة الفيلم/المسلسل للأعلى بجانب المفضلة مع حركة تلميح تلقائية (`activity_content_detail.xml`, `ContentDetailActivity.kt`):**
+  - إزالة الزر العريض أسفل أزرار التشغيل ووضع زر `✦` متوهّج مدمج بجوار زر المفضلة (`btnFavBox`) في أعلى الشاشة.
+  - عند الدخول لأي فيلم أو مسلسل، يتمدّد الزر تلقائياً بسلاسة بعد `750ms` ليكشف وظيفته (`ملخص بدون حرق` / `Spoiler-Free AI` / `Résumé IA`) لمدة `3.4s` ثم ينغلق بسلاسة إلى دائرة `✦` أنيقة.
+- [x] **3. اعتماد لغة الهاتف تلقائياً عند أول فتح للتطبيق (`SessionManager.kt`):**
+  - إضافة `detectDeviceLanguage()` بحيث يقرأ التطبيق لغة النظام تلقائياً (`ar` / `fr` / `en`) عند أول تشغيل دون الحاجة لتغييرها يدوياً، مع بقاء خيار تغيير اللغة من الإعدادات يعمل كالمعتاد.
+- [x] **4. تطبيق مشغّل البث المباشر المطوّر (`LiveTvPlayerEngine` — LibVLC + FFmpeg) وأوضاع الشاشة الخمسة على `Watch Together` (`activity_watch_room.xml`, `WatchRoomActivity.kt`, `WatchRoomPlayerUI.kt`):**
+  - دمج `VLCVideoLayout` ومحرك `LiveTvPlayerEngine` لقنوات البث المباشر داخل غرف المشاهدة الجماعية (مع التبديل التلقائي بين السيرفرات والجودات، ومراقب التجمّد، وفك التشفير الهجين HW/SW)، مع الإبقاء على `PrimePlayerEngine` (ExoPlayer) للأفلام والمسلسلات لمزامنة التوقيت والترجمة بدقة.
+  - إضافة أوضاع حجم الشاشة الخمسة (`Fit / Fill / Zoom / 16:9 / 4:3`) مع زر التبديل `⊞` ومؤشر HUD عائم ومزامنة فورية لسطح العرض عند التدوير أو ملء الشاشة.
+- [x] **5. تعدد الجودات لكل سورس في لوحة التحكم (`reyzo-admin/content-ui.js`, `styles.css`, `i18n.js`):**
+  - ترقية نافذة إضافة/تعديل القناة المباشرة بحيث يحتوي كل سورس (مثلاً `Server 1` / `VIP`) على اسمه ورابطه الافتراضي الاختياري + قسم جودات متعدد (**`+ إضافة جودة`**: `4K / FHD / HD / SD / LOW` + رابط كل جودة) متوافق بالكامل مع `reyzo-api` والتطبيق، مع إضافة هامش سفلي آمن لنوافذ الهاتف لمنع قص أزرار الحفظ والإلغاء.
+
+---
+
 ## Automated Official-Key APK Signing & Release CI/CD (GitHub Actions) COMPLETED ✅
 - **Workflow File:** `.github/workflows/release-apk.yml` (**Build & Publish Signed REYZO APK**)
 - **Verified Original Keystore SHA-1 Gate:** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73` (الـ workflow يتحقق تلقائياً عبر `apksigner` ويفشل فوراً إذا لم تطابق البصمة المفتاح الأصلي).

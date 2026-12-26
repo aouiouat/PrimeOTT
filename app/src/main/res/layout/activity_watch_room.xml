@@ -829,6 +829,12 @@
                 app:resize_mode="fit"
                 app:use_controller="false" />
 
+            <org.videolan.libvlc.util.VLCVideoLayout
+                android:id="@+id/watchVlcLayout"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
+
             <FrameLayout
                 android:id="@+id/emojiFloatingOverlay"
                 android:layout_width="match_parent"

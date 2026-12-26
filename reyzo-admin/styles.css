@@ -1033,6 +1033,66 @@ html[dir="ltr"] body {
   align-items: center;
 }
 
+.source-card {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.source-card-head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.source-qualities-box {
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.source-qualities-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.source-qualities-label {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.btn-xs {
+  padding: 4px 10px;
+  font-size: 11.5px;
+  border-radius: 8px;
+}
+
+.source-qualities-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.quality-row {
+  display: grid;
+  grid-template-columns: 108px 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
 .source-row-vod {
   display: grid;
   grid-template-columns: 120px 1fr 140px auto;
@@ -1048,13 +1108,14 @@ html[dir="ltr"] body {
 }
 
 .modal-card.modal-lg {
-  max-width: 640px;
-  max-height: 90vh;
+  max-width: 660px;
+  max-height: 88dvh;
   display: flex;
   flex-direction: column;
 }
 .modal-card.modal-lg .modal-body {
   overflow-y: auto;
+  padding-bottom: max(26px, env(safe-area-inset-bottom));
 }
 
 .badge-warn { background: var(--amber-soft); color: #fbbf24; }
@@ -1415,6 +1476,7 @@ html[dir="ltr"] body {
   .status-pill { display: none; }
   .field-row, .detail-kv-grid { grid-template-columns: 1fr; }
   .source-row, .source-row-vod, .source-row-sub { grid-template-columns: 1fr; }
+  .quality-row { grid-template-columns: 90px 1fr auto; }
 }
 
 /* Responsive Card-Table Mode on Phones (no awkward horizontal scrolling!) */

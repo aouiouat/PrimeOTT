@@ -588,4 +588,8 @@
     <string name="ai_error_generic">Impossible de joindre REYZO AI pour le moment, réessayez.</string>
     <string name="ai_describe_hint">Décrivez une scène ou l\'histoire du film oublié et je le retrouve !</string>
     <string name="ai_new_chat">Nouvelle discussion</string>
+    <string name="ai_peek_label">Résumé IA</string>
+    <string name="ai_more_picks">✨ Plus de choix</string>
+    <string name="ai_more_picks_prompt">Propose-moi 3 autres super films différents dans la même ambiance</string>
+    <string name="ai_copied">Copié ✓</string>
 </resources>
