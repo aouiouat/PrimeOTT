@@ -179,6 +179,7 @@ class MainActivity : AppCompatActivity() {
             lp.bottomMargin = (18 * d).toInt()
             binding.floatingBottomBar.layoutParams = lp
             binding.floatingBottomBar.elevation = 22f * d
+            ensureBottomNavState()
         }
     }
 
@@ -190,6 +191,7 @@ class MainActivity : AppCompatActivity() {
             roomsFrag.onConfigurationChanged(newConfig)
         }
         ensureBottomNavState()
+        binding.root.post { ensureBottomNavState() }
     }
 
     @Deprecated("Deprecated in Java")
@@ -805,11 +807,15 @@ class MainActivity : AppCompatActivity() {
         if (visible) {
             binding.floatingBottomBar.visibility = View.VISIBLE
             binding.floatingBottomBar.alpha = 1f
+            binding.floatingBottomBar.isEnabled = true
             binding.floatingBottomBar.translationY = 0f
             binding.floatingBottomBar.bringToFront()
             binding.floatingBottomBar.requestLayout()
         } else {
+            binding.floatingBottomBar.animate().cancel()
             binding.floatingBottomBar.visibility = View.GONE
+            binding.floatingBottomBar.alpha = 0f
+            binding.floatingBottomBar.isEnabled = false
         }
     }
 

@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.ViewGroup
 import com.primeott.app.domain.model.AudioTrackOption
 import com.primeott.app.domain.model.StreamSource
 import com.primeott.app.domain.model.VideoQualityTrack
@@ -24,9 +25,9 @@ import java.util.concurrent.atomic.AtomicLong
 /**
  * LiveTvPlayerEngine — محرك بث مباشر IPTV مستقل بالكامل مبني على LibVLC + FFmpeg الأصلي:
  * - نفس المحرك المعتمد في التطبيقات الكبرى (VLC / IPTV Smarters / TiviMate)
- * - يدعم بث .ts / .m3u8 / .mpd و H.264 Interlaced و 4K HEVC و AC3/MP2/AAC بدون أي تجمّد أو رجوع للإطارات
- * - يعرض عبر SurfaceView الأصلي (بدون TextureView) مع Deinterlacing تلقائي (yadif)
- * - فك تشفير هجين (HW MediaCodec + التحويل التلقائي لـ FFmpeg Software عند أي خلل) مع إمكانية التبديل اليدوي
+ * - تفعيل setUseOrientationFromBounds(true) وإعادة ضبط أبعاد سطح العرض لمنع تقلّص الفيديو في الوضع العمودي والأفقي نهائياً
+ * - دعم أوضاع حجم الشاشة للهاتف (Fit / Fill Full-Phone / Zoom / 16:9 / 4:3) بدون شرائط سوداء
+ * - فك تشفير هجين (HW MediaCodec + التحويل التلقائي لـ FFmpeg Software عند أي خلل) مع تبديل .ts/.m3u8 التلقائي
  * - تبديل قنوات فوري غير حاجز (إغلاق المقابس القديمة بالخلفية) + مراقب تجمّد وتبديل تلقائي للسيرفر الاحتياطي
  */
 class LiveTvPlayerEngine(
@@ -74,6 +75,7 @@ class LiveTvPlayerEngine(
     private val playSeq = AtomicLong(0L)
 
     private var currentScaleType: MediaPlayer.ScaleType = MediaPlayer.ScaleType.SURFACE_BEST_FIT
+    private var fillExactContainerBounds: Boolean = false
     private var detectedAudioTracks: List<AudioTrackOption> = emptyList()
     private var currentQualityBadge: String = "HD"
     private var currentVideoBitrateBps: Int = 0
@@ -112,6 +114,42 @@ class LiveTvPlayerEngine(
         )
         return LibVLC(context.applicationContext, options).also {
             libVlc = it
+        }
+    }
+
+    /**
+     * إصلاح جذري لمشكلة تقلّص سطح الفيديو داخل VLCVideoLayout:
+     * LibVLC VideoHelper يعدّل width/height لـ player_surface_frame إلى قيم بكسل ثابتة؛
+     * إعادة تعيين أبعاد الحاوية الداخلية إلى MATCH_PARENT تضمن قراءة العرض والارتفاع الحقيقيين دائماً.
+     */
+    private fun resetVlcInnerSurfaceBounds(layout: VLCVideoLayout) {
+        runCatching {
+            val lpSelf = layout.layoutParams
+            if (lpSelf != null && (lpSelf.width != ViewGroup.LayoutParams.MATCH_PARENT || lpSelf.height != ViewGroup.LayoutParams.MATCH_PARENT)) {
+                lpSelf.width = ViewGroup.LayoutParams.MATCH_PARENT
+                lpSelf.height = ViewGroup.LayoutParams.MATCH_PARENT
+                layout.layoutParams = lpSelf
+            }
+            for (i in 0 until layout.childCount) {
+                val child = layout.getChildAt(i)
+                val clp = child.layoutParams
+                if (clp != null && (clp.width != ViewGroup.LayoutParams.MATCH_PARENT || clp.height != ViewGroup.LayoutParams.MATCH_PARENT)) {
+                    clp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                    clp.height = ViewGroup.LayoutParams.MATCH_PARENT
+                    child.layoutParams = clp
+                }
+                if (child is ViewGroup) {
+                    for (j in 0 until child.childCount) {
+                        val grand = child.getChildAt(j)
+                        val glp = grand.layoutParams
+                        if (glp != null && (glp.width != ViewGroup.LayoutParams.MATCH_PARENT || glp.height != ViewGroup.LayoutParams.MATCH_PARENT)) {
+                            glp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                            glp.height = ViewGroup.LayoutParams.MATCH_PARENT
+                            grand.layoutParams = glp
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -172,9 +210,43 @@ class LiveTvPlayerEngine(
         startStreamInternal(srv, activePlayingUrl.ifBlank { srv.url }, preferSoftware = useSwForThisAttempt)
     }
 
-    fun setVideoScaleType(scaleType: MediaPlayer.ScaleType) {
+    fun setVideoScaleType(scaleType: MediaPlayer.ScaleType, fillToContainerBounds: Boolean = false) {
         currentScaleType = scaleType
-        runCatching { mediaPlayer?.videoScale = scaleType }
+        fillExactContainerBounds = fillToContainerBounds
+        syncVideoSurfaceNow()
+    }
+
+    /**
+     * مزامنة فورية لسطح العرض مع أبعاد الحاوية الفعلية (تُستدعى بعد التدوير أو Fullscreen أو Vout)
+     * تمنع أي تقلّص أو تشوّه في عرض الفيديو 100%.
+     */
+    fun syncVideoSurfaceNow() {
+        if (isReleased) return
+        val layout = attachedVideoLayout ?: return
+        val mp = mediaPlayer ?: return
+        mainHandler.post {
+            if (isReleased || mediaPlayer !== mp) return@post
+            runCatching {
+                mp.setUseOrientationFromBounds(true)
+                resetVlcInnerSurfaceBounds(layout)
+                val w = layout.width
+                val h = layout.height
+                if (w > 0 && h > 0) {
+                    mp.vlcVout.setWindowSize(w, h)
+                }
+                if (fillExactContainerBounds && w > 0 && h > 0) {
+                    mp.videoScale = MediaPlayer.ScaleType.SURFACE_FILL
+                    mp.updateVideoSurfaces()
+                    mp.aspectRatio = "$w:$h"
+                    mp.scale = 0f
+                } else {
+                    mp.aspectRatio = null
+                    mp.scale = 0f
+                    mp.videoScale = currentScaleType
+                    mp.updateVideoSurfaces()
+                }
+            }
+        }
     }
 
     fun setSoftwareDecoderEnabled(forceSw: Boolean) {
@@ -276,7 +348,7 @@ class LiveTvPlayerEngine(
         onBufferingChanged(true)
         layout.keepScreenOn = true
 
-        // فصل المشغّل القديم وإيقافه في خيط خلفي حتى لا يتجمّد التطبيق أبداً أثناء تقليب القنوات
+        // فصل المشغّل القديم وإيقافه بالخلفية لمنع أي تعليق أو تداخل عند تقليب القنوات
         val previous = mediaPlayer
         mediaPlayer = null
         detachAndDisposeOldPlayerAsync(previous)
@@ -286,7 +358,11 @@ class LiveTvPlayerEngine(
             val mp = MediaPlayer(vlc)
             mediaPlayer = mp
 
-            // العرض على SurfaceView الأصلي (useTextureView = false) لمنع تجمّد الإطارات في 4K و Interlaced TS
+            // الحل الجذري لتقلّص الفيديو: اعتماد أبعاد الحاوية الفعلية وليس اتجاه الهاتف العام!
+            mp.setUseOrientationFromBounds(true)
+            resetVlcInnerSurfaceBounds(layout)
+
+            // العرض على SurfaceView الأصلي (useTextureView = false)
             mp.attachViews(layout, null, false, false)
             mp.videoScale = currentScaleType
 
@@ -315,6 +391,7 @@ class LiveTvPlayerEngine(
             mp.media = media
             media.release()
             mp.play()
+            syncVideoSurfaceNow()
 
             startStallTimer(seq)
         } catch (t: Throwable) {
@@ -361,6 +438,7 @@ class LiveTvPlayerEngine(
                     onBufferingChanged(false)
                     onReconnectStateChanged(0, MAX_RETRIES, false)
                     refreshTracksFromPlayer(mp)
+                    syncVideoSurfaceNow()
                     startFreezeWatchdog(seq)
                 }
             }
@@ -376,6 +454,10 @@ class LiveTvPlayerEngine(
                         onBufferingChanged(false)
                         onReconnectStateChanged(0, MAX_RETRIES, false)
                         refreshTracksFromPlayer(mp)
+                        syncVideoSurfaceNow()
+                        mainHandler.postDelayed({
+                            if (!isReleased && playSeq.get() == seq) syncVideoSurfaceNow()
+                        }, 120L)
                         onFirstFrameRendered()
                         startFreezeWatchdog(seq)
                     }
@@ -486,7 +568,6 @@ class LiveTvPlayerEngine(
             retryCount++
             val attemptNow = retryCount
             val backoffMs = RETRY_BACKOFF_DELAYS_MS[(attemptNow - 1).coerceIn(0, RETRY_BACKOFF_DELAYS_MS.lastIndex)]
-            // إذا فشل فك التشفير العتادي HW، ننتقل تلقائياً إلى FFmpeg Software في المحاولة التالية
             val nextPreferSw = forceSoftwareDecoder || (attemptNow >= 2)
             val basePlayUrl = activePlayingUrl.ifBlank { link.url }.trim()
             val retryUrl = if (attemptNow == 2) buildAlternateStreamUrl(basePlayUrl) else basePlayUrl
@@ -603,6 +684,7 @@ class LiveTvPlayerEngine(
             attachedVideoLayout?.keepScreenOn = true
             lastProgressWallMs = System.currentTimeMillis()
             mp.play()
+            syncVideoSurfaceNow()
             startFreezeWatchdog(playSeq.get())
         }.onFailure {
             currentLink?.let {

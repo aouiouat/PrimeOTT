@@ -520,6 +520,24 @@
 
 ---
 
+## REYZO v3.3.8 (`versionCode = 37`) — Watch Together 3.3.7 Live TV Aesthetic, Panel-Controlled Logos + Unified Standard Fallbacks, LibVLC Shrink Glitch Root-Cause Fix & True Phone-Fitted Fullscreen ✅
+- **Date:** 2026-12-26
+- **Branch:** `cleanup/restructure`
+- **APK Release:** `https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/download/v3.3.8/REYZO-v3.3.8.apk` (موقّع رسمياً بالمفتاح الأصلي عبر GitHub Actions `SHA-1: 7E:A8:94:...`)
+- [x] **1. توحيد خلفية وهوية Live TV مع Watch Together 3.3.7 (`fragment_live_tv.xml`, `item_category.xml`, `item_channel.xml`, `item_channel_grid.xml`, `live_bg_*.xml`):**
+  - اعتماد نفس الخلفية الفاخرة `@drawable/wt_bg_screen` (`#0C070A -> #040406 -> #000000` مع التوهج القرمزي العلوي) + تلاشي سفلي مخملي `@drawable/wt_bg_bottom_fade` فوق شريط التنقل العائم.
+  - ترقية بطاقة «يُعرض الآن» لتتطابق مع `@drawable/wt_bg_live_quick_card`، وشريط البحث مع `@drawable/wt_bg_pill_input`، وشارات البث المباشر باللون الزمردي `@drawable/wt_bg_live_pill_green`، مع تقسيم نظيف شفاف (`42%` باقات | `58%` قنوات).
+- [x] **2. شعارات البانل أولاً + شعار قياسي موحّد للباقات وآخر للقنوات (`LiveTvAdapters.kt`, `OttRepository.kt`, `ic_live_category_default.xml`, `ic_live_channel_default.xml`, `live_bg_logo_frame.xml`):**
+  - حذف مولّد الشعارات اليدوية (`LiveBrandLogoResolver.kt`) نهائياً، وتحصين قراءة `icon_url`/`iconUrl` للباقات و`logo_url`/`logoUrl`/`logo` للقنوات من لوحة التحكم مع عرضها بـ `fitCenter` داخل إطار زجاجي أنيق بدون قصّ.
+  - عند فراغ الشعار في البانل يُعرض شعار Vector قياسي واحد نظيف لجميع الباقات (`ic_live_category_default`) وشعار قياسي واحد نظيف لجميع القنوات المباشرة (`ic_live_channel_default`).
+- [x] **3. الإصلاح الجذري لمشكلة تقلّص فيديو LibVLC (`LiveTvPlayerEngine.kt`, `LiveTvFragment.kt`):**
+  - تفعيل `mp.setUseOrientationFromBounds(true)` لمنع `VideoHelper` من عكس العرض والارتفاع (`sw <-> sh`) داخل المشغّل العمودي 16:9، وإعادة تعيين أبعاد حاوية `VLCVideoLayout` الداخلية إلى `MATCH_PARENT` مع `syncVideoSurfaceNow()` عند كل تغيير في أبعاد الحاوية أو `Vout` أو التدوير (مع الحفاظ على كل تحسينات `v3.3.4`).
+- [x] **4. إخفاء الشريط السفلي نهائياً في Fullscreen + أداة ضبط حجم الشاشة للهاتف (`LiveTvFragment.kt`, `MainActivity.kt`, `strings.xml` AR/FR/EN):**
+  - إضافة حماية `manualFullscreenLockUntilMs` لمنع إلغاء Fullscreen أثناء التدوير، تفعيل `LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES` لملء منطقة النوتش/ثقب الكاميرا بالكامل، وتشديد إخفاء `floatingBottomBar` في `MainActivity.kt` عبر جميع أحداث `onConfigurationChanged` والـ Insets.
+  - إضافة **5 أوضاع لحجم شاشة البث** في ملء الشاشة (**أصلي Fit**، **ملء الهاتف Fill** الافتراضي بكامل أبعاد شاشة الهاتف، **تكبير Zoom**، **16:9**، **4:3**) مع نافذة اختيار فورية وإشعار HUD مركزي وحفظ تلقائي لخيار المستخدم باللغات الثلاث (`AR / FR / EN`).
+
+---
+
 ## Automated Official-Key APK Signing & Release CI/CD (GitHub Actions) COMPLETED ✅
 - **Workflow File:** `.github/workflows/release-apk.yml` (**Build & Publish Signed REYZO APK**)
 - **Verified Original Keystore SHA-1 Gate:** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73` (الـ workflow يتحقق تلقائياً عبر `apksigner` ويفشل فوراً إذا لم تطابق البصمة المفتاح الأصلي).

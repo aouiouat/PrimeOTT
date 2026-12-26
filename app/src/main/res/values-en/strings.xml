@@ -540,4 +540,12 @@
     <string name="wt_kicked_reason">You were kicked from the room by the host</string>
     <string name="wt_system_user_kicked">%1$s was kicked from the room</string>
     <string name="wt_system_user_banned">%1$s was banned from the room</string>
+
+    <!-- v3.3.8 Live TV Polish & Fullscreen Screen-Size Controls -->
+    <string name="live_screen_size_title">Screen Size</string>
+    <string name="live_size_fit">Fit (Original)</string>
+    <string name="live_size_fill">Fill Screen</string>
+    <string name="live_size_zoom">Zoom (Crop)</string>
+    <string name="live_size_16_9">16:9</string>
+    <string name="live_size_4_3">4:3</string>
 </resources>

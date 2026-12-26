@@ -540,4 +540,12 @@
     <string name="wt_kicked_reason">تم طردك من الغرفة من طرف المضيف</string>
     <string name="wt_system_user_kicked">تم طرد %1$s من الغرفة</string>
     <string name="wt_system_user_banned">تم حظر %1$s من الغرفة نهائياً</string>
+
+    <!-- v3.3.8 Live TV Polish & Fullscreen Screen-Size Controls -->
+    <string name="live_screen_size_title">حجم شاشة البث</string>
+    <string name="live_size_fit">أصلي (Fit)</string>
+    <string name="live_size_fill">ملء الهاتف (Fill)</string>
+    <string name="live_size_zoom">تكبير (Zoom)</string>
+    <string name="live_size_16_9">16:9</string>
+    <string name="live_size_4_3">4:3</string>
 </resources>

@@ -848,11 +848,15 @@ object OttRepository {
         val catList = ArrayList<Category>(catsArr.length())
         for (i in 0 until catsArr.length()) {
             val c = catsArr.optJSONObject(i) ?: continue
+            val catIcon = c.optString("icon_url", "")
+                .ifBlank { c.optString("iconUrl", "") }
+                .ifBlank { c.optString("logo", "") }
+                .trim()
             catList.add(
                 Category(
                     id = c.optString("id").trim(),
                     name = c.optString("name").trim(),
-                    iconUrl = c.optString("icon_url", "")
+                    iconUrl = catIcon
                 )
             )
         }
@@ -895,13 +899,18 @@ object OttRepository {
             val catName = ch.optString("category_name", "").trim()
             channelCategoryNameMap[chId] = catName
 
+            val chLogo = ch.optString("logo_url", "")
+                .ifBlank { ch.optString("logoUrl", "") }
+                .ifBlank { ch.optString("logo", "") }
+                .trim()
+
             if (sources.isNotEmpty()) {
                 chList.add(
                     Channel(
                         id = chId,
                         categoryId = catId,
                         name = ch.optString("name", "Channel"),
-                        logoUrl = ch.optString("logo_url", ""),
+                        logoUrl = chLogo,
                         streamUrls = sources.map { it.url },
                         isFavorite = favoriteChannelIds.contains(chId),
                         namedSources = sources

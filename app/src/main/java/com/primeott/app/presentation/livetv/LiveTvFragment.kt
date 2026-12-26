@@ -66,10 +66,17 @@ class LiveTvFragment : Fragment() {
     companion object {
         private const val PREF_LIVE_UI = "reyzo_live_ui_prefs"
         private const val KEY_GRID_MODE = "is_grid_mode"
+        private const val KEY_FULLSCREEN_SIZE_MODE = "fullscreen_size_mode"
         private const val FILTER_ALL = "ALL"
         private const val FILTER_FAVORITES = "FAVORITES"
         private const val FILTER_RECENT = "RECENT"
     }
+
+    private data class LiveScreenSizeMode(
+        val scaleType: MediaPlayer.ScaleType,
+        val fillContainerBounds: Boolean,
+        val labelResId: Int
+    )
 
     private var _binding: FragmentLiveTvBinding? = null
     private val binding get() = _binding!!
@@ -92,14 +99,16 @@ class LiveTvFragment : Fragment() {
     private var currentSources: List<StreamSource> = emptyList()
     private var currentSourceIndex: Int = 0
     private var isInlineFullscreen: Boolean = false
+    private var manualFullscreenLockUntilMs: Long = 0L
     private var isPlayerLocked: Boolean = false
-    private var resizeModeIndex: Int = 0
-    private val vlcScaleTypes = listOf(
-        MediaPlayer.ScaleType.SURFACE_BEST_FIT,
-        MediaPlayer.ScaleType.SURFACE_FILL,
-        MediaPlayer.ScaleType.SURFACE_FIT_SCREEN
+    private var resizeModeIndex: Int = 1 // الافتراضي في ملء الشاشة: Fill (ملء شاشة الهاتف بالكامل)
+    private val screenSizeModes = listOf(
+        LiveScreenSizeMode(MediaPlayer.ScaleType.SURFACE_BEST_FIT, false, R.string.live_size_fit),
+        LiveScreenSizeMode(MediaPlayer.ScaleType.SURFACE_FILL, true, R.string.live_size_fill),
+        LiveScreenSizeMode(MediaPlayer.ScaleType.SURFACE_FIT_SCREEN, false, R.string.live_size_zoom),
+        LiveScreenSizeMode(MediaPlayer.ScaleType.SURFACE_16_9, false, R.string.live_size_16_9),
+        LiveScreenSizeMode(MediaPlayer.ScaleType.SURFACE_4_3, false, R.string.live_size_4_3)
     )
-    private val resizeLabels = listOf("Fit", "Fill", "Zoom")
 
     // Swipe gestures state (Fullscreen Brightness & Volume)
     private var swipeMode: Int = 0
@@ -120,6 +129,15 @@ class LiveTvFragment : Fragment() {
         _binding?.liveGestureCard?.let { card ->
             card.animate().alpha(0f).setDuration(160L).withEndAction {
                 card.visibility = View.GONE
+            }.start()
+        }
+    }
+
+    private val hideSizeHudRunnable = Runnable {
+        _binding?.tvLiveSizeHud?.let { hud ->
+            hud.animate().alpha(0f).setDuration(180L).withEndAction {
+                hud.visibility = View.GONE
+                hud.alpha = 1f
             }.start()
         }
     }
@@ -149,11 +167,12 @@ class LiveTvFragment : Fragment() {
         val ctx = context ?: return
         val isLandscape = newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val isTv = com.primeott.app.presentation.common.DeviceDisplayUtils.isTv(ctx)
+        val insideManualLock = android.os.SystemClock.elapsedRealtime() < manualFullscreenLockUntilMs
 
         if (!isHidden && !isTv) {
-            if (isLandscape && !isInlineFullscreen) {
+            if (isLandscape && !isInlineFullscreen && !insideManualLock) {
                 setFullscreenMode(enterFullscreen = true, changeOrientation = false)
-            } else if (!isLandscape && isInlineFullscreen) {
+            } else if (!isLandscape && isInlineFullscreen && !insideManualLock) {
                 setFullscreenMode(enterFullscreen = false, changeOrientation = false)
             } else {
                 (activity as? com.primeott.app.MainActivity)?.ensureBottomNavState()
@@ -173,6 +192,12 @@ class LiveTvFragment : Fragment() {
         if (isGridViewMode) {
             applyChannelsLayoutManager()
         }
+        b.inlinePlayerContainer.post {
+            applyActiveVideoScale(showHud = false)
+        }
+        b.inlinePlayerContainer.postDelayed({
+            if (isAdded) livePlayerEngine?.syncVideoSurfaceNow()
+        }, 160L)
     }
 
     private fun makeGlassBg(
@@ -282,15 +307,22 @@ class LiveTvFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         _binding = FragmentLiveTvBinding.bind(view)
 
-        isGridViewMode = requireContext()
-            .getSharedPreferences(PREF_LIVE_UI, Context.MODE_PRIVATE)
-            .getBoolean(KEY_GRID_MODE, false)
+        val livePrefs = requireContext().getSharedPreferences(PREF_LIVE_UI, Context.MODE_PRIVATE)
+        isGridViewMode = livePrefs.getBoolean(KEY_GRID_MODE, false)
+        resizeModeIndex = livePrefs.getInt(KEY_FULLSCREEN_SIZE_MODE, 1).coerceIn(0, screenSizeModes.lastIndex)
 
-        // أسود خالص 100% بدون أي رمادي + مشغّل LibVLC بعرض الشاشة الكامل
-        binding.liveTvRoot.setBackgroundColor(Color.BLACK)
+        // نفس خلفية Watch Together 3.3.7 بالضبط (OLED سوداء مع توهج قرمزي علوي ناعم)
+        binding.liveTvRoot.setBackgroundResource(R.drawable.wt_bg_screen)
         binding.inlinePlayerContainer.layoutParams = buildPortraitPlayerLayoutParams()
         binding.inlinePlayerContainer.setBackgroundColor(Color.BLACK)
         binding.inlinePlayerContainer.clipToOutline = false
+
+        // منع تقلّص فيديو LibVLC تلقائياً عند أي تغيير في أبعاد الحاوية (عمودي <-> ملء الشاشة أو تدوير)
+        binding.inlinePlayerContainer.addOnLayoutChangeListener { _, l, t, r, bot, ol, ot, or, obot ->
+            if ((r - l) != (or - ol) || (bot - t) != (obot - ot)) {
+                livePlayerEngine?.syncVideoSurfaceNow()
+            }
+        }
 
         setupVectorIconsAndGlassStyling()
         setupAdaptersAndRecyclerViews()
@@ -323,6 +355,7 @@ class LiveTvFragment : Fragment() {
 
         initDedicatedLivePlayerEngine()
         setupTapGestureAndControls()
+        updateAspectLabelUi()
         loadInitialPackagesAndChannels()
     }
 
@@ -336,6 +369,7 @@ class LiveTvFragment : Fragment() {
         )
 
         b.liveBufferingCard.background = makeGlassBg(Color.parseColor("#D90C101A"), 24f, Color.parseColor("#33FFFFFF"), 1f)
+        b.tvLiveSizeHud.background = makeGlassBg(Color.parseColor("#E00B0D14"), 20f, Color.parseColor("#59E50914"), 1f)
         b.liveGestureCard.background = makeGlassBg(Color.parseColor("#CC0D1018"), 18f, Color.parseColor("#4DFFFFFF"), 0.9f)
         b.btnLiveUnlock.background = makeGlassBg(Color.parseColor("#CC000000"), 20f, Color.parseColor("#99FFFFFF"), 1f)
         b.ivLiveUnlockIcon.setImageDrawable(VectorIcons.createLockIcon(ctx, Color.WHITE, locked = true))
@@ -679,13 +713,16 @@ class LiveTvFragment : Fragment() {
 
         val cycleAspect = {
             resetOverlayAutoHideTimer()
-            resizeModeIndex = (resizeModeIndex + 1) % vlcScaleTypes.size
-            livePlayerEngine?.setVideoScaleType(vlcScaleTypes[resizeModeIndex])
-            binding.tvLiveAspectLabel.text = resizeLabels[resizeModeIndex]
-            Toast.makeText(requireContext(), resizeLabels[resizeModeIndex], Toast.LENGTH_SHORT).show()
+            resizeModeIndex = (resizeModeIndex + 1) % screenSizeModes.size
+            requireContext().getSharedPreferences(PREF_LIVE_UI, Context.MODE_PRIVATE)
+                .edit().putInt(KEY_FULLSCREEN_SIZE_MODE, resizeModeIndex).apply()
+            applyActiveVideoScale(showHud = true, forceSelectedEvenInPortrait = true)
         }
         binding.btnMiniAspect.setOnClickListener { cycleAspect() }
-        binding.btnInlineAspect.setOnClickListener { cycleAspect() }
+        binding.btnInlineAspect.setOnClickListener {
+            resetOverlayAutoHideTimer()
+            showScreenSizeDialog()
+        }
 
         val favCurrentAction = {
             currentPlayingChannel?.let { toggleChannelFavorite(it) }
@@ -740,6 +777,86 @@ class LiveTvFragment : Fragment() {
             updateQuickFilterTabsUi()
             renderChannelsList()
         }
+    }
+
+    private fun updateAspectLabelUi() {
+        val b = _binding ?: return
+        val mode = screenSizeModes[resizeModeIndex.coerceIn(0, screenSizeModes.lastIndex)]
+        b.tvLiveAspectLabel.text = getString(mode.labelResId)
+    }
+
+    private fun applyActiveVideoScale(showHud: Boolean, forceSelectedEvenInPortrait: Boolean = false) {
+        val b = _binding ?: return
+        val mode = screenSizeModes[resizeModeIndex.coerceIn(0, screenSizeModes.lastIndex)]
+        updateAspectLabelUi()
+        if (isInlineFullscreen || forceSelectedEvenInPortrait) {
+            livePlayerEngine?.setVideoScaleType(mode.scaleType, mode.fillContainerBounds)
+        } else {
+            // في الوضع العمودي 16:9 نُبقي الصورة مضبوطة بالكامل بدون قص أو تقلّص
+            livePlayerEngine?.setVideoScaleType(MediaPlayer.ScaleType.SURFACE_BEST_FIT, false)
+        }
+        if (showHud) {
+            b.tvLiveSizeHud.removeCallbacks(hideSizeHudRunnable)
+            b.tvLiveSizeHud.animate().cancel()
+            b.tvLiveSizeHud.alpha = 1f
+            b.tvLiveSizeHud.text = "⛶  ${getString(mode.labelResId)}"
+            b.tvLiveSizeHud.visibility = View.VISIBLE
+            b.tvLiveSizeHud.postDelayed(hideSizeHudRunnable, 1150L)
+        }
+    }
+
+    private fun showScreenSizeDialog() {
+        val ctx = requireContext()
+        val dialog = Dialog(ctx)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        val widthPx = dp(310)
+        val root = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            background = makeGlassBg(Color.parseColor("#F50B0D14"), 20f, Color.parseColor("#2EFFFFFF"), 1f)
+            setPadding(dp(20), dp(18), dp(20), dp(16))
+            layoutParams = ViewGroup.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+
+        val title = TextView(ctx).apply {
+            text = getString(R.string.live_screen_size_title)
+            setTextColor(Color.WHITE)
+            textSize = 16.5f
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, 0, 0, dp(12))
+        }
+        root.addView(title)
+
+        screenSizeModes.forEachIndexed { idx, mode ->
+            val isSelected = idx == resizeModeIndex
+            val label = getString(mode.labelResId)
+            val row = TextView(ctx).apply {
+                text = if (isSelected) "✓  $label" else label
+                setTextColor(if (isSelected) Color.WHITE else Color.parseColor("#CBD5E1"))
+                textSize = 14f
+                setTypeface(typeface, if (isSelected) Typeface.BOLD else Typeface.NORMAL)
+                background = makeReeznPillBg(isSelected)
+                setPadding(dp(14), dp(12), dp(14), dp(12))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(8) }
+                setOnClickListener {
+                    resizeModeIndex = idx
+                    ctx.getSharedPreferences(PREF_LIVE_UI, Context.MODE_PRIVATE)
+                        .edit().putInt(KEY_FULLSCREEN_SIZE_MODE, idx).apply()
+                    applyActiveVideoScale(showHud = true, forceSelectedEvenInPortrait = true)
+                    dialog.dismiss()
+                }
+            }
+            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(row, 1.03f, 12f, true)
+            root.addView(row)
+        }
+
+        dialog.setContentView(root)
+        dialog.show()
+        dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
     private fun showLiveGestureHud(isBrightness: Boolean, percent: Int) {
@@ -887,12 +1004,16 @@ class LiveTvFragment : Fragment() {
         val act = activity ?: return
         val b = _binding ?: return
         isInlineFullscreen = enterFullscreen
+        if (changeOrientation) {
+            manualFullscreenLockUntilMs = android.os.SystemClock.elapsedRealtime() + 1600L
+        }
         val mainAct = act as? com.primeott.app.MainActivity
         val bottomBar = act.findViewById<View>(R.id.floatingBottomBar)
 
         b.btnMiniExpand.setImageDrawable(VectorIcons.createFullscreenIcon(requireContext(), isFullscreen = enterFullscreen))
 
         if (enterFullscreen) {
+            b.liveTvRoot.setBackgroundColor(Color.BLACK)
             b.nowPlayingStrip.visibility = View.GONE
             b.bottomListsContainer.visibility = View.GONE
             b.playerDividerLine.visibility = View.GONE
@@ -911,6 +1032,15 @@ class LiveTvFragment : Fragment() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
 
+            // ملء الشاشة الكامل 100% شامل النوتش وثقب الكاميرا بدون أي شريط جانبي أو سفلي
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                act.window.attributes = act.window.attributes.apply {
+                    layoutInDisplayCutoutMode =
+                        android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
+            act.window.statusBarColor = Color.TRANSPARENT
+            act.window.navigationBarColor = Color.TRANSPARENT
             WindowCompat.setDecorFitsSystemWindows(act.window, false)
             WindowInsetsControllerCompat(act.window, b.root).let { controller ->
                 controller.hide(WindowInsetsCompat.Type.systemBars())
@@ -920,6 +1050,20 @@ class LiveTvFragment : Fragment() {
             if (changeOrientation) {
                 act.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             }
+
+            // ضمان إخفاء الشريط السفلي ومزامنة أبعاد LibVLC بعد اكتمال التدوير والـ Insets
+            b.root.postDelayed({
+                if (isAdded && isInlineFullscreen) {
+                    mainAct?.setBottomNavVisible(false)
+                    applyActiveVideoScale(showHud = false)
+                }
+            }, 100L)
+            b.root.postDelayed({
+                if (isAdded && isInlineFullscreen) {
+                    mainAct?.setBottomNavVisible(false)
+                    livePlayerEngine?.syncVideoSurfaceNow()
+                }
+            }, 340L)
         } else {
             isPlayerLocked = false
             b.btnLiveUnlock.visibility = View.GONE
@@ -933,9 +1077,16 @@ class LiveTvFragment : Fragment() {
                     }
                 }, 1500L)
             }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                act.window.attributes = act.window.attributes.apply {
+                    layoutInDisplayCutoutMode =
+                        android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+                }
+            }
             WindowCompat.setDecorFitsSystemWindows(act.window, true)
             WindowInsetsControllerCompat(act.window, b.root).show(WindowInsetsCompat.Type.systemBars())
 
+            b.liveTvRoot.setBackgroundResource(R.drawable.wt_bg_screen)
             b.inlinePlayerContainer.setBackgroundColor(Color.BLACK)
             b.inlinePlayerContainer.clipToOutline = false
             b.inlinePlayerContainer.layoutParams = buildPortraitPlayerLayoutParams()
@@ -946,11 +1097,22 @@ class LiveTvFragment : Fragment() {
             b.fullBottomActionsRow.visibility = View.GONE
 
             b.nowPlayingStrip.visibility = View.VISIBLE
-            b.playerDividerLine.visibility = View.VISIBLE
             b.bottomListsContainer.visibility = View.VISIBLE
             mainAct?.ensureBottomNavState() ?: run { bottomBar?.visibility = View.VISIBLE }
+
+            b.root.postDelayed({
+                if (isAdded && !isInlineFullscreen) {
+                    applyActiveVideoScale(showHud = false)
+                }
+            }, 120L)
+            b.root.postDelayed({
+                if (isAdded && !isInlineFullscreen) {
+                    livePlayerEngine?.syncVideoSurfaceNow()
+                }
+            }, 320L)
         }
         b.inlinePlayerContainer.requestLayout()
+        applyActiveVideoScale(showHud = false)
         resetOverlayAutoHideTimer()
     }
 
@@ -1318,21 +1480,19 @@ class LiveTvFragment : Fragment() {
         b.tvLiveConnecting.text = ch.name
         b.liveErrorOverlay.visibility = View.GONE
 
-        val fallbackBadge = LiveBrandLogoResolver.createChannelBadge(requireContext(), ch.name)
-        b.tvNowPlayingMonogram.visibility = View.GONE
         b.ivNowPlayingLogo.visibility = View.VISIBLE
         val cleanLogo = PrimePlayerEngine.sanitizeImageUrl(ch.logoUrl)
         if (cleanLogo.isNotEmpty()) {
             Glide.with(this)
                 .load(cleanLogo)
-                .diskCacheStrategy(DiskCacheStrategy.DATA)
-                .circleCrop()
-                .placeholder(fallbackBadge)
-                .error(fallbackBadge)
+                .diskCacheStrategy(DiskCacheStrategy.ALL)
+                .fitCenter()
+                .placeholder(R.drawable.ic_live_channel_default)
+                .error(R.drawable.ic_live_channel_default)
                 .into(b.ivNowPlayingLogo)
         } else {
             Glide.with(this).clear(b.ivNowPlayingLogo)
-            b.ivNowPlayingLogo.setImageDrawable(fallbackBadge)
+            b.ivNowPlayingLogo.setImageResource(R.drawable.ic_live_channel_default)
         }
 
         val isFav = OttRepository.isChannelFavorite(ch.id)
@@ -1359,6 +1519,7 @@ class LiveTvFragment : Fragment() {
         updateNowPlayingTelemetry(currentSources.firstOrNull()?.label.orEmpty())
         b.inlineControlsOverlay.visibility = View.GONE
         livePlayerEngine?.playSources(b.inlineVlcLayout, currentSources, 0)
+        applyActiveVideoScale(showHud = false)
         channelsAdapter.setPlayingChannelId(ch.id)
         drawerChannelsAdapter.setPlayingChannelId(ch.id)
     }
@@ -1410,6 +1571,7 @@ class LiveTvFragment : Fragment() {
     override fun onDestroyView() {
         _binding?.inlineControlsOverlay?.removeCallbacks(autoHideRunnable)
         _binding?.inlinePlayerContainer?.removeCallbacks(hideGestureCardRunnable)
+        _binding?.tvLiveSizeHud?.removeCallbacks(hideSizeHudRunnable)
         livePlayerEngine?.release()
         livePlayerEngine = null
         _binding = null

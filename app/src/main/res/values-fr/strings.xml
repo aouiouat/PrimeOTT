@@ -540,4 +540,12 @@
     <string name="wt_kicked_reason">Vous avez été expulsé de la salle par l\'hôte</string>
     <string name="wt_system_user_kicked">%1$s a été expulsé de la salle</string>
     <string name="wt_system_user_banned">%1$s a été banni de la salle</string>
+
+    <!-- v3.3.8 Live TV Polish & Fullscreen Screen-Size Controls -->
+    <string name="live_screen_size_title">Format d\'écran</string>
+    <string name="live_size_fit">Original (Fit)</string>
+    <string name="live_size_fill">Plein écran (Fill)</string>
+    <string name="live_size_zoom">Zoom</string>
+    <string name="live_size_16_9">16:9</string>
+    <string name="live_size_4_3">4:3</string>
 </resources>

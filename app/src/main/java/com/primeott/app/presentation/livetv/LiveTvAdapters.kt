@@ -1,17 +1,12 @@
 package com.primeott.app.presentation.livetv
 
 import android.graphics.Color
-import android.graphics.drawable.Drawable
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
-import com.bumptech.glide.load.DataSource
 import com.bumptech.glide.load.engine.DiskCacheStrategy
-import com.bumptech.glide.load.engine.GlideException
-import com.bumptech.glide.request.RequestListener
-import com.bumptech.glide.request.target.Target
 import com.primeott.app.R
 import com.primeott.app.databinding.ItemCategoryBinding
 import com.primeott.app.databinding.ItemChannelBinding
@@ -21,18 +16,6 @@ import com.primeott.app.domain.model.Channel
 import com.primeott.app.presentation.common.AnimUtils
 import com.primeott.app.presentation.player.PrimePlayerEngine
 import java.util.Locale
-
-internal fun buildChannelMonogram(name: String): String {
-    val words = name.trim()
-        .replace(Regex("[^\\p{L}\\p{N}\\s]+"), " ")
-        .split(Regex("\\s+"))
-        .filter { it.isNotEmpty() }
-    return when {
-        words.isEmpty() -> "TV"
-        words.size == 1 -> words[0].take(2).uppercase(Locale.ROOT)
-        else -> (words[0].take(1) + words[1].take(1)).uppercase(Locale.ROOT)
-    }
-}
 
 internal fun detectChannelQualityHint(ch: Channel): String {
     val upper = ch.name.uppercase(Locale.ROOT)
@@ -82,7 +65,7 @@ class CategoriesAdapter(
         com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
             view = binding.root,
             scaleOnFocus = 1.03f,
-            cornerRadiusDp = 11f,
+            cornerRadiusDp = 12f,
             makeFocusable = true
         )
         return VH(binding)
@@ -97,31 +80,40 @@ class CategoriesAdapter(
         val ctx = holder.itemView.context
 
         b.tvCategoryName.text = item.name
-        b.tvCategoryCount.visibility = View.GONE
 
-        val fallbackBadge = LiveBrandLogoResolver.createCategoryBadge(ctx, item.name)
+        val count = countsByCatId[item.id] ?: 0
+        if (count > 0) {
+            b.tvCategoryCount.visibility = View.VISIBLE
+            b.tvCategoryCount.text = count.toString()
+        } else {
+            b.tvCategoryCount.visibility = View.GONE
+        }
+
+        // جلب شعار الباقة من لوحة التحكم فقط، وعند غيابه عرض الشعار القياسي الموحّد لجميع الباقات
         val cleanIconUrl = PrimePlayerEngine.sanitizeImageUrl(item.iconUrl)
         if (cleanIconUrl.isNotEmpty()) {
             Glide.with(ctx)
                 .load(cleanIconUrl)
-                .diskCacheStrategy(DiskCacheStrategy.DATA)
-                .circleCrop()
-                .placeholder(fallbackBadge)
-                .error(fallbackBadge)
+                .diskCacheStrategy(DiskCacheStrategy.ALL)
+                .fitCenter()
+                .placeholder(R.drawable.ic_live_category_default)
+                .error(R.drawable.ic_live_category_default)
                 .into(b.ivCategoryIcon)
         } else {
             Glide.with(ctx).clear(b.ivCategoryIcon)
-            b.ivCategoryIcon.setImageDrawable(fallbackBadge)
+            b.ivCategoryIcon.setImageResource(R.drawable.ic_live_category_default)
         }
 
         if (isSelected) {
             b.categoryRoot.setBackgroundResource(R.drawable.live_bg_cat_rail_active)
             b.viewCategoryAccentBar.visibility = View.VISIBLE
-            b.tvCategoryName.setTextColor(Color.parseColor("#EF233C"))
+            b.tvCategoryName.setTextColor(Color.parseColor("#FF3B47"))
+            b.tvCategoryCount.setTextColor(Color.parseColor("#FCA5A5"))
         } else {
             b.categoryRoot.setBackgroundResource(R.drawable.live_bg_cat_rail_normal)
             b.viewCategoryAccentBar.visibility = View.INVISIBLE
-            b.tvCategoryName.setTextColor(Color.parseColor("#F1F5F9"))
+            b.tvCategoryName.setTextColor(Color.parseColor("#E8EDF5"))
+            b.tvCategoryCount.setTextColor(Color.parseColor("#64748B"))
         }
 
         b.root.setOnClickListener {
@@ -190,7 +182,7 @@ class ChannelsAdapter(
             com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
                 view = b.root,
                 scaleOnFocus = 1.03f,
-                cornerRadiusDp = 12f,
+                cornerRadiusDp = 14f,
                 makeFocusable = true
             )
             GridVH(b)
@@ -200,7 +192,7 @@ class ChannelsAdapter(
             com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
                 view = b.root,
                 scaleOnFocus = 1.02f,
-                cornerRadiusDp = 11f,
+                cornerRadiusDp = 12f,
                 makeFocusable = true
             )
             ListVH(b)
@@ -217,7 +209,6 @@ class ChannelsAdapter(
         val qHint = detectChannelQualityHint(ch)
         val metaText = if (srcCount > 1) "$qHint • $srcCount Servers" else "$qHint • LIVE"
         val cleanLogo = PrimePlayerEngine.sanitizeImageUrl(ch.logoUrl)
-        val fallbackBadge = LiveBrandLogoResolver.createChannelBadge(ctx, ch.name)
 
         when (holder) {
             is ListVH -> {
@@ -225,59 +216,39 @@ class ChannelsAdapter(
                 b.tvChannelName.text = ch.name
                 b.tvChannelMeta.text = metaText
                 b.tvChannelMeta.visibility = if (isPlaying) View.VISIBLE else View.GONE
-                b.tvChannelMonogram.visibility = View.GONE
-                b.ivChannelLogo.visibility = View.VISIBLE
 
+                // جلب شعار القناة من لوحة التحكم فقط، وعند غيابه عرض الشعار القياسي الموحّد للقنوات المباشرة
                 if (cleanLogo.isNotEmpty()) {
                     Glide.with(ctx)
                         .load(cleanLogo)
-                        .diskCacheStrategy(DiskCacheStrategy.DATA)
-                        .circleCrop()
-                        .placeholder(fallbackBadge)
-                        .error(fallbackBadge)
-                        .listener(object : RequestListener<Drawable> {
-                            override fun onLoadFailed(
-                                e: GlideException?,
-                                model: Any?,
-                                target: Target<Drawable>,
-                                isFirstResource: Boolean
-                            ): Boolean {
-                                b.ivChannelLogo.setImageDrawable(fallbackBadge)
-                                return true
-                            }
-
-                            override fun onResourceReady(
-                                resource: Drawable,
-                                model: Any,
-                                target: Target<Drawable>?,
-                                dataSource: DataSource,
-                                isFirstResource: Boolean
-                            ): Boolean = false
-                        })
+                        .diskCacheStrategy(DiskCacheStrategy.ALL)
+                        .fitCenter()
+                        .placeholder(R.drawable.ic_live_channel_default)
+                        .error(R.drawable.ic_live_channel_default)
                         .into(b.ivChannelLogo)
                 } else {
                     Glide.with(ctx).clear(b.ivChannelLogo)
-                    b.ivChannelLogo.setImageDrawable(fallbackBadge)
+                    b.ivChannelLogo.setImageResource(R.drawable.ic_live_channel_default)
                 }
 
                 b.btnChannelFavorite.setImageResource(
                     if (ch.isFavorite) R.drawable.ic_heart_filled else R.drawable.ic_heart_outline
                 )
                 b.btnChannelFavorite.setColorFilter(
-                    if (ch.isFavorite) Color.parseColor("#E50914") else Color.parseColor("#94A3B8")
+                    if (ch.isFavorite) Color.parseColor("#E50914") else Color.parseColor("#8E98AB")
                 )
 
                 if (isPlaying) {
                     b.channelCardRoot.setBackgroundResource(R.drawable.live_bg_cat_rail_active)
                     b.viewPlayingBar.visibility = View.VISIBLE
                     b.badgeLiveNow.visibility = View.VISIBLE
-                    b.tvChannelName.setTextColor(Color.parseColor("#FF4D57"))
+                    b.tvChannelName.setTextColor(Color.WHITE)
                     b.tvChannelMeta.setTextColor(Color.parseColor("#FCA5A5"))
                 } else {
                     b.channelCardRoot.setBackgroundResource(R.drawable.live_bg_cat_rail_normal)
                     b.viewPlayingBar.visibility = View.GONE
                     b.badgeLiveNow.visibility = View.GONE
-                    b.tvChannelName.setTextColor(Color.parseColor("#F8FAFC"))
+                    b.tvChannelName.setTextColor(Color.parseColor("#F1F5F9"))
                 }
 
                 b.root.setOnClickListener {
@@ -297,33 +268,33 @@ class ChannelsAdapter(
                 if (cleanLogo.isNotEmpty()) {
                     Glide.with(ctx)
                         .load(cleanLogo)
-                        .diskCacheStrategy(DiskCacheStrategy.DATA)
-                        .circleCrop()
-                        .placeholder(fallbackBadge)
-                        .error(fallbackBadge)
+                        .diskCacheStrategy(DiskCacheStrategy.ALL)
+                        .fitCenter()
+                        .placeholder(R.drawable.ic_live_channel_default)
+                        .error(R.drawable.ic_live_channel_default)
                         .into(b.ivGridLogo)
                 } else {
                     Glide.with(ctx).clear(b.ivGridLogo)
-                    b.ivGridLogo.setImageDrawable(fallbackBadge)
+                    b.ivGridLogo.setImageResource(R.drawable.ic_live_channel_default)
                 }
 
                 b.btnGridFavorite.setImageResource(
                     if (ch.isFavorite) R.drawable.ic_heart_filled else R.drawable.ic_heart_outline
                 )
                 b.btnGridFavorite.setColorFilter(
-                    if (ch.isFavorite) Color.parseColor("#E50914") else Color.parseColor("#94A3B8")
+                    if (ch.isFavorite) Color.parseColor("#E50914") else Color.parseColor("#8E98AB")
                 )
 
                 if (isPlaying) {
                     b.channelGridRoot.setBackgroundResource(R.drawable.live_bg_channel_card_active)
                     b.tvGridPlayingBadge.visibility = View.VISIBLE
-                    b.tvGridChannelName.setTextColor(Color.parseColor("#FF4D57"))
+                    b.tvGridChannelName.setTextColor(Color.WHITE)
                     b.tvGridChannelMeta.setTextColor(Color.parseColor("#FCA5A5"))
                 } else {
                     b.channelGridRoot.setBackgroundResource(R.drawable.live_bg_channel_card)
                     b.tvGridPlayingBadge.visibility = View.GONE
-                    b.tvGridChannelName.setTextColor(Color.WHITE)
-                    b.tvGridChannelMeta.setTextColor(Color.parseColor("#64748B"))
+                    b.tvGridChannelName.setTextColor(Color.parseColor("#F1F5F9"))
+                    b.tvGridChannelMeta.setTextColor(Color.parseColor("#8E98AB"))
                 }
 
                 b.root.setOnClickListener {

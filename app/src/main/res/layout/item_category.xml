@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="54dp"
     android:layout_marginHorizontal="6dp"
-    android:layout_marginVertical="2dp"
+    android:layout_marginVertical="2.5dp"
     android:background="@drawable/live_bg_cat_rail_normal"
     android:clickable="true"
     android:focusable="true"
@@ -14,7 +14,7 @@
     android:paddingStart="6dp"
     android:paddingEnd="8dp">
 
-    <!-- شريط التمييز الأحمر العمودي يظهر للقسم المفتوح حالياً -->
+    <!-- شريط التمييز القرمزي العمودي للقسم المفتوح حالياً -->
     <View
         android:id="@+id/viewCategoryAccentBar"
         android:layout_width="3dp"
@@ -23,15 +23,24 @@
         android:background="@drawable/live_bg_cat_pill_active"
         android:visibility="invisible" />
 
-    <!-- شعار الباقة الدائري/المربع -->
-    <ImageView
-        android:id="@+id/ivCategoryIcon"
-        android:layout_width="32dp"
-        android:layout_height="32dp"
+    <!-- إطار زجاجي أنيق لشعار الباقة من البانل (أو الشعار القياسي الموحّد) -->
+    <FrameLayout
+        android:layout_width="34dp"
+        android:layout_height="34dp"
         android:layout_marginEnd="9dp"
-        android:scaleType="fitCenter" />
+        android:background="@drawable/live_bg_logo_frame"
+        android:clipToOutline="true"
+        android:padding="5dp">
 
-    <!-- اسم الباقة بوضوح تام -->
+        <ImageView
+            android:id="@+id/ivCategoryIcon"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_live_category_default" />
+    </FrameLayout>
+
+    <!-- اسم الباقة -->
     <TextView
         android:id="@+id/tvCategoryName"
         android:layout_width="0dp"
@@ -43,9 +52,9 @@
         android:maxLines="1"
         android:text="beIN SPORTS"
         android:textColor="#F1F5F9"
-        android:textSize="14sp" />
+        android:textSize="13.5sp" />
 
-    <!-- عدد القنوات الاختياري الصغير -->
+    <!-- عدد قنوات الباقة المصغّر -->
     <TextView
         android:id="@+id/tvCategoryCount"
         android:layout_width="wrap_content"
@@ -54,6 +63,6 @@
         android:fontFamily="@font/product_sans_egular"
         android:text="12"
         android:textColor="#64748B"
-        android:textSize="10.5sp"
+        android:textSize="10sp"
         android:visibility="gone" />
 </LinearLayout>
