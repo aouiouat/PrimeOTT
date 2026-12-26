@@ -400,9 +400,9 @@ class QuickPartyPicksAdapter(
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(
-                    Color.parseColor("#33000000"),
-                    Color.parseColor("#18000000"),
-                    Color.parseColor("#EE08080C")
+                    Color.parseColor("#2A000000"),
+                    Color.parseColor("#24000000"),
+                    Color.parseColor("#FA050508")
                 )
             )
             layoutParams = FrameLayout.LayoutParams(
@@ -418,7 +418,7 @@ class QuickPartyPicksAdapter(
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(999).toFloat()
-                setColor(Color.parseColor("#C80A0B0F"))
+                setColor(Color.parseColor("#CC0A0B0F"))
             }
             setPadding(dp(7), dp(2), dp(7), dp(2))
             layoutParams = FrameLayout.LayoutParams(
@@ -447,6 +447,7 @@ class QuickPartyPicksAdapter(
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
+            setShadowLayer(4f, 0f, 1.5f, Color.BLACK)
         }
 
         val tvPartyPill = TextView(context).apply {
@@ -455,7 +456,7 @@ class QuickPartyPicksAdapter(
             textSize = 10f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setBackgroundResource(R.drawable.wt_bg_btn_crimson)
+            setBackgroundResource(R.drawable.wt_bg_party_pill_glass)
             setPadding(dp(8), dp(4), dp(8), dp(4))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -540,14 +541,10 @@ class QuickLiveChannelsAdapter(
         }
         val tvLivePill = TextView(context).apply {
             text = "● LIVE"
-            setTextColor(Color.parseColor("#FF5C66"))
+            setTextColor(Color.parseColor("#6EE7B7"))
             textSize = 9.5f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(999).toFloat()
-                setColor(Color.parseColor("#33E50914"))
-            }
+            setBackgroundResource(R.drawable.wt_bg_live_pill_green)
             setPadding(dp(7), dp(2), dp(7), dp(2))
         }
         val spacer = View(context).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) }
@@ -575,7 +572,7 @@ class QuickLiveChannelsAdapter(
             textSize = 10.5f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setBackgroundResource(R.drawable.wt_bg_btn_crimson)
+            setBackgroundResource(R.drawable.wt_bg_party_pill_glass)
             setPadding(dp(10), dp(4), dp(10), dp(4))
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
@@ -1090,6 +1087,9 @@ class ChatAdapter(
 
 class ParticipantsAdapter(
     private val context: Context,
+    private val localUserId: String = "",
+    private val friendStatusProvider: (ParticipantModel) -> String = { "none" },
+    private val onAddFriendClick: ((ParticipantModel) -> Unit)? = null,
     private val onItemClick: (ParticipantModel) -> Unit
 ) : RecyclerView.Adapter<ParticipantsAdapter.VH>() {
 
@@ -1119,6 +1119,7 @@ class ParticipantsAdapter(
         val ivSpeakingBadge: ImageView,
         val tvName: TextView,
         val tvRole: TextView,
+        val btnFriendInline: TextView,
         val ivMic: ImageView
     ) : RecyclerView.ViewHolder(root)
 
@@ -1127,7 +1128,7 @@ class ParticipantsAdapter(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundResource(R.drawable.wt_bg_glass_card)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1137,7 +1138,7 @@ class ParticipantsAdapter(
         val avatarOuter = FrameLayout(context).apply {
             clipChildren = false
             clipToPadding = false
-            layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(12) }
+            layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(11) }
         }
         val avatarRing = FrameLayout(context).apply {
             setPadding(dp(3), dp(3), dp(3), dp(3))
@@ -1204,15 +1205,29 @@ class ParticipantsAdapter(
         textCol.addView(tvName)
         textCol.addView(tvRole)
 
+        // Inline Add Friend / Status pill right on each participant row
+        val btnFriendInline = TextView(context).apply {
+            textSize = 11f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = dp(6) }
+        }
+
         val ivMic = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(10) }
+            layoutParams = LinearLayout.LayoutParams(dp(21), dp(21)).apply { marginStart = dp(8) }
         }
 
         row.addView(avatarOuter)
         row.addView(textCol)
+        row.addView(btnFriendInline)
         row.addView(ivMic)
 
-        return VH(row, avatarRing, tvAvatar, ivAvatar, ivSpeakingBadge, tvName, tvRole, ivMic)
+        return VH(row, avatarRing, tvAvatar, ivAvatar, ivSpeakingBadge, tvName, tvRole, btnFriendInline, ivMic)
     }
 
     override fun onBindViewHolder(holder: VH, position: Int) {
@@ -1254,6 +1269,60 @@ class ParticipantsAdapter(
                 }
             )
         )
+
+        // Bind inline Add Friend pill for all other users in the Participants list
+        val isSelf = localUserId.isNotBlank() && p.userId == localUserId
+        if (!isSelf && onAddFriendClick != null) {
+            val status = friendStatusProvider(p)
+            holder.btnFriendInline.visibility = View.VISIBLE
+            when (status) {
+                "friend" -> {
+                    holder.btnFriendInline.text = "✓"
+                    holder.btnFriendInline.setTextColor(Color.parseColor("#86EFAC"))
+                    holder.btnFriendInline.background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = dp(999).toFloat()
+                        setColor(Color.parseColor("#2422C55E"))
+                        setStroke(dp(1), Color.parseColor("#5522C55E"))
+                    }
+                    holder.btnFriendInline.setOnClickListener { onItemClick(p) }
+                }
+                "pending" -> {
+                    holder.btnFriendInline.text = "⏳"
+                    holder.btnFriendInline.setTextColor(Color.parseColor("#FDE68A"))
+                    holder.btnFriendInline.background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = dp(999).toFloat()
+                        setColor(Color.parseColor("#24F59E0B"))
+                        setStroke(dp(1), Color.parseColor("#55F59E0B"))
+                    }
+                    holder.btnFriendInline.setOnClickListener { onItemClick(p) }
+                }
+                else -> {
+                    holder.btnFriendInline.text = "+ ${context.getString(R.string.wt_add_short_btn)}"
+                    holder.btnFriendInline.setTextColor(Color.WHITE)
+                    holder.btnFriendInline.background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
+                        cornerRadius = dp(999).toFloat()
+                        setColor(Color.parseColor("#FF16A34A"))
+                    }
+                    holder.btnFriendInline.setOnClickListener {
+                        onAddFriendClick.invoke(p)
+                        holder.btnFriendInline.text = "⏳"
+                        holder.btnFriendInline.setTextColor(Color.parseColor("#FDE68A"))
+                        holder.btnFriendInline.background = GradientDrawable().apply {
+                            shape = GradientDrawable.RECTANGLE
+                            cornerRadius = dp(999).toFloat()
+                            setColor(Color.parseColor("#24F59E0B"))
+                            setStroke(dp(1), Color.parseColor("#55F59E0B"))
+                        }
+                    }
+                }
+            }
+        } else {
+            holder.btnFriendInline.visibility = View.GONE
+        }
+
         holder.ivMic.setImageResource(if (p.isMuted) R.drawable.ic_wt_mic_off else R.drawable.ic_wt_mic_on)
         holder.ivMic.setColorFilter(
             Color.parseColor(

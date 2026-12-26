@@ -530,4 +530,14 @@
     <string name="wt_pulse_friend_short_one">صديق واحد متصل</string>
     <string name="wt_pulse_friends_short_many">%1$d متصلون</string>
     <string name="wt_pulse_friend_online_one">صديق واحد متصل الآن</string>
+
+    <!-- v3.3.7 Public Rooms Visibility, Inline Add Friend & Room Kick/Ban -->
+    <string name="wt_public_rooms_section">الغرف العامة المفتوحة</string>
+    <string name="wt_add_short_btn">إضافة</string>
+    <string name="wt_kick_short_btn">🚪 طرد</string>
+    <string name="wt_ban_from_room_btn">🚫 باند</string>
+    <string name="wt_room_banned_msg">تم حظرك من دخول هذه الغرفة من طرف المضيف</string>
+    <string name="wt_kicked_reason">تم طردك من الغرفة من طرف المضيف</string>
+    <string name="wt_system_user_kicked">تم طرد %1$s من الغرفة</string>
+    <string name="wt_system_user_banned">تم حظر %1$s من الغرفة نهائياً</string>
 </resources>

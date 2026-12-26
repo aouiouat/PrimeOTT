@@ -503,6 +503,23 @@
 
 ---
 
+## REYZO v3.3.7 (`versionCode = 36`) — Public Rooms Visibility, In-Room Participants Add Friend + Kick/Ban & Visual 10/10 Polish ✅
+- **Date:** 2026-12-26
+- **Branch:** `cleanup/restructure`
+- **APK Release:** `https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/download/v3.3.7/REYZO-v3.3.7.apk` (موقّع رسمياً بالمفتاح الأصلي عبر GitHub Actions `SHA-1: 7E:A8:94:...`)
+- **Backend Deployed:** `reyzo-api` (`d96362c9-05a9-4f71-9172-7acb99eb917f`) على `https://reyzo-api.reyzo-app.workers.dev`
+- [x] **1. إصلاح قائمة المشاهدين (`Participants`) + إضافة صديق مباشرة + طرد (Kick) وباند دائم (Ban) على السيرفر (`reyzo-api`, `WatchRoomAdapters.kt`, `WatchRoomDialogs.kt`, `WatchRoomActivity.kt`):**
+  - إضافة زر **`+ إضافة`** المباشر داخل كل صف في نافذة المشاهدين (`ParticipantsAdapter`) مع تحوله الفوري لـ `⏳` أو `✓`، وجعل الضغط على أي دائرة مشارك أعلى الدردشة يفتح بطاقة إدارته مباشرة.
+  - إضافة زرّي **`🚪 طرد (Kick)`** و**`🚫 باند (Ban)`** جنباً إلى جنب لصاحب الغرفة، مع إخراج فوري عبر WebSocket (`USER_KICKED`) وحظر فعلي في `RoomHubDO` (`banned_ids` + `banned_handles`) يمنع المحظور من إعادة الدخول للغرفة نهائياً (`HTTP 403 banned`).
+- [x] **2. استعادة وإبراز قسم «الغرف العامة المفتوحة» ومحتواها بشكل دائم (`activity_watch_room.xml`, `WatchLobbyManager.kt`, `WatchRoomSyncClient.kt`):**
+  - إبقاء شرائح الفلترة (`Tout / Publiques / Films / Chaînes TV`) وعنوان **«الغرف العامة المفتوحة»** مع العداد الحي ظاهرة دائماً، مع مزامنة `content_poster` لحظياً عند اختيار فيلم ليظهر البوستر واسم الفيلم/القناة داخل بطاقة الغرفة العامة.
+- [x] **3. اللمسات البصرية الخمس النهائية:**
+  - استبدال زر `+ Créer une salle` العريض بدائرة قرمزية `40dp` (`+`) لحل قصّ عنوان `Regarder ensemble` نهائياً.
+  - إعطاء الأولوية للأفلام الصادرة فعلياً (`Popular` / `Top Rated` ≤ 2025) في «Idées de soirée» لضمان تشغيل فوري حقيقي.
+  - تحويل أزرار `▶ Party` على البوسترات والقنوات إلى أزرار زجاجية فاخرة بإطار قرمزي (`wt_bg_party_pill_glass.xml`) + تعميق التدرج أسفل البوستر + توحيد شارة `● DIRECT` باللون الزمردي (`wt_bg_live_pill_green.xml`) + رفع وضوح صور الأصدقاء غير المتصلين إلى `0.86`.
+
+---
+
 ## Automated Official-Key APK Signing & Release CI/CD (GitHub Actions) COMPLETED ✅
 - **Workflow File:** `.github/workflows/release-apk.yml` (**Build & Publish Signed REYZO APK**)
 - **Verified Original Keystore SHA-1 Gate:** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73` (الـ workflow يتحقق تلقائياً عبر `apksigner` ويفشل فوراً إذا لم تطابق البصمة المفتاح الأصلي).

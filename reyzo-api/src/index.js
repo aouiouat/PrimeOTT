@@ -1006,6 +1006,11 @@ export class RoomHubDO {
         if (!room) return jsonResp({ status: "not_found", message: "لم يتم العثور على الغرفة" }, 404);
 
         const isHost = room.host_id === deviceId;
+        const bannedIds = Array.isArray(room.banned_ids) ? room.banned_ids : [];
+        const bannedHandles = Array.isArray(room.banned_handles) ? room.banned_handles : [];
+        if (!isHost && (bannedIds.includes(deviceId) || (userHandle && bannedHandles.includes(userHandle)))) {
+          return jsonResp({ status: "banned", banned: true, message: "تم حظرك من دخول هذه الغرفة" }, 403);
+        }
         if (room.is_private && room.password && !isHost && room.password !== password) {
           return jsonResp({ status: "password_required", require_password: true, message: "كلمة مرور مطلوبة" }, 403);
         }
@@ -1072,6 +1077,9 @@ export class RoomHubDO {
           if (pu.stream_id !== undefined) room.stream_id = pu.stream_id.toString();
           if (pu.stream_url !== undefined) room.stream_url = pu.stream_url.toString();
           if (pu.content_title !== undefined) room.content_title = pu.content_title.toString();
+          if (pu.content_poster !== undefined && pu.content_poster.toString().trim()) {
+            room.content_poster = pu.content_poster.toString().trim();
+          }
           if (pu.content_type !== undefined && pu.content_type.toString().trim()) {
             room.content_type = pu.content_type.toString().toUpperCase().trim();
           }
@@ -1166,11 +1174,31 @@ export class RoomHubDO {
           return jsonResp({ status: "success", remaining: room.participants.length });
         }
 
-        if (action === "KICK" && isCallerHost && targetId) {
+        if ((action === "KICK" || action === "BAN") && isCallerHost && targetId) {
+          const targetPart = (room.participants || []).find(p => p.device_id === targetId);
+          if (action === "BAN") {
+            room.banned_ids = Array.isArray(room.banned_ids) ? room.banned_ids : [];
+            room.banned_handles = Array.isArray(room.banned_handles) ? room.banned_handles : [];
+            if (!room.banned_ids.includes(targetId)) room.banned_ids.push(targetId);
+            if (targetPart?.user_handle && !room.banned_handles.includes(targetPart.user_handle)) {
+              room.banned_handles.push(targetPart.user_handle);
+            }
+          }
           room.participants = (room.participants || []).filter(p => p.device_id !== targetId);
+          const kickPayload = JSON.stringify({
+            type: "USER_KICKED",
+            targetUserId: targetId,
+            banned: action === "BAN",
+            reason: action === "BAN" ? "تم حظرك من هذه الغرفة من طرف المضيف" : "تم طردك من الغرفة من طرف المضيف"
+          });
+          for (const [peer, info] of this.sessions.entries()) {
+            if (info?.userId === targetId) {
+              try { peer.send(kickPayload); } catch (_) {}
+            }
+          }
           if (room.participants.length === 0) await this.removeRoom(code);
           else await this.putRoom(room);
-          return jsonResp({ status: "success" });
+          return jsonResp({ status: "success", banned: action === "BAN" });
         }
 
         if (action === "MUTE_ALL" && isCallerHost) {
@@ -1225,7 +1253,7 @@ export class RoomHubDO {
           return jsonResp({ status: "success", is_locked: !!room.is_locked });
         }
 
-        if (["KICK", "MUTE_ALL", "SET_PRIVACY", "SET_CHAT_LOCK"].includes(action) && !isCallerHost) {
+        if (["KICK", "BAN", "MUTE_ALL", "SET_PRIVACY", "SET_CHAT_LOCK"].includes(action) && !isCallerHost) {
           return jsonResp({ status: "forbidden", message: "Host permission required" }, 403);
         }
 

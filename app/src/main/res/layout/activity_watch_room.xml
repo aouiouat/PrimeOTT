@@ -103,34 +103,17 @@
                     android:src="@drawable/ic_wt_key"
                     app:tint="#FBBF24" />
 
-                <!-- Always-Accessible Quick Create Circle/Pill (replaces duplicate Add-Friend icon) -->
-                <LinearLayout
+                <!-- Crisp 40dp Crimson + Create Circle (matches Key circle, zero title truncation!) -->
+                <ImageButton
                     android:id="@+id/btnCreateRoomOpen"
-                    android:layout_width="wrap_content"
+                    android:layout_width="40dp"
                     android:layout_height="40dp"
-                    android:background="@drawable/wt_bg_btn_crimson"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="13dp">
-
-                    <ImageView
-                        android:layout_width="15dp"
-                        android:layout_height="15dp"
-                        android:layout_marginEnd="5dp"
-                        android:src="@drawable/ic_wt_plus"
-                        app:tint="#FFFFFF" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:fontFamily="@font/product_sans_bold"
-                        android:text="@string/wt_create_room"
-                        android:textColor="#FFFFFF"
-                        android:textSize="12.5sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
+                    android:background="@drawable/wt_bg_circle_crimson"
+                    android:contentDescription="@string/wt_create_room"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_wt_plus"
+                    app:tint="#FFFFFF" />
             </LinearLayout>
 
             <!-- Smooth Scrollable Body -->
@@ -316,7 +299,7 @@
                             android:paddingHorizontal="16dp" />
                     </LinearLayout>
 
-                    <!-- 4. Filter Chips (Auto-hidden when 0 active rooms exist so content breathes!) -->
+                    <!-- 4. Public Rooms Filter Chips (Always visible for browsing Public / Movies / Live TV rooms) -->
                     <HorizontalScrollView
                         android:id="@+id/layoutFilterChipsRow"
                         android:layout_width="match_parent"
@@ -326,7 +309,7 @@
                         android:overScrollMode="never"
                         android:paddingHorizontal="16dp"
                         android:scrollbars="none"
-                        android:visibility="gone">
+                        android:visibility="visible">
 
                         <LinearLayout
                             android:layout_width="wrap_content"
@@ -336,89 +319,89 @@
                             <TextView
                                 android:id="@+id/chipFilterAll"
                                 android:layout_width="wrap_content"
-                                android:layout_height="34dp"
+                                android:layout_height="32dp"
                                 android:layout_marginEnd="8dp"
                                 android:background="@drawable/wt_bg_chip_active"
                                 android:clickable="true"
                                 android:focusable="true"
                                 android:fontFamily="@font/product_sans_bold"
                                 android:gravity="center"
-                                android:paddingHorizontal="16dp"
+                                android:paddingHorizontal="15dp"
                                 android:text="@string/wt_filter_all"
                                 android:textColor="#FFFFFF"
-                                android:textSize="12sp" />
+                                android:textSize="11.5sp" />
 
                             <TextView
                                 android:id="@+id/chipFilterPublic"
                                 android:layout_width="wrap_content"
-                                android:layout_height="34dp"
+                                android:layout_height="32dp"
                                 android:layout_marginEnd="8dp"
                                 android:background="@drawable/wt_bg_chip_inactive"
                                 android:clickable="true"
                                 android:focusable="true"
                                 android:fontFamily="@font/product_sans_bold"
                                 android:gravity="center"
-                                android:paddingHorizontal="16dp"
+                                android:paddingHorizontal="15dp"
                                 android:text="@string/wt_filter_public"
                                 android:textColor="#C2CCDC"
-                                android:textSize="12sp" />
+                                android:textSize="11.5sp" />
 
                             <TextView
                                 android:id="@+id/chipFilterPrivate"
                                 android:layout_width="wrap_content"
-                                android:layout_height="34dp"
+                                android:layout_height="32dp"
                                 android:layout_marginEnd="8dp"
                                 android:background="@drawable/wt_bg_chip_inactive"
                                 android:fontFamily="@font/product_sans_bold"
                                 android:gravity="center"
-                                android:paddingHorizontal="16dp"
+                                android:paddingHorizontal="15dp"
                                 android:text="@string/wt_filter_private"
                                 android:textColor="#C2CCDC"
-                                android:textSize="12sp"
+                                android:textSize="11.5sp"
                                 android:visibility="gone" />
 
                             <TextView
                                 android:id="@+id/chipFilterMovies"
                                 android:layout_width="wrap_content"
-                                android:layout_height="34dp"
+                                android:layout_height="32dp"
                                 android:layout_marginEnd="8dp"
                                 android:background="@drawable/wt_bg_chip_inactive"
                                 android:clickable="true"
                                 android:focusable="true"
                                 android:fontFamily="@font/product_sans_bold"
                                 android:gravity="center"
-                                android:paddingHorizontal="16dp"
+                                android:paddingHorizontal="15dp"
                                 android:text="@string/wt_filter_movies"
                                 android:textColor="#C2CCDC"
-                                android:textSize="12sp" />
+                                android:textSize="11.5sp" />
 
                             <TextView
                                 android:id="@+id/chipFilterChannels"
                                 android:layout_width="wrap_content"
-                                android:layout_height="34dp"
+                                android:layout_height="32dp"
                                 android:background="@drawable/wt_bg_chip_inactive"
                                 android:clickable="true"
                                 android:focusable="true"
                                 android:fontFamily="@font/product_sans_bold"
                                 android:gravity="center"
-                                android:paddingHorizontal="16dp"
+                                android:paddingHorizontal="15dp"
                                 android:text="@string/wt_filter_channels"
                                 android:textColor="#C2CCDC"
-                                android:textSize="12sp" />
+                                android:textSize="11.5sp" />
                         </LinearLayout>
                     </HorizontalScrollView>
 
-                    <!-- 5. Active Live Rooms Section -->
+                    <!-- 5. Public Open Live Rooms Section (Always visible with live count & content cards) -->
                     <LinearLayout
                         android:id="@+id/layoutActiveRoomsHeader"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginHorizontal="16dp"
-                        android:layout_marginTop="14dp"
-                        android:layout_marginBottom="8dp"
+                        android:layout_marginTop="12dp"
+                        android:layout_marginBottom="6dp"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:visibility="gone">
+                        android:visibility="visible">
 
                         <View
                             android:layout_width="8dp"
@@ -431,7 +414,7 @@
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
                             android:fontFamily="@font/product_sans_bold"
-                            android:text="@string/wt_live_rooms_section"
+                            android:text="@string/wt_public_rooms_section"
                             android:textColor="#FFFFFF"
                             android:textSize="14.5sp"
                             android:textStyle="bold" />
@@ -444,6 +427,7 @@
                             android:fontFamily="@font/product_sans_bold"
                             android:paddingHorizontal="9dp"
                             android:paddingVertical="2dp"
+                            android:text="0"
                             android:textColor="#FF6B74"
                             android:textSize="11sp" />
                     </LinearLayout>
@@ -705,7 +689,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:background="@drawable/wt_bg_live_pill"
+                                android:background="@drawable/wt_bg_live_pill_green"
                                 android:fontFamily="@font/product_sans_bold"
                                 android:paddingHorizontal="9dp"
                                 android:paddingVertical="3dp"

@@ -576,6 +576,9 @@ class WatchRoomDialogs(
     fun showParticipantsSheet(
         participants: List<ParticipantModel>,
         isMeHost: Boolean,
+        localUserId: String = "",
+        friendStatusProvider: (ParticipantModel) -> String = { "none" },
+        onAddFriendClick: ((ParticipantModel) -> Unit)? = null,
         onParticipantClick: (ParticipantModel) -> Unit,
         onMuteAll: () -> Unit
     ) {
@@ -608,10 +611,16 @@ class WatchRoomDialogs(
         }
         root.addView(header)
 
-        val adapter = ParticipantsAdapter(hostContext) { p ->
-            sheet.dismiss()
-            onParticipantClick(p)
-        }
+        val adapter = ParticipantsAdapter(
+            context = hostContext,
+            localUserId = localUserId,
+            friendStatusProvider = friendStatusProvider,
+            onAddFriendClick = onAddFriendClick,
+            onItemClick = { p ->
+                sheet.dismiss()
+                onParticipantClick(p)
+            }
+        )
         adapter.submitList(participants)
 
         val rv = RecyclerView(hostContext).apply {
@@ -619,7 +628,7 @@ class WatchRoomDialogs(
             this.adapter = adapter
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                (hostContext.resources.displayMetrics.heightPixels * 0.42).toInt()
+                (hostContext.resources.displayMetrics.heightPixels * 0.44).toInt()
             )
         }
         root.addView(rv)
@@ -633,7 +642,8 @@ class WatchRoomDialogs(
         friendStatus: String = "none", // "none" | "pending" | "friend"
         onAddFriend: (() -> Unit)? = null,
         onToggleLocalMute: () -> Unit,
-        onKickParticipant: () -> Unit
+        onKickParticipant: () -> Unit,
+        onBanParticipant: (() -> Unit)? = null
     ) {
         val (sheet, root) = createStyledSheet()
 
@@ -771,11 +781,53 @@ class WatchRoomDialogs(
             }
         )
 
+        // Host Moderation Row: Kick (Expulser / طرد) + Ban (Bannir / باند دائم من الغرفة)
         if (isMeHost && target.role != "HOST") {
-            root.addView(makePrimaryButton(hostContext.getString(R.string.wt_kick_from_room)) {
-                sheet.dismiss()
-                onKickParticipant()
-            })
+            val modRow = LinearLayout(hostContext).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply {
+                    topMargin = dp(10)
+                }
+            }
+
+            val btnKick = TextView(hostContext).apply {
+                text = hostContext.getString(R.string.wt_kick_short_btn)
+                setTextColor(Color.parseColor("#FDE68A"))
+                textSize = 13.5f
+                typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                    cornerRadius = dp(14).toFloat()
+                    setColor(Color.parseColor("#2EF59E0B"))
+                    setStroke(dp(1), Color.parseColor("#77F59E0B"))
+                }
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                    marginEnd = dp(8)
+                }
+                setOnClickListener {
+                    sheet.dismiss()
+                    onKickParticipant()
+                }
+            }
+
+            val btnBan = TextView(hostContext).apply {
+                text = hostContext.getString(R.string.wt_ban_from_room_btn)
+                setTextColor(Color.WHITE)
+                textSize = 13.5f
+                typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setBackgroundResource(R.drawable.wt_bg_btn_crimson)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                setOnClickListener {
+                    sheet.dismiss()
+                    if (onBanParticipant != null) onBanParticipant() else onKickParticipant()
+                }
+            }
+
+            modRow.addView(btnKick)
+            modRow.addView(btnBan)
+            root.addView(modRow)
         }
         sheet.show()
     }

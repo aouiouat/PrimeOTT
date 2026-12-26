@@ -530,4 +530,14 @@
     <string name="wt_pulse_friend_short_one">1 friend online</string>
     <string name="wt_pulse_friends_short_many">%1$d online</string>
     <string name="wt_pulse_friend_online_one">1 friend online now</string>
+
+    <!-- v3.3.7 Public Rooms Visibility, Inline Add Friend & Room Kick/Ban -->
+    <string name="wt_public_rooms_section">Open Public Rooms</string>
+    <string name="wt_add_short_btn">Add</string>
+    <string name="wt_kick_short_btn">🚪 Kick</string>
+    <string name="wt_ban_from_room_btn">🚫 Ban</string>
+    <string name="wt_room_banned_msg">You were banned from this room by the host</string>
+    <string name="wt_kicked_reason">You were kicked from the room by the host</string>
+    <string name="wt_system_user_kicked">%1$s was kicked from the room</string>
+    <string name="wt_system_user_banned">%1$s was banned from the room</string>
 </resources>

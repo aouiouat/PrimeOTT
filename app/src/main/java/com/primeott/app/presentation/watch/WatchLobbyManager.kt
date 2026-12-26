@@ -719,13 +719,13 @@ class WatchLobbyManager(
             textSize = 15f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            alpha = if (isOnline) 1f else 0.62f
+            alpha = if (isOnline) 1f else 0.86f
             layoutParams = FrameLayout.LayoutParams(avatarSize, avatarSize, Gravity.CENTER)
         }
         val ivPhoto = ImageView(hostContext).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             visibility = View.GONE
-            alpha = if (isOnline) 1f else 0.62f
+            alpha = if (isOnline) 1f else 0.86f
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
                     outline.setOval(0, 0, view.width, view.height)
@@ -1116,6 +1116,8 @@ class WatchLobbyManager(
                     posterUrl = r.contentPoster
                 )
                 onEnterRoom(model, r.isHost, res)
+            } else if (res.status == "banned") {
+                Toast.makeText(hostContext, hostContext.getString(R.string.wt_room_banned_msg), Toast.LENGTH_LONG).show()
             } else if (res.requirePassword) {
                 dialogsManager.promptServerRoomPassword(extractedCode) { code, pass ->
                     joinRoomByCodeOrLink(code, pass)
@@ -1147,9 +1149,9 @@ class WatchLobbyManager(
 
     private fun applyRoomSearchAndFilters() {
         val query = etRoomSearch.text.toString().trim().lowercase(Locale.getDefault())
-        val hasAnyActiveRooms = activeRoomsList.isNotEmpty()
-        // Auto-hide Filter Chips when 0 active rooms exist so Tonight's Picks breathe above the fold!
-        layoutFilterChipsRow?.visibility = if (hasAnyActiveRooms) View.VISIBLE else View.GONE
+        // Always keep Public Rooms filter chips & section header visible so users can browse public rooms anytime!
+        layoutFilterChipsRow?.visibility = View.VISIBLE
+        layoutActiveRoomsHeader?.visibility = View.VISIBLE
 
         val newFiltered = mutableListOf<WatchRoomModel>()
 
@@ -1174,9 +1176,7 @@ class WatchLobbyManager(
         activeRoomsAdapter.submitList(newFiltered)
         val isEmpty = newFiltered.isEmpty()
         val isSearchingMedia = query.length >= 2
-        // Hide hero card while user is actively viewing instant search results
         tvEmptyRoomsHint.visibility = if (isEmpty && !isSearchingMedia) View.VISIBLE else View.GONE
-        layoutActiveRoomsHeader?.visibility = if (isEmpty) View.GONE else View.VISIBLE
         tvActiveRoomsCount?.text = newFiltered.size.toString()
         updateLivePulseSummary()
     }

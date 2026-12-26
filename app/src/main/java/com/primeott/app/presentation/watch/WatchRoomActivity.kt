@@ -1093,7 +1093,13 @@ class WatchTogetherController(
                 layoutParams = LinearLayout.LayoutParams(dp(58), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     marginEnd = dp(8)
                 }
-                setOnClickListener { rootView.findViewById<View>(R.id.btnParticipantsPill)?.performClick() }
+                setOnClickListener {
+                    if (p.userId != localUserId) {
+                        openParticipantDialog(p)
+                    } else {
+                        rootView.findViewById<View>(R.id.btnParticipantsPill)?.performClick()
+                    }
+                }
             }
 
             // 48dp outer wrap so pulsing glow halo & corner voice badge never clip
@@ -1291,29 +1297,38 @@ class WatchTogetherController(
             val homeCatalog = withContext(Dispatchers.IO) { OttRepository.fetchHomeSections() }
 
             allMoviesList.clear()
-            val moviesCombined = (
-                homeCatalog.trendingToday +
-                    homeCatalog.popularMovies +
+            val releasedFirst = (
+                homeCatalog.popularMovies +
                     homeCatalog.topRatedMovies +
                     homeCatalog.actionMovies
                 ).filter { !it.isSeries }.distinctBy { it.id }
 
+            val moviesCombined = (
+                releasedFirst + homeCatalog.trendingToday.filter { !it.isSeries }
+                ).distinctBy { it.id }
+
+            val releasedQuickPicks = mutableListOf<MediaStreamOption>()
+            val releasedIds = releasedFirst.map { it.id }.toSet()
+
             for (vod in moviesCombined) {
-                allMoviesList.add(
-                    MediaStreamOption(
-                        id = vod.id,
-                        title = vod.title,
-                        subtitle = hostContext.getString(R.string.wt_media_movie_sub, vod.year, vod.rating),
-                        streamUrl = "",
-                        posterUrl = vod.posterUrl,
-                        rating = vod.rating.ifBlank { "7.5" },
-                        year = vod.year,
-                        isMovie = true
-                    )
+                val opt = MediaStreamOption(
+                    id = vod.id,
+                    title = vod.title,
+                    subtitle = hostContext.getString(R.string.wt_media_movie_sub, vod.year, vod.rating),
+                    streamUrl = "",
+                    posterUrl = vod.posterUrl,
+                    rating = vod.rating.ifBlank { "7.5" },
+                    year = vod.year,
+                    isMovie = true
                 )
+                allMoviesList.add(opt)
+                val yr = vod.year.take(4).toIntOrNull() ?: 2025
+                if (releasedIds.contains(vod.id) && yr <= 2025) {
+                    releasedQuickPicks.add(opt)
+                }
             }
             if (::lobbyManager.isInitialized) {
-                lobbyManager.updateQuickPartyPicks(allMoviesList)
+                lobbyManager.updateQuickPartyPicks(releasedQuickPicks.ifEmpty { allMoviesList })
             }
 
             val channels = withContext(Dispatchers.IO) { OttRepository.fetchChannelsByCategory("ALL") }
@@ -1348,6 +1363,7 @@ class WatchTogetherController(
 
         room.streamTitle = media.title
         room.streamId = media.id
+        room.posterUrl = media.posterUrl
         room.streamUrl = ""
         room.playbackPositionMs = 0L
 
@@ -1441,6 +1457,9 @@ class WatchTogetherController(
             dialogsManager.showParticipantsSheet(
                 participants = sorted,
                 isMeHost = room.hostId == localUserId,
+                localUserId = localUserId,
+                friendStatusProvider = { p -> getParticipantFriendStatus(p) },
+                onAddFriendClick = { p -> sendInRoomFriendRequest(p) },
                 onParticipantClick = { p -> openParticipantDialog(p) },
                 onMuteAll = {
                     controllerScope.launch {
@@ -1863,6 +1882,36 @@ class WatchTogetherController(
         updateRoomHeaderAndPermissionsUI()
     }
 
+    private fun getParticipantFriendStatus(target: ParticipantModel): String {
+        val handleKey = target.userHandle.trim().lowercase(Locale.US)
+        val nameKey = target.userName.trim().lowercase(Locale.US)
+        return when {
+            (handleKey.isNotEmpty() && knownFriendHandles.contains(handleKey)) ||
+                (nameKey.isNotEmpty() && knownFriendHandles.contains(nameKey)) -> "friend"
+            (handleKey.isNotEmpty() && sentFriendRequestHandles.contains(handleKey)) ||
+                (nameKey.isNotEmpty() && sentFriendRequestHandles.contains(nameKey)) -> "pending"
+            else -> "none"
+        }
+    }
+
+    private fun sendInRoomFriendRequest(target: ParticipantModel) {
+        val handleKey = target.userHandle.trim().lowercase(Locale.US)
+        val nameKey = target.userName.trim().lowercase(Locale.US)
+        val targetIdentifier = handleKey.ifBlank { nameKey }
+        if (targetIdentifier.isBlank()) return
+        sentFriendRequestHandles.add(targetIdentifier)
+        controllerScope.launch {
+            val (ok, msg) = com.primeott.app.presentation.friends.FriendsManager.sendFriendRequest(
+                hostContext,
+                targetIdentifier
+            )
+            if (!ok) {
+                sentFriendRequestHandles.remove(targetIdentifier)
+            }
+            Toast.makeText(hostContext, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun openParticipantDialog(target: ParticipantModel) {
         val room = currentRoom ?: return
         if (target.userId == localUserId) return
@@ -1872,14 +1921,7 @@ class WatchTogetherController(
         val handleKey = target.userHandle.trim().lowercase(Locale.US)
         val nameKey = target.userName.trim().lowercase(Locale.US)
         val targetIdentifier = handleKey.ifBlank { nameKey }
-
-        val friendStatus = when {
-            (handleKey.isNotEmpty() && knownFriendHandles.contains(handleKey)) ||
-                (nameKey.isNotEmpty() && knownFriendHandles.contains(nameKey)) -> "friend"
-            (handleKey.isNotEmpty() && sentFriendRequestHandles.contains(handleKey)) ||
-                (nameKey.isNotEmpty() && sentFriendRequestHandles.contains(nameKey)) -> "pending"
-            else -> "none"
-        }
+        val friendStatus = getParticipantFriendStatus(target)
 
         dialogsManager.showParticipantManagementDialog(
             target = target,
@@ -1887,19 +1929,7 @@ class WatchTogetherController(
             isLocallyMuted = isLocallyMuted,
             friendStatus = friendStatus,
             onAddFriend = if (targetIdentifier.isNotBlank()) {
-                {
-                    sentFriendRequestHandles.add(targetIdentifier)
-                    controllerScope.launch {
-                        val (ok, msg) = com.primeott.app.presentation.friends.FriendsManager.sendFriendRequest(
-                            hostContext,
-                            targetIdentifier
-                        )
-                        if (!ok) {
-                            sentFriendRequestHandles.remove(targetIdentifier)
-                        }
-                        Toast.makeText(hostContext, msg, Toast.LENGTH_SHORT).show()
-                    }
-                }
+                { sendInRoomFriendRequest(target) }
             } else null,
             onToggleLocalMute = {
                 voiceChatManager?.setParticipantMutedLocally(target.userId, !isLocallyMuted)
@@ -1908,7 +1938,35 @@ class WatchTogetherController(
                 controllerScope.launch {
                     OttRepository.manageWatchRoom(room.roomId, localUserId, "KICK", target.userId)
                 }
+                syncClient.broadcastRoomEvent(
+                    room.roomCode,
+                    "USER_KICKED",
+                    JSONObject().apply {
+                        put("targetUserId", target.userId)
+                        put("banned", false)
+                        put("reason", hostContext.getString(R.string.wt_kicked_reason))
+                    }
+                )
                 participantsMap.remove(target.userId)
+                appendSystemChat(hostContext.getString(R.string.wt_system_user_kicked, target.userName))
+                updateRoomHeaderAndPermissionsUI()
+            },
+            onBanParticipant = {
+                blockedUserIds.add(target.userId)
+                controllerScope.launch {
+                    OttRepository.manageWatchRoom(room.roomId, localUserId, "BAN", target.userId)
+                }
+                syncClient.broadcastRoomEvent(
+                    room.roomCode,
+                    "USER_KICKED",
+                    JSONObject().apply {
+                        put("targetUserId", target.userId)
+                        put("banned", true)
+                        put("reason", hostContext.getString(R.string.wt_room_banned_msg))
+                    }
+                )
+                participantsMap.remove(target.userId)
+                appendSystemChat(hostContext.getString(R.string.wt_system_user_banned, target.userName))
                 updateRoomHeaderAndPermissionsUI()
             }
         )

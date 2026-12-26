@@ -290,6 +290,7 @@ class WatchRoomSyncClient(
             put("stream_id", room.streamId)
             put("stream_url", packedStream)
             put("content_title", room.streamTitle)
+            if (room.posterUrl.isNotBlank()) put("content_poster", room.posterUrl)
             put("content_type", if (room.isMovie) "VOD" else "LIVE")
             put("is_private", room.isPrivate)
             put("is_playing", isPlaying)
