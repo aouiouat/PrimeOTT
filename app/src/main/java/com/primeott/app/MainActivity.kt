@@ -176,7 +176,7 @@ class MainActivity : AppCompatActivity() {
                 lp.leftMargin = (16 * d).toInt()
                 lp.rightMargin = (16 * d).toInt()
             }
-            lp.bottomMargin = (18 * d).toInt()
+            lp.bottomMargin = (12 * d).toInt()
             binding.floatingBottomBar.layoutParams = lp
             binding.floatingBottomBar.elevation = 22f * d
             ensureBottomNavState()
@@ -793,7 +793,12 @@ class MainActivity : AppCompatActivity() {
         sheet.show()
     }
 
+    private val bottomBarScrollHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var isBottomBarCompact: Boolean = false
+    private val expandBottomBarRunnable = Runnable { setBottomBarCompact(false) }
+
     override fun onDestroy() {
+        bottomBarScrollHandler.removeCallbacks(expandBottomBarRunnable)
         stopFriendsPresenceLoop()
         dismissActiveGateDialog()
         super.onDestroy()
@@ -803,10 +808,109 @@ class MainActivity : AppCompatActivity() {
         updateAmbientColorForTab("HOME", extractedColor)
     }
 
+    fun setBottomBarCompact(compact: Boolean) {
+        if (isFinishing || isDestroyed) return
+        if (com.primeott.app.presentation.common.DeviceDisplayUtils.isTv(this)) {
+            if (isBottomBarCompact) {
+                isBottomBarCompact = false
+                binding.floatingBottomBar.animate().cancel()
+                binding.floatingBottomBar.scaleX = 1f
+                binding.floatingBottomBar.scaleY = 1f
+                binding.floatingBottomBar.translationY = 0f
+                binding.floatingBottomBar.alpha = 1f
+            }
+            return
+        }
+        val bar = binding.floatingBottomBar
+        if (bar.visibility != View.VISIBLE) return
+        if (isBottomBarCompact == compact) return
+        isBottomBarCompact = compact
+
+        val d = resources.displayMetrics.density
+        bar.pivotX = (bar.width / 2f).coerceAtLeast(1f)
+        bar.pivotY = bar.height.toFloat().coerceAtLeast(1f)
+        bar.animate().cancel()
+        if (compact) {
+            bar.animate()
+                .scaleX(0.74f)
+                .scaleY(0.74f)
+                .translationY(14f * d)
+                .alpha(0.68f)
+                .setDuration(210L)
+                .setInterpolator(FastOutSlowInInterpolator())
+                .start()
+        } else {
+            bar.animate()
+                .scaleX(1f)
+                .scaleY(1f)
+                .translationY(0f)
+                .alpha(1f)
+                .setDuration(250L)
+                .setInterpolator(DecelerateInterpolator(1.6f))
+                .start()
+        }
+    }
+
+    fun onContentScrolled(dy: Int, atTop: Boolean = false) {
+        if (isFinishing || isDestroyed) return
+        if (com.primeott.app.presentation.common.DeviceDisplayUtils.isTv(this)) return
+        if (binding.floatingBottomBar.visibility != View.VISIBLE) return
+        if (atTop || dy < -6) {
+            bottomBarScrollHandler.removeCallbacks(expandBottomBarRunnable)
+            setBottomBarCompact(false)
+        } else if (dy > 6) {
+            bottomBarScrollHandler.removeCallbacks(expandBottomBarRunnable)
+            setBottomBarCompact(true)
+            bottomBarScrollHandler.postDelayed(expandBottomBarRunnable, 750L)
+        }
+    }
+
+    fun onContentScrollIdle() {
+        if (isBottomBarCompact) {
+            bottomBarScrollHandler.removeCallbacks(expandBottomBarRunnable)
+            bottomBarScrollHandler.postDelayed(expandBottomBarRunnable, 350L)
+        }
+    }
+
+    fun attachBottomBarScrollBehavior(rv: androidx.recyclerview.widget.RecyclerView) {
+        rv.addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: androidx.recyclerview.widget.RecyclerView, dx: Int, dy: Int) {
+                if (dy != 0) {
+                    onContentScrolled(dy, atTop = !recyclerView.canScrollVertically(-1))
+                }
+            }
+
+            override fun onScrollStateChanged(recyclerView: androidx.recyclerview.widget.RecyclerView, newState: Int) {
+                if (newState == androidx.recyclerview.widget.RecyclerView.SCROLL_STATE_IDLE) {
+                    onContentScrollIdle()
+                }
+            }
+        })
+    }
+
+    fun attachBottomBarScrollBehavior(scrollView: View) {
+        if (scrollView is androidx.core.widget.NestedScrollView) {
+            scrollView.setOnScrollChangeListener(
+                androidx.core.widget.NestedScrollView.OnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+                    onContentScrolled(scrollY - oldScrollY, atTop = scrollY <= 8)
+                }
+            )
+        } else {
+            scrollView.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+                onContentScrolled(scrollY - oldScrollY, atTop = scrollY <= 8)
+            }
+        }
+    }
+
     fun setBottomNavVisible(visible: Boolean) {
+        bottomBarScrollHandler.removeCallbacks(expandBottomBarRunnable)
+        isBottomBarCompact = false
         if (visible) {
+            binding.floatingBottomBar.animate().cancel()
             binding.floatingBottomBar.visibility = View.VISIBLE
             binding.floatingBottomBar.alpha = 1f
+            binding.floatingBottomBar.scaleX = 1f
+            binding.floatingBottomBar.scaleY = 1f
             binding.floatingBottomBar.isEnabled = true
             binding.floatingBottomBar.translationY = 0f
             binding.floatingBottomBar.bringToFront()
@@ -815,6 +919,9 @@ class MainActivity : AppCompatActivity() {
             binding.floatingBottomBar.animate().cancel()
             binding.floatingBottomBar.visibility = View.GONE
             binding.floatingBottomBar.alpha = 0f
+            binding.floatingBottomBar.scaleX = 1f
+            binding.floatingBottomBar.scaleY = 1f
+            binding.floatingBottomBar.translationY = 0f
             binding.floatingBottomBar.isEnabled = false
         }
     }
@@ -962,7 +1069,7 @@ class MainActivity : AppCompatActivity() {
         val tabThemeColor = when (tag) {
             "HOME" -> lastHomeHeroColor
             "LIBRARY" -> lastMoviesHeroColor
-            else -> Color.parseColor("#182230")
+            else -> Color.BLACK
         }
         animateAmbientThemeTo(tabThemeColor)
 

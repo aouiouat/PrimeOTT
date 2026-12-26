@@ -21,6 +21,9 @@ class WatchRoomsFragment : Fragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        view.findViewById<View>(R.id.lobbyScrollView)?.let { lobbyScroll ->
+            (activity as? com.primeott.app.MainActivity)?.attachBottomBarScrollBehavior(lobbyScroll)
+        }
         controller = WatchTogetherController(
             hostContext = requireContext(),
             rootView = view,

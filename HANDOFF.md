@@ -538,6 +538,24 @@
 
 ---
 
+## REYZO v3.3.9 (`versionCode = 38`) — Watch Together OLED Unification (Live + Account), Panel-Only Logos, Marquee & Global Scroll-Shrinking Bottom Bar COMPLETED ✅
+- **Date:** 2026-12-26
+- **Branch:** `cleanup/restructure`
+- **APK Release:** `https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/download/v3.3.9/REYZO-v3.3.9.apk` (موقّع رسمياً بالمفتاح الأصلي عبر GitHub Actions `SHA-1: 7E:A8:94:...`)
+- [x] **1. توحيد خلفية Watch Together 3.3.7 على Live TV وصفحة الحساب (`fragment_profile_settings.xml`, `fragment_live_tv.xml`, `live_bg_wt_surface.xml`, `MainActivity.kt`):**
+  - استبدال `wt_bg_hero_cinema` بـ `@drawable/wt_bg_screen` في شاشة الحساب (`fragment_profile_settings.xml`).
+  - وضع خلفية `@drawable/live_bg_wt_surface` (مطابقة 100% لـ `wt_bg_screen`: أسود OLED `#000000` + التوهج القرمزي العلوي `#34E50914`) مباشرة على الحاوية أسفل المشغّل (`liveBelowPlayerSurface`) حتى لا يحجب المشغّل التوهج القرمزي، مع إزالة كل الألوان الرمادية/المزرقّة من البطاقات والفلاتر وخلفية التبويب (`Color.BLACK`).
+- [x] **2. شعارات البانل فقط بحجم أصغر (بدون أي أيقونة افتراضية عند الغياب) + خط أصغر وتحريك Marquee تلقائي (`item_category.xml`, `item_channel.xml`, `item_channel_grid.xml`, `LiveTvAdapters.kt`, `LiveTvFragment.kt`):**
+  - إضافة دالة `loadPanelLogoOrHide` بحماية `container.tag`: تعرض شعار البانل فقط بحجم مصغّر (`24dp` للباقات، `26dp` للقنوات، `28dp` للبطاقة أسفل المشغّل) وتخفي إطار الشعار بالكامل (`View.GONE`) إذا لم يوجد شعار في البانل أو فشل تحميله.
+  - تصغير خط أسماء الباقات (`11.5sp`) والقنوات (`12sp` قائمة / `11.5sp` شبكة) وتفعيل حركة النص الأفقية التلقائية (`ellipsize="marquee"`, `marqueeRepeatLimit="marquee_forever"`, `isSelected = true`) للأسماء الطويلة.
+- [x] **3. تنظيم تقسيم الباقات والقنوات والفاصل العمودي + بطاقة معلومات فاخرة بدون أي نصوص ثابتة (`fragment_live_tv.xml`, `live_bg_now_playing_wow.xml`, `live_bg_split_divider.xml`, `LiveTvPlayerEngine.kt`, `LiveTvFragment.kt`):**
+  - تنظيم التقسيم إلى `38%` باقات / `62%` قنوات برؤوس متوازية وفاصل عمودي متوهج (`live_bg_split_divider`).
+  - إعادة تصميم بطاقة القناة أسفل المشغّل (`live_bg_now_playing_wow`) وإزالة جميع النصوص الثابتة (`VLC • HW/SW`, `Server 1`, `HD` الوهمي) لتعرض فقط شارة `LIVE` الزمردية وجودة البث الفعلية المكتشفة (`4K` / `FHD` / `HD` / `SD`) بلون مميز عند توفرها.
+- [x] **4. تصغير الشريط السفلي تلقائياً عند التمرير في كل شاشات التطبيق (`MainActivity.kt`, `activity_main.xml`, `AppSectionsFragments.kt`, `LiveTvFragment.kt`, `WatchRoomsFragment.kt`, `ProfileFragment.kt`):**
+  - إضافة نظام `attachBottomBarScrollBehavior` / `setBottomBarCompact` في `MainActivity.kt` وربطه بشاشات **Home** و**Library (Movies & Series)** و**Live TV** و**Watch Together** و**Account**، ليصغر الشريط السفلي بسلاسة أثناء التمرير للأسفل ويعود لحجمه الكامل تلقائياً عند الصعود أو التوقف عن التمرير (مع تعطيله تلقائياً على Android TV).
+
+---
+
 ## Automated Official-Key APK Signing & Release CI/CD (GitHub Actions) COMPLETED ✅
 - **Workflow File:** `.github/workflows/release-apk.yml` (**Build & Publish Signed REYZO APK**)
 - **Verified Original Keystore SHA-1 Gate:** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73` (الـ workflow يتحقق تلقائياً عبر `apksigner` ويفشل فوراً إذا لم تطابق البصمة المفتاح الأصلي).

@@ -14,7 +14,7 @@
     <FrameLayout
         android:id="@+id/floatingBottomBar"
         android:layout_width="match_parent"
-        android:layout_height="62dp"
+        android:layout_height="58dp"
         android:layout_gravity="bottom"
         android:layout_marginHorizontal="14dp"
         android:layout_marginBottom="10dp"
@@ -26,8 +26,8 @@
         <!-- Focus Capsule -->
         <FrameLayout
             android:id="@+id/liveTvCircleBg"
-            android:layout_width="60dp"
-            android:layout_height="46dp"
+            android:layout_width="58dp"
+            android:layout_height="42dp"
             android:layout_gravity="center_vertical|left"
             android:background="@drawable/bg_nav_tv_active_circle" />
 

@@ -77,7 +77,7 @@ class LiveTvPlayerEngine(
     private var currentScaleType: MediaPlayer.ScaleType = MediaPlayer.ScaleType.SURFACE_BEST_FIT
     private var fillExactContainerBounds: Boolean = false
     private var detectedAudioTracks: List<AudioTrackOption> = emptyList()
-    private var currentQualityBadge: String = "HD"
+    private var currentQualityBadge: String = ""
     private var currentVideoBitrateBps: Int = 0
 
     @Volatile
@@ -294,11 +294,10 @@ class LiveTvPlayerEngine(
     fun getDetectedAudioTracks(): List<AudioTrackOption> = detectedAudioTracks
     fun getCurrentQualityBadge(): String = currentQualityBadge
     fun getCurrentBitrateMbpsText(): String {
-        val decTag = if (useSwForThisAttempt) "SW" else "HW"
         return if (currentVideoBitrateBps > 0) {
-            String.format(Locale.US, "%.1f Mb/s • %s", currentVideoBitrateBps / 1_000_000f, decTag)
+            String.format(Locale.US, "%.1f Mb/s", currentVideoBitrateBps / 1_000_000f)
         } else {
-            "VLC • $decTag"
+            ""
         }
     }
 
@@ -343,7 +342,7 @@ class LiveTvPlayerEngine(
         detectedAudioTracks = emptyList()
         lastVlcTimeMs = -1L
         lastProgressWallMs = System.currentTimeMillis()
-        currentQualityBadge = inferBadgeFromLabel(link.label)
+        currentQualityBadge = ""
 
         onBufferingChanged(true)
         layout.keepScreenOn = true
@@ -456,8 +455,16 @@ class LiveTvPlayerEngine(
                         refreshTracksFromPlayer(mp)
                         syncVideoSurfaceNow()
                         mainHandler.postDelayed({
-                            if (!isReleased && playSeq.get() == seq) syncVideoSurfaceNow()
-                        }, 120L)
+                            if (!isReleased && playSeq.get() == seq) {
+                                syncVideoSurfaceNow()
+                                refreshTracksFromPlayer(mp)
+                            }
+                        }, 180L)
+                        mainHandler.postDelayed({
+                            if (!isReleased && playSeq.get() == seq && currentQualityBadge.isBlank()) {
+                                refreshTracksFromPlayer(mp)
+                            }
+                        }, 900L)
                         onFirstFrameRendered()
                         startFreezeWatchdog(seq)
                     }

@@ -3,8 +3,8 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/channelCardRoot"
     android:layout_width="match_parent"
-    android:layout_height="56dp"
-    android:layout_marginHorizontal="6dp"
+    android:layout_height="46dp"
+    android:layout_marginHorizontal="4dp"
     android:layout_marginVertical="2.5dp"
     android:background="@drawable/live_bg_cat_rail_normal"
     android:clickable="true"
@@ -12,36 +12,37 @@
     android:gravity="center_vertical"
     android:layoutDirection="ltr"
     android:orientation="horizontal"
-    android:paddingStart="7dp"
-    android:paddingEnd="7dp">
+    android:paddingStart="6dp"
+    android:paddingEnd="4dp">
 
     <!-- مؤشر قرمزي للقناة قيد التشغيل -->
     <View
         android:id="@+id/viewPlayingBar"
-        android:layout_width="3dp"
-        android:layout_height="24dp"
-        android:layout_marginEnd="7dp"
+        android:layout_width="2.5dp"
+        android:layout_height="20dp"
+        android:layout_marginEnd="6dp"
         android:background="@drawable/live_bg_cat_pill_active"
         android:visibility="gone" />
 
-    <!-- إطار زجاجي أنيق لشعار القناة من البانل (أو الشعار القياسي الموحّد) -->
+    <!-- إطار مصغّر لشعار القناة من البانل فقط (يختفي تماماً عند عدم وجود شعار في البانل) -->
     <FrameLayout
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:layout_marginEnd="10dp"
+        android:id="@+id/flChannelLogoContainer"
+        android:layout_width="26dp"
+        android:layout_height="26dp"
+        android:layout_marginEnd="8dp"
         android:background="@drawable/live_bg_logo_frame"
         android:clipToOutline="true"
-        android:padding="5dp">
+        android:padding="3dp"
+        android:visibility="gone">
 
         <ImageView
             android:id="@+id/ivChannelLogo"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_live_channel_default" />
+            android:scaleType="fitCenter" />
     </FrameLayout>
 
-    <!-- اسم القناة والشارة -->
+    <!-- اسم القناة بخط أصغر ومتناسق مع حركة Marquee تلقائية للأسماء الطويلة -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
@@ -52,12 +53,16 @@
             android:id="@+id/tvChannelName"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
+            android:ellipsize="marquee"
+            android:focusable="false"
+            android:focusableInTouchMode="false"
             android:fontFamily="@font/product_sans_bold"
-            android:maxLines="1"
+            android:marqueeRepeatLimit="marquee_forever"
+            android:scrollHorizontally="true"
+            android:singleLine="true"
             android:text="beIN Sports 1"
             android:textColor="#F8FAFC"
-            android:textSize="14sp" />
+            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/tvChannelMeta"
@@ -67,9 +72,8 @@
             android:ellipsize="end"
             android:fontFamily="@font/product_sans_egular"
             android:maxLines="1"
-            android:text="HD • LIVE"
             android:textColor="#8E98AB"
-            android:textSize="10.5sp"
+            android:textSize="9.5sp"
             android:visibility="gone" />
     </LinearLayout>
 
@@ -77,8 +81,9 @@
     <LinearLayout
         android:id="@+id/badgeLiveNow"
         android:layout_width="wrap_content"
-        android:layout_height="19dp"
-        android:layout_marginEnd="4dp"
+        android:layout_height="18dp"
+        android:layout_marginStart="4dp"
+        android:layout_marginEnd="2dp"
         android:background="@drawable/wt_bg_live_pill_green"
         android:gravity="center"
         android:paddingHorizontal="6dp"
@@ -90,14 +95,14 @@
             android:fontFamily="@font/product_sans_bold"
             android:text="● LIVE"
             android:textColor="#10B981"
-            android:textSize="8.5sp" />
+            android:textSize="8sp" />
     </LinearLayout>
 
-    <!-- زر المفضلة -->
+    <!-- زر المفضلة المصغّر -->
     <ImageView
         android:id="@+id/btnChannelFavorite"
-        android:layout_width="32dp"
-        android:layout_height="32dp"
+        android:layout_width="30dp"
+        android:layout_height="30dp"
         android:clickable="true"
         android:focusable="true"
         android:padding="7dp"

@@ -511,6 +511,7 @@ class HomeFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         val binding = FragmentHomeBinding.bind(view)
         _binding = binding
+        (activity as? MainActivity)?.attachBottomBarScrollBehavior(view)
 
         val ctx = requireContext()
         val d = resources.displayMetrics.density
@@ -1575,6 +1576,7 @@ class VodFragment : Fragment() {
             })
         }
         binding.rvVodGrid.adapter = gridAdapter
+        (activity as? MainActivity)?.attachBottomBarScrollBehavior(binding.rvVodGrid)
 
         fun syncFirstItemAmbientColor(firstItem: VodItem?) {
             val vod = firstItem ?: return

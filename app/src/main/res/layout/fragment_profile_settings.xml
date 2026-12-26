@@ -4,7 +4,7 @@
     android:id="@+id/rootProfileSettings"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/wt_bg_hero_cinema"
+    android:background="@drawable/wt_bg_screen"
     android:clipToPadding="false"
     android:fillViewport="true"
     android:layoutDirection="locale"

@@ -33,6 +33,7 @@ class ProfileFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         rootViewRef = view
+        (activity as? com.primeott.app.MainActivity)?.attachBottomBarScrollBehavior(view)
         ProfileSettingsBinder.bind(
             hostContext = requireContext(),
             rootView = view,

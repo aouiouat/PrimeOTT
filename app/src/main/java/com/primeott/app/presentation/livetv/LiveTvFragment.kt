@@ -311,11 +311,15 @@ class LiveTvFragment : Fragment() {
         isGridViewMode = livePrefs.getBoolean(KEY_GRID_MODE, false)
         resizeModeIndex = livePrefs.getInt(KEY_FULLSCREEN_SIZE_MODE, 1).coerceIn(0, screenSizeModes.lastIndex)
 
-        // نفس خلفية Watch Together 3.3.7 بالضبط (OLED سوداء مع توهج قرمزي علوي ناعم)
-        binding.liveTvRoot.setBackgroundResource(R.drawable.wt_bg_screen)
+        // أسود OLED خالص للحاوية الرئيسية، بينما liveBelowPlayerSurface يعرض خلفية Watch Together 3.3.7 بتوهجها القرمزي مباشرة أسفل المشغّل
+        binding.liveTvRoot.setBackgroundColor(Color.BLACK)
+        binding.liveBelowPlayerSurface.setBackgroundResource(R.drawable.live_bg_wt_surface)
         binding.inlinePlayerContainer.layoutParams = buildPortraitPlayerLayoutParams()
         binding.inlinePlayerContainer.setBackgroundColor(Color.BLACK)
         binding.inlinePlayerContainer.clipToOutline = false
+
+        binding.tvNowPlayingName.isSelected = true
+        binding.tvActiveCategoryTitle.isSelected = true
 
         // منع تقلّص فيديو LibVLC تلقائياً عند أي تغيير في أبعاد الحاوية (عمودي <-> ملء الشاشة أو تدوير)
         binding.inlinePlayerContainer.addOnLayoutChangeListener { _, l, t, r, bot, ol, ot, or, obot ->
@@ -326,6 +330,10 @@ class LiveTvFragment : Fragment() {
 
         setupVectorIconsAndGlassStyling()
         setupAdaptersAndRecyclerViews()
+        (activity as? com.primeott.app.MainActivity)?.apply {
+            attachBottomBarScrollBehavior(binding.rvCategories)
+            attachBottomBarScrollBehavior(binding.rvChannels)
+        }
 
         requireActivity().onBackPressedDispatcher.addCallback(
             viewLifecycleOwner,
@@ -515,10 +523,8 @@ class LiveTvFragment : Fragment() {
             },
             onTracksUpdated = { badge, _, _ ->
                 val b = _binding ?: return@LiveTvPlayerEngine
-                b.btnInlineQualityBadge.text = badge
-                b.btnStripServerQuality.text = badge
-                val srvName = currentSources.getOrNull(currentSourceIndex)?.label.orEmpty()
-                updateNowPlayingTelemetry(srvName)
+                b.btnInlineQualityBadge.text = badge.ifBlank { "AUTO" }
+                updateNowPlayingTelemetry("")
             },
             onBufferingChanged = { isBuffering ->
                 val b = _binding ?: return@LiveTvPlayerEngine
@@ -553,24 +559,34 @@ class LiveTvFragment : Fragment() {
 
     private fun updateNowPlayingTelemetry(serverName: String) {
         val b = _binding ?: return
-        val badge = livePlayerEngine?.getCurrentQualityBadge() ?: "HD"
-        val bitrate = livePlayerEngine?.getCurrentBitrateMbpsText().orEmpty()
-        val showDistinctBadge = badge.isNotBlank() && !badge.equals(serverName.trim(), ignoreCase = true)
-        val parts = buildList {
-            add("● LIVE")
-            if (serverName.isNotBlank()) add(serverName)
-            if (showDistinctBadge) add(badge)
-            if (bitrate.isNotBlank()) add(bitrate)
+        val detectedQuality = livePlayerEngine?.getCurrentQualityBadge().orEmpty().trim()
+        val fallbackChannelQuality = if (detectedQuality.isEmpty()) {
+            currentPlayingChannel?.let { detectChannelQualityHint(it) }.orEmpty()
+        } else {
+            ""
         }
-        val summary = parts.joinToString("  •  ")
-        b.tvNowPlayingSub.text = summary
-        val telParts = buildList {
-            if (serverName.isNotBlank()) add(serverName)
-            if (showDistinctBadge) add(badge)
-            if (bitrate.isNotBlank()) add(bitrate)
+        val realQuality = detectedQuality.ifBlank { fallbackChannelQuality }
+
+        b.tvNowPlayingSub.text = "LIVE"
+        if (realQuality.isNotEmpty()) {
+            b.tvNowPlayingQualityPill.visibility = View.VISIBLE
+            b.tvNowPlayingQualityPill.text = realQuality
+            val qualityColor = when (realQuality) {
+                "4K" -> Color.parseColor("#FBBF24")
+                "FHD" -> Color.parseColor("#FF525D")
+                "HD" -> Color.parseColor("#F8FAFC")
+                else -> Color.parseColor("#CBD5E1")
+            }
+            b.tvNowPlayingQualityPill.setTextColor(qualityColor)
+            b.tvLiveStreamTelemetry.text = "● LIVE  •  $realQuality"
+            b.btnInlineQualityBadge.text = realQuality
+            b.btnStripServerQuality.text = "$realQuality ▾"
+        } else {
+            b.tvNowPlayingQualityPill.visibility = View.GONE
+            b.tvLiveStreamTelemetry.text = "● LIVE"
+            b.btnInlineQualityBadge.text = "AUTO"
+            b.btnStripServerQuality.text = "⚙"
         }
-        b.tvLiveStreamTelemetry.text = telParts.joinToString(" • ")
-        b.btnStripServerQuality.text = if (serverName.isNotBlank()) "$badge ▾" else badge
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -1014,6 +1030,7 @@ class LiveTvFragment : Fragment() {
 
         if (enterFullscreen) {
             b.liveTvRoot.setBackgroundColor(Color.BLACK)
+            b.liveBelowPlayerSurface.visibility = View.GONE
             b.nowPlayingStrip.visibility = View.GONE
             b.bottomListsContainer.visibility = View.GONE
             b.playerDividerLine.visibility = View.GONE
@@ -1086,7 +1103,8 @@ class LiveTvFragment : Fragment() {
             WindowCompat.setDecorFitsSystemWindows(act.window, true)
             WindowInsetsControllerCompat(act.window, b.root).show(WindowInsetsCompat.Type.systemBars())
 
-            b.liveTvRoot.setBackgroundResource(R.drawable.wt_bg_screen)
+            b.liveTvRoot.setBackgroundColor(Color.BLACK)
+            b.liveBelowPlayerSurface.setBackgroundResource(R.drawable.live_bg_wt_surface)
             b.inlinePlayerContainer.setBackgroundColor(Color.BLACK)
             b.inlinePlayerContainer.clipToOutline = false
             b.inlinePlayerContainer.layoutParams = buildPortraitPlayerLayoutParams()
@@ -1096,6 +1114,7 @@ class LiveTvFragment : Fragment() {
             b.btnFullChannelsDrawer.visibility = View.GONE
             b.fullBottomActionsRow.visibility = View.GONE
 
+            b.liveBelowPlayerSurface.visibility = View.VISIBLE
             b.nowPlayingStrip.visibility = View.VISIBLE
             b.bottomListsContainer.visibility = View.VISIBLE
             mainAct?.ensureBottomNavState() ?: run { bottomBar?.visibility = View.VISIBLE }
@@ -1280,7 +1299,7 @@ class LiveTvFragment : Fragment() {
 
             val isSwForced = livePlayerEngine?.isSoftwareDecoderForced() == true
             val decoderHeader = TextView(ctx).apply {
-                text = "VLC Decoder"
+                text = "Video Decoder"
                 setTextColor(Color.parseColor("#94A3B8"))
                 textSize = 11.5f
                 setTypeface(typeface, Typeface.BOLD)
@@ -1477,23 +1496,11 @@ class LiveTvFragment : Fragment() {
 
         b.tvInlineChannelTitle.text = ch.name
         b.tvNowPlayingName.text = ch.name
+        b.tvNowPlayingName.isSelected = true
         b.tvLiveConnecting.text = ch.name
         b.liveErrorOverlay.visibility = View.GONE
 
-        b.ivNowPlayingLogo.visibility = View.VISIBLE
-        val cleanLogo = PrimePlayerEngine.sanitizeImageUrl(ch.logoUrl)
-        if (cleanLogo.isNotEmpty()) {
-            Glide.with(this)
-                .load(cleanLogo)
-                .diskCacheStrategy(DiskCacheStrategy.ALL)
-                .fitCenter()
-                .placeholder(R.drawable.ic_live_channel_default)
-                .error(R.drawable.ic_live_channel_default)
-                .into(b.ivNowPlayingLogo)
-        } else {
-            Glide.with(this).clear(b.ivNowPlayingLogo)
-            b.ivNowPlayingLogo.setImageResource(R.drawable.ic_live_channel_default)
-        }
+        loadPanelLogoOrHide(b.flNowPlayingLogoContainer, b.ivNowPlayingLogo, ch.logoUrl)
 
         val isFav = OttRepository.isChannelFavorite(ch.id)
         updateCurrentChannelFavoriteIcons(isFav)
@@ -1516,9 +1523,9 @@ class LiveTvFragment : Fragment() {
         SessionManager.addRecentChannel(requireContext(), ch.id, ch.name, firstUrl)
 
         currentSourceIndex = 0
-        updateNowPlayingTelemetry(currentSources.firstOrNull()?.label.orEmpty())
         b.inlineControlsOverlay.visibility = View.GONE
         livePlayerEngine?.playSources(b.inlineVlcLayout, currentSources, 0)
+        updateNowPlayingTelemetry("")
         applyActiveVideoScale(showHud = false)
         channelsAdapter.setPlayingChannelId(ch.id)
         drawerChannelsAdapter.setPlayingChannelId(ch.id)
