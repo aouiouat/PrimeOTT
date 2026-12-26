@@ -22,8 +22,8 @@ android {
         applicationId = "com.primeott.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 33
-        versionName = "3.3.4"
+        versionCode = 34
+        versionName = "3.3.5"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")

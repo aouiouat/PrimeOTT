@@ -489,4 +489,25 @@
     <string name="platform_no_results">لا توجد نتائج في هذه المنصة</string>
     <string name="live_categories_title">الأقسام</string>
     <string name="live_search_results_label">نتائج البحث</string>
+
+    <!-- v3.3.5 Luxury Watch Together Lobby -->
+    <string name="wt_join_code_title">الانضمام برمز الغرفة</string>
+    <string name="wt_join_code_sub">أدخل رمز الغرفة المكوّن من 6 أحرف أو الصق رابط الدعوة</string>
+    <string name="wt_btn_paste_code">لصق الرمز</string>
+    <string name="wt_clipboard_empty">لا يوجد رمز غرفة صالح في الحافظة</string>
+    <string name="wt_clipboard_detected">تم رصد الرمز %1$s</string>
+    <string name="wt_friends_strip_add">أصدقاء</string>
+    <string name="wt_friends_strip_empty_cta">أضف أصدقاءك لمشاهدة الأفلام والمباريات معاً مباشرة</string>
+    <string name="wt_live_rooms_section">الغرف المباشرة الآن</string>
+    <string name="wt_hero_title">جاهز لسهرة سينمائية مع أصدقائك؟</string>
+    <string name="wt_hero_subtitle">شاهد الأفلام والمباريات بتزامن لحظي مع دردشة صوتية ونصية</string>
+    <string name="wt_hero_btn_movie">فيلم / مسلسل</string>
+    <string name="wt_hero_btn_live">بث مباشر</string>
+    <string name="wt_hero_btn_code">الانضمام برمز غرفة</string>
+    <string name="wt_quick_picks_title">اقتراحات للسهرة</string>
+    <string name="wt_quick_picks_badge">بنقرة واحدة ▶</string>
+    <string name="wt_quick_party_cta">سهرة</string>
+    <string name="wt_launching_party_toast">جاري فتح غرفة %1$s...</string>
+    <string name="wt_pulse_friends_and_rooms">%1$d متصل • %2$d غرفة نشطة</string>
+    <string name="wt_pulse_friends_online">%1$d من أصدقائك متصل الآن</string>
 </resources>

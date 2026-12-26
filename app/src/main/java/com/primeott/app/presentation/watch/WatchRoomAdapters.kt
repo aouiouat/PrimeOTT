@@ -38,12 +38,13 @@ class ActiveRoomsAdapter(
     private fun dp(v: Int) = WatchRoomUtils.dp(context, v)
 
     inner class VH(
-        val root: LinearLayout,
-        val tvTitle: TextView,
+        val root: FrameLayout,
+        val ivBackdrop: ImageView,
+        val tvLiveTag: TextView,
+        val tvBadgeMedia: TextView,
         val tvCode: TextView,
         val ivPrivacy: ImageView,
-        val tvBadgePrivacy: TextView,
-        val tvBadgeMedia: TextView,
+        val tvTitle: TextView,
         val tvStream: TextView,
         val tvAvatar: TextView,
         val ivAvatar: ImageView,
@@ -72,7 +73,8 @@ class ActiveRoomsAdapter(
                     items[oldPos].streamTitle == newItems[newPos].streamTitle &&
                     items[oldPos].isPrivate == newItems[newPos].isPrivate &&
                     items[oldPos].isMovie == newItems[newPos].isMovie &&
-                    items[oldPos].hostAvatarBase64 == newItems[newPos].hostAvatarBase64
+                    items[oldPos].hostAvatarBase64 == newItems[newPos].hostAvatarBase64 &&
+                    items[oldPos].posterUrl == newItems[newPos].posterUrl
         })
         items.clear()
         items.addAll(newItems)
@@ -80,10 +82,15 @@ class ActiveRoomsAdapter(
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-        val card = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
+        val radiusPx = dp(20).toFloat()
+        val rootCard = FrameLayout(context).apply {
             setBackgroundResource(R.drawable.wt_bg_glass_card)
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, radiusPx)
+                }
+            }
+            clipToOutline = true
             layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -91,91 +98,120 @@ class ActiveRoomsAdapter(
             com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
                 view = this,
                 scaleOnFocus = 1.02f,
-                cornerRadiusDp = 16f,
+                cornerRadiusDp = 20f,
                 makeFocusable = true
             )
         }
 
-        // Top row: Live dot + Title + Privacy icon + Room code pill
+        // Layer 1: Cinema poster / backdrop image
+        val ivBackdrop = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            alpha = 0.42f
+            visibility = View.GONE
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        // Layer 2: Luxury dark cinema gradient scrim for razor-sharp readability
+        val scrim = View(context).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    Color.parseColor("#B80A0B0F"),
+                    Color.parseColor("#D90A0B0F"),
+                    Color.parseColor("#F508090D")
+                )
+            )
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        // Layer 3: Foreground content
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+
+        // Top row: ● LIVE pill + Media badge + Spacer + Privacy icon + #CODE pill
         val topRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        val liveDot = View(context).apply {
-            setBackgroundResource(R.drawable.wt_bg_live_dot)
-            layoutParams = LinearLayout.LayoutParams(dp(8), dp(8)).apply { marginEnd = dp(8) }
-        }
-
-        val tvTitle = TextView(context).apply {
-            setTextColor(Color.WHITE)
-            textSize = 15f
+        val tvLiveTag = TextView(context).apply {
+            text = "● LIVE"
+            setTextColor(Color.parseColor("#FF5C66"))
+            textSize = 10f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-
-        val ivPrivacy = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(15), dp(15)).apply { marginStart = dp(8) }
-            setColorFilter(Color.parseColor("#9AA5B8"))
-        }
-
-        val tvCode = TextView(context).apply {
-            setTextColor(Color.parseColor("#D0D7E2"))
-            textSize = 11f
-            typeface = fontBold ?: Typeface.DEFAULT_BOLD
-            setBackgroundResource(R.drawable.wt_bg_btn_glass)
+            background = makePillBg("#33E50914", "#66E50914")
             setPadding(dp(8), dp(3), dp(8), dp(3))
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { marginStart = dp(6) }
-        }
-
-        topRow.addView(liveDot)
-        topRow.addView(tvTitle)
-        topRow.addView(ivPrivacy)
-        topRow.addView(tvCode)
-
-        // Category badges row: Public/Private + Movie/Live TV
-        val badgesRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(8), 0, 0)
-        }
-        val tvBadgePrivacy = TextView(context).apply {
-            textSize = 10.5f
-            typeface = fontBold ?: Typeface.DEFAULT_BOLD
-            setPadding(dp(9), dp(3), dp(9), dp(3))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { marginEnd = dp(6) }
         }
+
         val tvBadgeMedia = TextView(context).apply {
-            textSize = 10.5f
+            textSize = 10f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
-            setPadding(dp(9), dp(3), dp(9), dp(3))
+            setPadding(dp(8), dp(3), dp(8), dp(3))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
-        badgesRow.addView(tvBadgePrivacy)
-        badgesRow.addView(tvBadgeMedia)
 
-        // Middle: Currently playing stream
+        val spacer = View(context).apply {
+            layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+        }
+
+        val ivPrivacy = ImageView(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(14), dp(14)).apply { marginEnd = dp(6) }
+        }
+
+        val tvCode = TextView(context).apply {
+            setTextColor(Color.parseColor("#E2E8F0"))
+            textSize = 10.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            background = makePillBg("#AA151720", "#2AFFFFFF")
+            setPadding(dp(8), dp(3), dp(8), dp(3))
+        }
+
+        topRow.addView(tvLiveTag)
+        topRow.addView(tvBadgeMedia)
+        topRow.addView(spacer)
+        topRow.addView(ivPrivacy)
+        topRow.addView(tvCode)
+
+        // Room title
+        val tvTitle = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, dp(10), 0, 0)
+        }
+
+        // Currently playing stream title
         val tvStream = TextView(context).apply {
-            setTextColor(Color.parseColor("#93C5FD"))
+            setTextColor(Color.parseColor("#B8C4D8"))
             textSize = 12.5f
             typeface = fontRegular ?: Typeface.DEFAULT
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, dp(8), 0, dp(12))
+            setPadding(0, dp(3), 0, dp(13))
         }
 
-        // Bottom row: Host circular avatar photo + Host name + Online pill + Join CTA
+        // Bottom row: Host circular avatar + Host name + Online pill + Crimson Join CTA
         val bottomRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -207,7 +243,7 @@ class ActiveRoomsAdapter(
         avatarFrame.addView(ivAvatar)
 
         val tvHost = TextView(context).apply {
-            setTextColor(Color.parseColor("#CBD5E1"))
+            setTextColor(Color.parseColor("#E2E8F0"))
             textSize = 12.5f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
             maxLines = 1
@@ -216,11 +252,11 @@ class ActiveRoomsAdapter(
         }
 
         val tvOnline = TextView(context).apply {
-            setBackgroundResource(R.drawable.wt_bg_live_pill)
-            setTextColor(Color.WHITE)
+            background = makePillBg("#2422C55E", "#5522C55E")
+            setTextColor(Color.parseColor("#86EFAC"))
             textSize = 11f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
-            setPadding(dp(10), dp(4), dp(10), dp(4))
+            setPadding(dp(9), dp(4), dp(9), dp(4))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
@@ -234,7 +270,7 @@ class ActiveRoomsAdapter(
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             text = context.getString(R.string.common_join)
-            setPadding(dp(16), dp(7), dp(16), dp(7))
+            setPadding(dp(15), dp(7), dp(15), dp(7))
         }
 
         bottomRow.addView(avatarFrame)
@@ -242,12 +278,16 @@ class ActiveRoomsAdapter(
         bottomRow.addView(tvOnline)
         bottomRow.addView(btnJoin)
 
-        card.addView(topRow)
-        card.addView(badgesRow)
-        card.addView(tvStream)
-        card.addView(bottomRow)
+        content.addView(topRow)
+        content.addView(tvTitle)
+        content.addView(tvStream)
+        content.addView(bottomRow)
 
-        return VH(card, tvTitle, tvCode, ivPrivacy, tvBadgePrivacy, tvBadgeMedia, tvStream, tvAvatar, ivAvatar, tvHost, tvOnline, btnJoin)
+        rootCard.addView(ivBackdrop)
+        rootCard.addView(scrim)
+        rootCard.addView(content)
+
+        return VH(rootCard, ivBackdrop, tvLiveTag, tvBadgeMedia, tvCode, ivPrivacy, tvTitle, tvStream, tvAvatar, ivAvatar, tvHost, tvOnline, btnJoin)
     }
 
     override fun onBindViewHolder(holder: VH, position: Int) {
@@ -255,29 +295,33 @@ class ActiveRoomsAdapter(
         holder.tvTitle.text = r.roomName
         holder.tvCode.text = "#${r.roomCode}"
         holder.ivPrivacy.setImageResource(if (r.isPrivate) R.drawable.ic_wt_lock else R.drawable.ic_wt_globe)
-        holder.ivPrivacy.setColorFilter(Color.parseColor(if (r.isPrivate) "#FFD54F" else "#60A5FA"))
+        holder.ivPrivacy.setColorFilter(Color.parseColor(if (r.isPrivate) "#FBBF24" else "#93C5FD"))
 
-        if (r.isPrivate) {
-            holder.tvBadgePrivacy.text = context.getString(R.string.wt_badge_private)
-            holder.tvBadgePrivacy.setTextColor(Color.parseColor("#FDE68A"))
-            holder.tvBadgePrivacy.background = makePillBg("#29F59E0B", "#55F59E0B")
+        if (r.posterUrl.isNotBlank() && (r.posterUrl.startsWith("http://") || r.posterUrl.startsWith("https://"))) {
+            holder.ivBackdrop.visibility = View.VISIBLE
+            Glide.with(context)
+                .load(r.posterUrl)
+                .centerCrop()
+                .transition(DrawableTransitionOptions.withCrossFade(220))
+                .into(holder.ivBackdrop)
         } else {
-            holder.tvBadgePrivacy.text = context.getString(R.string.wt_badge_public)
-            holder.tvBadgePrivacy.setTextColor(Color.parseColor("#93C5FD"))
-            holder.tvBadgePrivacy.background = makePillBg("#243B82F6", "#553B82F6")
+            holder.ivBackdrop.visibility = View.GONE
+            Glide.with(context).clear(holder.ivBackdrop)
         }
 
         if (r.isMovie) {
             holder.tvBadgeMedia.text = context.getString(R.string.wt_badge_movie)
             holder.tvBadgeMedia.setTextColor(Color.parseColor("#FCA5A5"))
-            holder.tvBadgeMedia.background = makePillBg("#26EF4444", "#55EF4444")
+            holder.tvBadgeMedia.background = makePillBg("#28EF4444", "#55EF4444")
         } else {
             holder.tvBadgeMedia.text = context.getString(R.string.wt_badge_channel)
             holder.tvBadgeMedia.setTextColor(Color.parseColor("#6EE7B7"))
-            holder.tvBadgeMedia.background = makePillBg("#2610B981", "#5510B981")
+            holder.tvBadgeMedia.background = makePillBg("#2810B981", "#5510B981")
         }
 
-        holder.tvStream.text = r.streamTitle.ifBlank { context.getString(R.string.wt_choose_media_prompt) }
+        val streamLabel = r.streamTitle.ifBlank { context.getString(R.string.wt_choose_media_prompt) }
+        holder.tvStream.text = "▶  $streamLabel"
+
         val initChar = r.hostName.trim().take(1).uppercase(Locale.getDefault()).ifEmpty { "R" }
         com.primeott.app.presentation.auth.AvatarStorageHelper.loadBase64OrRemoteAvatar(
             context = context,
@@ -289,9 +333,162 @@ class ActiveRoomsAdapter(
         )
         holder.tvHost.text = r.hostName
         holder.tvOnline.text = context.getString(R.string.wt_online_count, r.onlineCount)
-        holder.btnJoin.text = context.getString(R.string.common_join)
+        holder.btnJoin.text = "${context.getString(R.string.common_join)} ▶"
         holder.btnJoin.setOnClickListener { onJoinClick(r) }
         holder.root.setOnClickListener { onJoinClick(r) }
+    }
+
+    override fun getItemCount(): Int = items.size
+}
+
+/**
+ * Horizontal "Tonight's Picks" movie poster carousel for 1-tap Watch Party launch.
+ */
+class QuickPartyPicksAdapter(
+    private val context: Context,
+    private val items: MutableList<MediaStreamOption>,
+    private val onPickClick: (MediaStreamOption) -> Unit
+) : RecyclerView.Adapter<QuickPartyPicksAdapter.VH>() {
+
+    private val fontBold = runCatching { ResourcesCompat.getFont(context, R.font.product_sans_bold) }.getOrNull()
+    private fun dp(v: Int) = WatchRoomUtils.dp(context, v)
+
+    inner class VH(
+        val card: FrameLayout,
+        val ivPoster: ImageView,
+        val tvRating: TextView,
+        val tvTitle: TextView,
+        val tvPartyPill: TextView
+    ) : RecyclerView.ViewHolder(card)
+
+    fun submitList(newItems: List<MediaStreamOption>) {
+        items.clear()
+        items.addAll(newItems)
+        notifyDataSetChanged()
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+        val radiusPx = dp(16).toFloat()
+        val card = FrameLayout(context).apply {
+            setBackgroundColor(Color.parseColor("#14151C"))
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, radiusPx)
+                }
+            }
+            clipToOutline = true
+            layoutParams = RecyclerView.LayoutParams(dp(118), dp(178)).apply {
+                marginEnd = dp(10)
+            }
+            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
+                view = this,
+                scaleOnFocus = 1.06f,
+                cornerRadiusDp = 16f,
+                makeFocusable = true
+            )
+        }
+
+        val ivPoster = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        val scrim = View(context).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    Color.parseColor("#33000000"),
+                    Color.parseColor("#18000000"),
+                    Color.parseColor("#EE08080C")
+                )
+            )
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        val tvRating = TextView(context).apply {
+            setTextColor(Color.parseColor("#FBBF24"))
+            textSize = 10f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(999).toFloat()
+                setColor(Color.parseColor("#C80A0B0F"))
+            }
+            setPadding(dp(7), dp(2), dp(7), dp(2))
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.START
+            ).apply {
+                topMargin = dp(7)
+                marginStart = dp(7)
+            }
+        }
+
+        val bottomCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), 0, dp(8), dp(8))
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM
+            )
+        }
+
+        val tvTitle = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 11.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+
+        val tvPartyPill = TextView(context).apply {
+            text = "▶ ${context.getString(R.string.wt_quick_party_cta)}"
+            setTextColor(Color.WHITE)
+            textSize = 10f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_btn_crimson)
+            setPadding(dp(8), dp(4), dp(8), dp(4))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6) }
+        }
+
+        bottomCol.addView(tvTitle)
+        bottomCol.addView(tvPartyPill)
+
+        card.addView(ivPoster)
+        card.addView(scrim)
+        card.addView(tvRating)
+        card.addView(bottomCol)
+
+        return VH(card, ivPoster, tvRating, tvTitle, tvPartyPill)
+    }
+
+    override fun onBindViewHolder(holder: VH, position: Int) {
+        val m = items[position]
+        holder.tvTitle.text = m.title
+        holder.tvRating.text = "★ ${m.rating.ifBlank { "7.5" }}"
+        if (m.posterUrl.isNotBlank()) {
+            Glide.with(context)
+                .load(m.posterUrl)
+                .centerCrop()
+                .transition(DrawableTransitionOptions.withCrossFade(200))
+                .into(holder.ivPoster)
+        } else {
+            holder.ivPoster.setImageResource(R.drawable.ic_wt_movie)
+        }
+        holder.card.setOnClickListener { onPickClick(m) }
+        holder.tvPartyPill.setOnClickListener { onPickClick(m) }
     }
 
     override fun getItemCount(): Int = items.size

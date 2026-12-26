@@ -465,6 +465,24 @@
 
 ---
 
+## REYZO v3.3.5 (`versionCode = 34`) — Luxury OLED Watch Together Lobby Redesign ✅
+- **Date:** 2026-12-26
+- **Branch:** `cleanup/restructure`
+- **APK Release:** `https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/download/v3.3.5/REYZO-v3.3.5.apk` (موقّع رسمياً بالمفتاح الأصلي عبر GitHub Actions `SHA-1: 7E:A8:94:...`)
+- [x] **1. توحيد هوية OLED السوداء السينمائية (`wt_bg_screen.xml`, `wt_bg_glass_card.xml`, `wt_bg_lobby_hero_card.xml`):**
+  - تحويل خلفية واجهة `Regarder ensemble` إلى أسود OLED خالص (`#000000`) مع توهج قرمزي علوي خفيف يطابق الشاشة الرئيسية و`Live TV`.
+- [x] **2. شريط الأصدقاء المتصلين (Stories-Style Strip) + النبض الحي في الهيدر (`WatchLobbyManager.kt`, `activity_watch_room.xml`):**
+  - عرض دوائر الأصدقاء المتصلين الآن (حلقة خضراء متوهجة للمتصلين، وحلقة قرمزية مع `▶` للانضمام بنقرة واحدة لصديق داخل غرفة) + دائرة `+ أصدقاء` مع شارة عداد الطلبات والدعوات المعلقة + نبض أخضر حي في الهيدر (`X متصل • Y غرفة نشطة`).
+- [x] **3. بطاقة VIP Cinema Hero المزدوجة + صف «اقتراحات للسهرة» بنقرة واحدة (`QuickPartyPicksAdapter`):**
+  - استبدال الصندوق الفارغ القديم ببطاقة Hero فاخرة بزرّي إطلاق سريعين (**`🎬 فيلم / مسلسل`** يفتح منتقي الأفلام فوراً، و**`📺 بث مباشر`** يفتح تبويب القنوات فوراً) + زر ثانوي للانضمام بالرمز.
+  - إضافة صف أفقي لأشهر أفلام TMDB مع تقييم `★` وزر **`▶ Party`** ينشئ غرفة سهرة ويبدأ تشغيل الفيلم فوراً بنقرة واحدة.
+- [x] **4. ترقية بطاقات الغرف النشطة + الرصد الذكي للحافظة + نافذة OTP من 6 خانات (`ActiveRoomsAdapter`, `WatchRoomDialogs.kt`):**
+  - بطاقات الغرف النشطة تعرض خلفية بوستر الفيلم/القناة مع تدرج سينمائي داكن، شارة `● LIVE`، نوع المحتوى، رمز الغرفة، صورة المضيف، وعداد الحاضرين.
+  - إزالة الشريط السفلي المزدحم فوق شريط التنقل العائم واستبداله بنافذة سفلية عصرية بـ **6 خانات OTP** + زر **«لصق الرمز»** + شريط ذكي يظهر تلقائياً عند وجود رمز غرفة (`#XXXXXX` أو رابط دعوة) في الحافظة.
+  - مطابقة 100% للغات الثلاث (`AR` / `FR` / `EN` — 502 مفتاح ترجمة) مع دعم كامل لتنقل الريموت (Android TV D-Pad) والحفاظ على إصلاح لوحة المفاتيح (`KeyboardInsetsHelper`).
+
+---
+
 ## Automated Official-Key APK Signing & Release CI/CD (GitHub Actions) COMPLETED ✅
 - **Workflow File:** `.github/workflows/release-apk.yml` (**Build & Publish Signed REYZO APK**)
 - **Verified Original Keystore SHA-1 Gate:** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73` (الـ workflow يتحقق تلقائياً عبر `apksigner` ويفشل فوراً إذا لم تطابق البصمة المفتاح الأصلي).

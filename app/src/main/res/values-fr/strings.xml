@@ -489,4 +489,25 @@
     <string name="platform_no_results">Aucun titre trouvé sur cette plateforme</string>
     <string name="live_categories_title">Catégories</string>
     <string name="live_search_results_label">Résultats</string>
+
+    <!-- v3.3.5 Luxury Watch Together Lobby -->
+    <string name="wt_join_code_title">Rejoindre par code</string>
+    <string name="wt_join_code_sub">Entrez le code à 6 caractères ou collez un lien d\'invitation</string>
+    <string name="wt_btn_paste_code">Coller le code</string>
+    <string name="wt_clipboard_empty">Aucun code de salle valide dans le presse-papiers</string>
+    <string name="wt_clipboard_detected">Code %1$s détecté</string>
+    <string name="wt_friends_strip_add">Amis</string>
+    <string name="wt_friends_strip_empty_cta">Ajoutez vos amis pour regarder films et matchs en direct ensemble</string>
+    <string name="wt_live_rooms_section">Salles en direct</string>
+    <string name="wt_hero_title">Prêt pour une soirée cinéma ?</string>
+    <string name="wt_hero_subtitle">Films et matchs en direct synchronisés avec chat vocal et texte</string>
+    <string name="wt_hero_btn_movie">Film / Série</string>
+    <string name="wt_hero_btn_live">Match / TV</string>
+    <string name="wt_hero_btn_code">Rejoindre par code</string>
+    <string name="wt_quick_picks_title">Idées de soirée</string>
+    <string name="wt_quick_picks_badge">En 1 clic ▶</string>
+    <string name="wt_quick_party_cta">Party</string>
+    <string name="wt_launching_party_toast">Ouverture du salon %1$s...</string>
+    <string name="wt_pulse_friends_and_rooms">%1$d en ligne • %2$d salles actives</string>
+    <string name="wt_pulse_friends_online">%1$d amis en ligne maintenant</string>
 </resources>

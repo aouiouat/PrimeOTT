@@ -228,12 +228,209 @@ class WatchRoomDialogs(
         sheet.show()
     }
 
+    /**
+     * Modern 6-box OTP Join-By-Code BottomSheet with 1-tap Clipboard Paste.
+     * Supports full invite links (/join/CODE, ?code=CODE) as well as raw 6-char codes.
+     */
+    fun showJoinByCodeSheet(
+        initialCode: String = "",
+        onJoinConfirmed: (String) -> Unit
+    ) {
+        val (sheet, root) = createStyledSheet()
+        root.addView(
+            makeSheetTitle(
+                hostContext.getString(R.string.wt_join_code_title),
+                hostContext.getString(R.string.wt_join_code_sub)
+            )
+        )
+
+        fun cleanExtractedCode(raw: String): String {
+            var code = raw.trim()
+            if (code.contains("/join/")) {
+                code = code.substringAfterLast("/join/").substringBefore("?").substringBefore("/")
+            } else if (code.contains("code=")) {
+                code = android.net.Uri.parse(code).getQueryParameter("code") ?: code
+            } else if (code.contains("room=")) {
+                code = android.net.Uri.parse(code).getQueryParameter("room") ?: code
+            }
+            return code.uppercase(java.util.Locale.US)
+                .replace(Regex("[^A-Z0-9]"), "")
+                .take(6)
+        }
+
+        // Container holding visual 6-box OTP slots + invisible overlay EditText for native IME/paste
+        val otpContainer = FrameLayout(hostContext).apply {
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(58)
+            ).apply { bottomMargin = dp(14) }
+        }
+
+        val boxesRow = LinearLayout(hostContext).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        val otpBoxes = ArrayList<TextView>(6)
+        for (i in 0 until 6) {
+            val tvBox = TextView(hostContext).apply {
+                setTextColor(Color.WHITE)
+                textSize = 21f
+                typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setBackgroundResource(R.drawable.wt_bg_otp_box)
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                    if (i < 5) marginEnd = dp(7)
+                }
+            }
+            otpBoxes.add(tvBox)
+            boxesRow.addView(tvBox)
+        }
+
+        val hiddenInput = EditText(hostContext).apply {
+            background = null
+            setTextColor(Color.TRANSPARENT)
+            isCursorVisible = false
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+            filters = arrayOf(
+                android.text.InputFilter.AllCaps(),
+                android.text.InputFilter.LengthFilter(6)
+            )
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+
+        val renderOtpBoxes = { rawText: String ->
+            val clean = rawText.uppercase(java.util.Locale.US).replace(Regex("[^A-Z0-9]"), "").take(6)
+            for (i in 0 until 6) {
+                val ch = clean.getOrNull(i)?.toString() ?: ""
+                otpBoxes[i].text = ch
+                val isCurrentSlot = (i == clean.length) || (clean.length == 6 && i == 5)
+                otpBoxes[i].setBackgroundResource(
+                    if (isCurrentSlot || ch.isNotEmpty()) R.drawable.wt_bg_otp_box_focused else R.drawable.wt_bg_otp_box
+                )
+            }
+        }
+
+        var isSanitizing = false
+        hiddenInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (isSanitizing) return
+                val raw = s?.toString() ?: ""
+                val cleaned = cleanExtractedCode(raw)
+                if (cleaned != raw) {
+                    isSanitizing = true
+                    hiddenInput.setText(cleaned)
+                    hiddenInput.setSelection(cleaned.length)
+                    isSanitizing = false
+                }
+                renderOtpBoxes(cleaned)
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+
+        val submitCode = {
+            val code = cleanExtractedCode(hiddenInput.text?.toString() ?: "")
+            if (code.length < 4) {
+                Toast.makeText(hostContext, hostContext.getString(R.string.wt_enter_code_first), Toast.LENGTH_SHORT).show()
+            } else {
+                sheet.dismiss()
+                onJoinConfirmed(code)
+            }
+        }
+
+        hiddenInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE) {
+                submitCode()
+                true
+            } else false
+        }
+
+        otpContainer.addView(boxesRow)
+        otpContainer.addView(hiddenInput)
+        root.addView(otpContainer)
+
+        val cleanedInitial = cleanExtractedCode(initialCode)
+        if (cleanedInitial.isNotEmpty()) {
+            hiddenInput.setText(cleanedInitial)
+            hiddenInput.setSelection(cleanedInitial.length)
+        }
+        renderOtpBoxes(cleanedInitial)
+
+        // Action row: 1-tap Paste button + Join CTA
+        val actionRow = LinearLayout(hostContext).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(46)
+            )
+        }
+
+        val btnPaste = TextView(hostContext).apply {
+            text = hostContext.getString(R.string.wt_btn_paste_code)
+            setTextColor(Color.parseColor("#E2E8F0"))
+            textSize = 13f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_btn_glass)
+            setPadding(dp(14), 0, dp(14), 0)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
+                marginEnd = dp(8)
+            }
+            setOnClickListener {
+                val cm = hostContext.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(hostContext)?.toString()?.trim().orEmpty()
+                val extracted = cleanExtractedCode(clip)
+                if (extracted.isNotEmpty()) {
+                    hiddenInput.setText(extracted)
+                    hiddenInput.setSelection(extracted.length)
+                    renderOtpBoxes(extracted)
+                } else {
+                    Toast.makeText(hostContext, hostContext.getString(R.string.wt_clipboard_empty), Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        val btnJoinNow = TextView(hostContext).apply {
+            text = "${hostContext.getString(R.string.common_join)} ▶"
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_btn_crimson)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.35f)
+            setOnClickListener { submitCode() }
+        }
+
+        actionRow.addView(btnPaste)
+        actionRow.addView(btnJoinNow)
+        root.addView(actionRow)
+
+        sheet.show()
+        hiddenInput.postDelayed({
+            hiddenInput.requestFocus()
+            val imm = hostContext.getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+            imm?.showSoftInput(hiddenInput, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }, 120)
+    }
+
     fun showMediaPickerSheet(
         allMoviesList: List<MediaStreamOption>,
         allChannelsList: List<MediaStreamOption>,
         isHost: Boolean,
         onMediaSelected: (MediaStreamOption) -> Unit,
-        onCustomStreamSelected: (String, String) -> Unit
+        onCustomStreamSelected: (String, String) -> Unit,
+        initialTab: String = "MOVIES"
     ) {
         val (sheet, root) = createStyledSheet()
         val screenH = hostContext.resources.displayMetrics.heightPixels
@@ -267,7 +464,7 @@ class WatchRoomDialogs(
         }
         root.addView(headerRow)
 
-        var showingMovies = true
+        var showingMovies = !initialTab.equals("CHANNELS", ignoreCase = true)
         val tabsRow = LinearLayout(hostContext).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)).apply {
@@ -369,6 +566,9 @@ class WatchRoomDialogs(
             override fun afterTextChanged(s: Editable?) {}
         })
 
+        if (!showingMovies) {
+            refreshList()
+        }
         sheet.setOnDismissListener { searchJob?.cancel() }
         sheet.show()
     }

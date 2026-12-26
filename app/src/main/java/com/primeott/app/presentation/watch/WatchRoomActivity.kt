@@ -934,7 +934,7 @@ class WatchTogetherController(
         playerUI.resetAutoHideControls()
     }
 
-    private fun openMediaPickerSheet() {
+    private fun openMediaPickerSheet(initialTab: String = "MOVIES") {
         val room = currentRoom ?: return
         val isHost = room.hostId == localUserId
         if (!isHost) {
@@ -949,7 +949,8 @@ class WatchTogetherController(
             onCustomStreamSelected = { title, url ->
                 val customSrc = StreamSource(label = "CUSTOM", url = url, isDirectStream = true)
                 applyResolvedStreamSourceToRoom(customSrc, title, isMovie = true)
-            }
+            },
+            initialTab = initialTab
         )
     }
 
@@ -1018,7 +1019,7 @@ class WatchTogetherController(
             playerEngine.pauseAndReleaseSocket()
             playerUI.setBuffering(false)
             if (isHost) {
-                openMediaPickerSheet()
+                openMediaPickerSheet(room.preferredPickerTab.ifBlank { "MOVIES" })
             }
         }
 
@@ -1297,6 +1298,9 @@ class WatchTogetherController(
                         isMovie = true
                     )
                 )
+            }
+            if (::lobbyManager.isInitialized) {
+                lobbyManager.updateQuickPartyPicks(allMoviesList)
             }
 
             val channels = withContext(Dispatchers.IO) { OttRepository.fetchChannelsByCategory("ALL") }

@@ -28,7 +28,9 @@ data class WatchRoomModel(
     var expiresAt: Long = System.currentTimeMillis() + 3 * 3600_000L,
     var isChatLocked: Boolean = false,
     var hostHandle: String = "",
-    var hostAvatarBase64: String = ""
+    var hostAvatarBase64: String = "",
+    var posterUrl: String = "",
+    var preferredPickerTab: String = ""
 )
 
 data class ParticipantModel(

@@ -489,4 +489,25 @@
     <string name="platform_no_results">No titles found on this platform</string>
     <string name="live_categories_title">Categories</string>
     <string name="live_search_results_label">Search Results</string>
+
+    <!-- v3.3.5 Luxury Watch Together Lobby -->
+    <string name="wt_join_code_title">Join by Room Code</string>
+    <string name="wt_join_code_sub">Enter the 6-character code or paste an invite link</string>
+    <string name="wt_btn_paste_code">Paste Code</string>
+    <string name="wt_clipboard_empty">No valid room code found in clipboard</string>
+    <string name="wt_clipboard_detected">Code %1$s detected</string>
+    <string name="wt_friends_strip_add">Friends</string>
+    <string name="wt_friends_strip_empty_cta">Add friends to watch movies and live matches together</string>
+    <string name="wt_live_rooms_section">Live Rooms Now</string>
+    <string name="wt_hero_title">Ready for movie night together?</string>
+    <string name="wt_hero_subtitle">Stream movies and live matches in real-time sync with voice &amp; chat</string>
+    <string name="wt_hero_btn_movie">Movie / Series</string>
+    <string name="wt_hero_btn_live">Live TV</string>
+    <string name="wt_hero_btn_code">Join with Room Code</string>
+    <string name="wt_quick_picks_title">Tonight\'s Picks</string>
+    <string name="wt_quick_picks_badge">1-Tap Party ▶</string>
+    <string name="wt_quick_party_cta">Party</string>
+    <string name="wt_launching_party_toast">Opening room for %1$s...</string>
+    <string name="wt_pulse_friends_and_rooms">%1$d online • %2$d active rooms</string>
+    <string name="wt_pulse_friends_online">%1$d friends online now</string>
 </resources>
