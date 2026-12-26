@@ -1040,6 +1040,13 @@ html[dir="ltr"] body {
   align-items: center;
 }
 
+.source-row-sub {
+  display: grid;
+  grid-template-columns: 96px 120px 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+
 .modal-card.modal-lg {
   max-width: 640px;
   max-height: 90vh;
@@ -1407,7 +1414,7 @@ html[dir="ltr"] body {
   .panel { padding: 14px; }
   .status-pill { display: none; }
   .field-row, .detail-kv-grid { grid-template-columns: 1fr; }
-  .source-row, .source-row-vod { grid-template-columns: 1fr; }
+  .source-row, .source-row-vod, .source-row-sub { grid-template-columns: 1fr; }
 }
 
 /* Responsive Card-Table Mode on Phones (no awkward horizontal scrolling!) */

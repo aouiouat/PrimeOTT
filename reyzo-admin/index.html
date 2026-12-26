@@ -634,6 +634,25 @@
                   <input id="cfgSupportEmail" type="email" dir="ltr" placeholder="reyzonsupport@gmail.com" />
                 </div>
               </div>
+
+              <div class="panel" style="grid-column:1 / -1">
+                <div class="panel-header">
+                  <h2 data-i18n="cfg_ai_title">✦ إعدادات REYZO AI (الذكاء الاصطناعي)</h2>
+                  <label class="switch">
+                    <input type="checkbox" id="cfgAiEnabled" checked />
+                    <span class="slider"></span>
+                  </label>
+                </div>
+                <p class="helper-note" data-i18n="cfg_ai_enable_desc">
+                  يستخدم Cloudflare Workers AI المجاني ويتحوّل تلقائياً إلى Gemini عند إضافة GEMINI_API_KEY
+                </p>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="cfgAiDailyLimit" data-i18n="cfg_ai_daily_limit">الحد اليومي للرسائل لكل مستخدم</label>
+                    <input id="cfgAiDailyLimit" type="number" min="1" max="200" value="20" dir="ltr" class="mono-input" />
+                  </div>
+                </div>
+              </div>
             </div>
 
             <!-- TAB 4: STREAMING SERVER (XTREAM) -->
@@ -798,6 +817,7 @@
               </select>
               <button type="button" id="btnReloadChannels" class="btn btn-secondary" data-i18n="btn_refresh">تحديث</button>
               <button type="button" id="btnAddChannel" class="btn btn-primary" data-i18n="btn_add_channel">+ إضافة قناة</button>
+              <button type="button" id="btnClearAllChannels" class="btn btn-danger" data-i18n="btn_clear_all_channels">🗑 حذف كل القنوات</button>
             </div>
             <div class="table-wrap">
               <table class="data-table">
@@ -835,6 +855,7 @@
               </select>
               <button type="button" id="btnReloadVod" class="btn btn-secondary" data-i18n="btn_refresh">تحديث</button>
               <button type="button" id="btnAddVod" class="btn btn-primary" data-i18n="btn_add_vod">+ إضافة تحكم VOD</button>
+              <button type="button" id="btnClearAllVod" class="btn btn-danger" data-i18n="btn_clear_all_vod">🗑 حذف كل الأفلام والمسلسلات</button>
             </div>
             <div class="table-wrap">
               <table class="data-table">
@@ -842,7 +863,7 @@
                   <tr>
                     <th data-i18n="col_vod_title">العمل (TMDB)</th>
                     <th data-i18n="col_vod_type">النوع</th>
-                    <th data-i18n="col_vod_streams">سيرفرات مخصصة</th>
+                    <th data-i18n="col_vod_sources_subs">المصادر والترجمة</th>
                     <th data-i18n="col_status">الحالة</th>
                     <th data-i18n="col_actions">إجراءات</th>
                   </tr>
@@ -1123,6 +1144,11 @@
           <button type="button" id="btnAddVodStream" class="btn btn-secondary btn-sm" data-i18n="btn_add_source">+ إضافة مصدر بث</button>
         </div>
         <div class="field">
+          <label data-i18n="field_vod_subtitles">ملفات الترجمة المخصّصة (Subtitles — SRT / VTT)</label>
+          <div id="vodSubtitlesList" class="dynamic-rows"></div>
+          <button type="button" id="btnAddVodSubtitle" class="btn btn-secondary btn-sm" data-i18n="btn_add_subtitle">+ إضافة ترجمة</button>
+        </div>
+        <div class="field">
           <label for="vodNoteInput" data-i18n="field_vod_note">ملاحظة إدارية (اختياري)</label>
           <input id="vodNoteInput" type="text" placeholder="" />
         </div>
@@ -1336,6 +1362,28 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost" data-close-modal="bulkServerModal" data-i18n="btn_cancel">إلغاء</button>
           <button type="submit" class="btn btn-primary" data-i18n="btn_apply_bulk_swap">تطبيق الاستبدال على كل القنوات</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRM BULK CLEAR (CHANNELS OR VOD) -->
+  <div id="confirmBulkClearModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="bulkClearModalTitle" data-i18n="modal_clear_all_channels_title">حذف جميع القنوات دفعة واحدة</h3>
+        <button type="button" class="icon-btn" data-close-modal="confirmBulkClearModal">✕</button>
+      </div>
+      <form id="confirmBulkClearForm" class="modal-body">
+        <input type="hidden" id="bulkClearTargetType" value="channels" />
+        <p id="bulkClearModalDesc" class="helper-note" style="color:#fca5a5"></p>
+        <label id="bulkClearIncludeCatsWrap" class="toggle-inline" style="margin-bottom:14px">
+          <input type="checkbox" id="bulkClearIncludeCatsInput" />
+          <span data-i18n="chk_clear_include_cats">حذف جميع الأقسام أيضاً (Live Categories)</span>
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="confirmBulkClearModal" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" id="btnConfirmBulkClear" class="btn btn-danger" data-i18n="btn_confirm_clear_all">نعم، احذف الكل الآن</button>
         </div>
       </form>
     </div>

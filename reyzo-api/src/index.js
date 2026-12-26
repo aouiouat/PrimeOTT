@@ -27,6 +27,7 @@ import {
   handlePublicNotificationRoutes,
   handleAdminOperationsRoutes
 } from "./operations.js";
+import { handleAiRoutes } from "./ai.js";
 import { REYZO_LOGO_PNG_B64 } from "./logo.js";
 
 const CORS_HEADERS = {
@@ -38,7 +39,11 @@ const CORS_HEADERS = {
 function jsonResp(obj, status = 200) {
   return new Response(JSON.stringify(obj), {
     status,
-    headers: { ...CORS_HEADERS, "Content-Type": "application/json; charset=utf-8" }
+    headers: {
+      ...CORS_HEADERS,
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store, no-cache, must-revalidate"
+    }
   });
 }
 
@@ -1431,9 +1436,11 @@ export default {
       return jsonResp({
         status: "OK",
         service: "reyzo-api",
-        version: "3.3.0",
+        version: "3.4.0",
         architecture: "d1+do-zero-kv-standalone",
         adminPanel: true,
+        ai: true,
+        aiEngine: env.GEMINI_API_KEY ? "gemini-2.5-flash" : "cloudflare-workers-ai",
         timestamp: Date.now()
       });
     }
@@ -1476,6 +1483,12 @@ export default {
     if (path.startsWith("/api/v2/") || path === "/api/app/activate") {
       const contentRes = await handlePublicContentRoutes(request, env, url, path, adminHelpers);
       if (contentRes) return contentRes;
+    }
+
+    // 0c2. REYZO AI Endpoints (/api/ai/*) — Workers AI + automatic Gemini upgrade (Zero-KV D1)
+    if (path.startsWith("/api/ai/")) {
+      const aiRes = await handleAiRoutes(request, env, url, path, adminHelpers);
+      if (aiRes) return aiRes;
     }
 
     // 0d. Public In-App Notifications Inbox & Read Receipt (/api/notifications/*)

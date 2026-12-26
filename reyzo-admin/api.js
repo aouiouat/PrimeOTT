@@ -117,6 +117,8 @@ export const AdminApi = {
   createChannel: (payload) => apiRequest("/api/admin/channels", { method: "POST", body: payload }),
   updateChannel: (id, payload) => apiRequest(`/api/admin/channels/${encodeURIComponent(id)}`, { method: "PATCH", body: payload }),
   deleteChannel: (id) => apiRequest(`/api/admin/channels/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  clearAllChannels: (includeCategories = false) =>
+    apiRequest(`/api/admin/channels/clear-all?includeCategories=${includeCategories ? "true" : "false"}`, { method: "DELETE" }),
 
   importCatalogJson: (payload, replaceExisting = false) =>
     apiRequest("/api/admin/catalog/import-json", { method: "POST", body: { payload, replaceExisting } }),
@@ -138,6 +140,7 @@ export const AdminApi = {
   saveVodOverride: (payload) => apiRequest("/api/admin/vod-overrides", { method: "POST", body: payload }),
   updateVodOverride: (id, payload) => apiRequest(`/api/admin/vod-overrides/${id}`, { method: "PATCH", body: payload }),
   deleteVodOverride: (id) => apiRequest(`/api/admin/vod-overrides/${id}`, { method: "DELETE" }),
+  clearAllVodOverrides: () => apiRequest("/api/admin/vod-overrides/clear-all", { method: "DELETE" }),
 
   // Phase 3: Active Watch Rooms & In-App Notifications
   listRooms: () => apiRequest("/api/admin/rooms"),

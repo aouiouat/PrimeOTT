@@ -74,14 +74,71 @@ function normalizeVodStreams(rawStreams) {
   return out;
 }
 
+function normalizeVodSubtitles(rawSubs) {
+  if (!Array.isArray(rawSubs)) return [];
+  const out = [];
+  for (let i = 0; i < rawSubs.length; i++) {
+    const s = rawSubs[i];
+    if (!s || typeof s !== "object") continue;
+    const url = (s.url || "").toString().trim();
+    if (!url) continue;
+    const lang = (s.lang || s.language || "ar").toString().trim().toLowerCase().slice(0, 8) || "ar";
+    const defaultLabel = lang === "ar" ? "العربية" : (lang === "fr" ? "Français" : (lang === "en" ? "English" : lang.toUpperCase()));
+    out.push({
+      id: (s.id || `admin_sub_${i + 1}`).toString().trim(),
+      lang,
+      label: (s.label || s.display || defaultLabel).toString().trim(),
+      url,
+      release: (s.release || "REYZO Admin").toString().trim()
+    });
+  }
+  return out;
+}
+
+export async function getCatalogVersion(db) {
+  try {
+    const row = await db.prepare("SELECT value, updated_at FROM app_config WHERE key = 'catalog_version' LIMIT 1").first();
+    if (row && row.value) {
+      return {
+        catalog_version: String(row.value),
+        updated_at: Number(row.updated_at || 0)
+      };
+    }
+  } catch (_) {}
+  return { catalog_version: "1", updated_at: 0 };
+}
+
+export async function bumpCatalogVersion(env, actor = "admin") {
+  const now = Date.now();
+  const nextVer = String(now);
+  try {
+    await env.DB.prepare(
+      `INSERT INTO app_config (key, value, updated_at, updated_by)
+       VALUES ('catalog_version', ?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by`
+    ).bind(nextVer, now, String(actor || "admin")).run();
+  } catch (_) {}
+  return nextVer;
+}
+
 // ==================== PUBLIC ANDROID ENDPOINTS ====================
 export async function handlePublicContentRoutes(request, env, url, path, helpers) {
   const { jsonResp } = helpers;
 
-  // 1. GET /api/v2/catalog (100% direct from D1 reyzo-db)
+  // 0. GET /api/v2/catalog-version (Ultra-lightweight Instant Sync version check)
+  if (path === "/api/v2/catalog-version" && request.method === "GET") {
+    const ver = await getCatalogVersion(env.DB);
+    return jsonResp({
+      status: "success",
+      catalog_version: ver.catalog_version,
+      updated_at: ver.updated_at
+    });
+  }
+
+  // 1. GET /api/v2/catalog (100% direct from D1 reyzo-db — zero stale cache)
   if (path === "/api/v2/catalog" && request.method === "GET") {
     try {
-      const [catsRes, chRes] = await Promise.all([
+      const [catsRes, chRes, ver] = await Promise.all([
         env.DB.prepare(
           "SELECT id, name, icon_url, sort_order FROM live_categories WHERE is_hidden = 0 ORDER BY sort_order ASC, name ASC"
         ).all(),
@@ -92,7 +149,8 @@ export async function handlePublicContentRoutes(request, env, url, path, helpers
            LEFT JOIN live_categories cat ON cat.id = c.category_id
            WHERE c.is_hidden = 0 AND c.is_broken = 0 AND (cat.is_hidden IS NULL OR cat.is_hidden = 0)
            ORDER BY COALESCE(cat.sort_order, 9999) ASC, c.sort_order ASC, c.name ASC`
-        ).all()
+        ).all(),
+        getCatalogVersion(env.DB)
       ]);
 
       const categories = (catsRes.results || []).map(r => ({
@@ -117,24 +175,30 @@ export async function handlePublicContentRoutes(request, env, url, path, helpers
       return jsonResp({
         status: "success",
         source: "reyzo-api-d1",
+        catalog_version: ver.catalog_version,
+        updated_at: ver.updated_at,
         categories,
         channels
       });
     } catch (e) {
-      return jsonResp({ status: "success", source: "reyzo-api-d1", categories: [], channels: [] });
+      return jsonResp({ status: "success", source: "reyzo-api-d1", catalog_version: "1", categories: [], channels: [] });
     }
   }
 
   // 2. GET /api/v2/vod-overrides (Android uses this to hide blocked movies/series across Home/Search)
   if (path === "/api/v2/vod-overrides" && request.method === "GET") {
     try {
-      const rows = await env.DB.prepare(
-        "SELECT tmdb_id, media_type, title, is_hidden, custom_streams_json, updated_at FROM vod_overrides ORDER BY updated_at DESC"
-      ).all();
+      const [rows, ver] = await Promise.all([
+        env.DB.prepare(
+          "SELECT tmdb_id, media_type, title, is_hidden, custom_streams_json, custom_subtitles_json, updated_at FROM vod_overrides ORDER BY updated_at DESC"
+        ).all(),
+        getCatalogVersion(env.DB)
+      ]);
       const hidden = [];
       const overrides = [];
       for (const r of (rows.results || [])) {
         const streams = safeJsonParse(r.custom_streams_json, []);
+        const subtitles = safeJsonParse(r.custom_subtitles_json || "[]", []);
         if (r.is_hidden) {
           hidden.push({ tmdb_id: r.tmdb_id, media_type: r.media_type });
         }
@@ -144,25 +208,32 @@ export async function handlePublicContentRoutes(request, env, url, path, helpers
           title: r.title || "",
           is_hidden: !!r.is_hidden,
           has_custom_streams: Array.isArray(streams) && streams.length > 0,
+          has_custom_subtitles: Array.isArray(subtitles) && subtitles.length > 0,
           updated_at: r.updated_at || 0
         });
       }
-      return jsonResp({ status: "success", hidden, overrides });
+      return jsonResp({
+        status: "success",
+        catalog_version: ver.catalog_version,
+        hidden,
+        overrides
+      });
     } catch (e) {
-      return jsonResp({ status: "success", hidden: [], overrides: [] });
+      return jsonResp({ status: "success", catalog_version: "1", hidden: [], overrides: [] });
     }
   }
 
-  // 3. GET /api/v2/vod-stream (100% direct D1 vod_overrides — no legacy panel dependency)
+  // 3. GET /api/v2/vod-stream (100% direct D1 vod_overrides — returns custom streams & custom subtitles)
   if (path === "/api/v2/vod-stream" && request.method === "GET") {
     const tmdbId = (url.searchParams.get("tmdb_id") || "").trim();
     const mediaType = (url.searchParams.get("type") || "movie").trim().toLowerCase() === "tv" ? "tv" : "movie";
 
     let customStreams = [];
+    let customSubtitles = [];
     if (tmdbId) {
       try {
         const ov = await env.DB.prepare(
-          "SELECT is_hidden, custom_streams_json FROM vod_overrides WHERE tmdb_id = ? AND media_type = ? LIMIT 1"
+          "SELECT is_hidden, custom_streams_json, custom_subtitles_json FROM vod_overrides WHERE tmdb_id = ? AND media_type = ? LIMIT 1"
         ).bind(tmdbId, mediaType).first();
         if (ov) {
           if (ov.is_hidden) {
@@ -170,11 +241,14 @@ export async function handlePublicContentRoutes(request, env, url, path, helpers
               status: "hidden",
               hidden: true,
               message: "هذا المحتوى غير متاح حالياً بقرار من الإدارة",
-              streams: []
+              streams: [],
+              subtitles: []
             });
           }
-          const parsed = safeJsonParse(ov.custom_streams_json, []);
-          if (Array.isArray(parsed)) customStreams = parsed;
+          const parsedStreams = safeJsonParse(ov.custom_streams_json, []);
+          if (Array.isArray(parsedStreams)) customStreams = parsedStreams;
+          const parsedSubs = safeJsonParse(ov.custom_subtitles_json || "[]", []);
+          if (Array.isArray(parsedSubs)) customSubtitles = parsedSubs;
         }
       } catch (_) {}
     }
@@ -182,19 +256,48 @@ export async function handlePublicContentRoutes(request, env, url, path, helpers
     return jsonResp({
       status: "success",
       source: "reyzo-api-d1",
-      streams: customStreams
+      streams: customStreams,
+      subtitles: customSubtitles
     });
   }
 
-  // 4. GET /api/v2/subtitles (Native subtitle lookup via sub.wyzie.ru)
+  // 4. GET /api/v2/subtitles (Admin D1 priority subtitles + Native sub.wyzie.ru lookup)
   if (path === "/api/v2/subtitles" && request.method === "GET") {
     const tmdbId = (url.searchParams.get("tmdb_id") || "").trim();
     const imdbId = (url.searchParams.get("imdb_id") || "").trim();
-    const type = (url.searchParams.get("type") || "movie").trim().toLowerCase();
+    const type = (url.searchParams.get("type") || "movie").trim().toLowerCase() === "tv" ? "tv" : "movie";
     const s = (url.searchParams.get("s") || "").trim();
     const e = (url.searchParams.get("e") || "").trim();
 
     const subtitles = [];
+
+    // Priority 1: Admin-configured custom subtitles from D1 vod_overrides
+    if (tmdbId) {
+      try {
+        const ov = await env.DB.prepare(
+          "SELECT custom_subtitles_json FROM vod_overrides WHERE tmdb_id = ? AND media_type = ? LIMIT 1"
+        ).bind(tmdbId, type).first();
+        if (ov && ov.custom_subtitles_json) {
+          const adminSubs = safeJsonParse(ov.custom_subtitles_json, []);
+          if (Array.isArray(adminSubs)) {
+            for (let i = 0; i < adminSubs.length; i++) {
+              const item = adminSubs[i];
+              if (!item || !item.url) continue;
+              subtitles.push({
+                id: String(item.id || `admin_sub_${i + 1}`),
+                lang: String(item.lang || "ar").toLowerCase(),
+                label: `★ ${String(item.label || item.lang || "REYZO")}`,
+                release: String(item.release || "REYZO VIP"),
+                url: String(item.url),
+                is_admin: true
+              });
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    // Priority 2: Native Wyzie subtitle lookup
     const lookupId = imdbId || tmdbId;
     if (lookupId) {
       try {
@@ -207,7 +310,7 @@ export async function handlePublicContentRoutes(request, env, url, path, helpers
         const timer = setTimeout(() => controller.abort(), 5000);
         const r = await fetch(`https://sub.wyzie.ru/search?${qs.toString()}`, {
           signal: controller.signal,
-          headers: { "User-Agent": "REYZO-App/3.0" }
+          headers: { "User-Agent": "REYZO-App/3.4" }
         });
         clearTimeout(timer);
         if (r.ok) {
@@ -295,9 +398,11 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
          VALUES (?, ?, ?, ?, ?, ?, ?)`
       ).bind(id, name, iconUrl, sortOrder, isHidden, now, now).run();
 
+      const catalogVersion = await bumpCatalogVersion(env, auth.user.email);
       await logAudit(env, auth.user, "CATEGORY_CREATED", "CATEGORY", id, { name, sortOrder, isHidden: !!isHidden }, request);
       return jsonResp({
         success: true,
+        catalog_version: catalogVersion,
         category: { id, name, iconUrl, sortOrder, isHidden: !!isHidden, channelCount: 0, createdAt: now, updatedAt: now }
       });
     } catch (e) {
@@ -325,9 +430,11 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
           "UPDATE live_categories SET name = ?, icon_url = ?, sort_order = ?, is_hidden = ?, updated_at = ? WHERE id = ?"
         ).bind(name || existing.name, iconUrl, sortOrder, isHidden, now, catId).run();
 
+        const catalogVersion = await bumpCatalogVersion(env, auth.user.email);
         await logAudit(env, auth.user, "CATEGORY_UPDATED", "CATEGORY", catId, { name, isHidden: !!isHidden }, request);
         return jsonResp({
           success: true,
+          catalog_version: catalogVersion,
           category: { id: catId, name: name || existing.name, iconUrl, sortOrder, isHidden: !!isHidden, updatedAt: now }
         });
       } catch (e) {
@@ -347,8 +454,9 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
         stmts.push(env.DB.prepare("DELETE FROM live_channels WHERE category_id = ?").bind(catId));
       }
       await env.DB.batch(stmts);
+      const catalogVersion = await bumpCatalogVersion(env, auth.user.email);
       await logAudit(env, auth.user, "CATEGORY_DELETED", "CATEGORY", catId, { name: existing.name, deleteChannels }, request);
-      return jsonResp({ success: true, deletedId: catId });
+      return jsonResp({ success: true, deletedId: catId, catalog_version: catalogVersion });
     }
   }
 
@@ -440,13 +548,49 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).bind(id, categoryId, name, logoUrl, JSON.stringify(sources), sortOrder, isHidden, isBroken, now, now).run();
 
+      const catalogVersion = await bumpCatalogVersion(env, auth.user.email);
       await logAudit(env, auth.user, "CHANNEL_CREATED", "CHANNEL", id, { name, categoryId, sourcesCount: sources.length }, request);
       return jsonResp({
         success: true,
+        catalog_version: catalogVersion,
         channel: { id, categoryId, name, logoUrl, sources, sortOrder, isHidden: !!isHidden, isBroken: !!isBroken, createdAt: now, updatedAt: now }
       });
     } catch (e) {
       return jsonResp({ success: false, message: e.message }, 400);
+    }
+  }
+
+  // Bulk Clear All Channels (and optionally categories) with Instant Sync version bump
+  if (path === "/api/admin/channels/clear-all" && request.method === "DELETE") {
+    const auth = await requireAdmin(request, env, "ADMIN", helpers);
+    if (auth.error) return auth.error;
+    try {
+      const includeCategories = url.searchParams.get("includeCategories") === "true";
+      const chCountRow = await env.DB.prepare("SELECT COUNT(*) AS cnt FROM live_channels").first();
+      const catCountRow = await env.DB.prepare("SELECT COUNT(*) AS cnt FROM live_categories").first();
+      const deletedChannels = Number(chCountRow?.cnt || 0);
+      const deletedCategories = includeCategories ? Number(catCountRow?.cnt || 0) : 0;
+
+      const stmts = [env.DB.prepare("DELETE FROM live_channels")];
+      if (includeCategories) {
+        stmts.push(env.DB.prepare("DELETE FROM live_categories"));
+      }
+      await env.DB.batch(stmts);
+      const catalogVersion = await bumpCatalogVersion(env, auth.user.email);
+      await logAudit(env, auth.user, "CHANNELS_CLEARED_ALL", "CATALOG", "clear-all-channels", {
+        deletedChannels,
+        deletedCategories,
+        includeCategories
+      }, request);
+
+      return jsonResp({
+        success: true,
+        deletedChannels,
+        deletedCategories,
+        catalog_version: catalogVersion
+      });
+    } catch (e) {
+      return jsonResp({ success: false, message: e.message }, 500);
     }
   }
 
@@ -474,9 +618,11 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
            sort_order = ?, is_hidden = ?, is_broken = ?, updated_at = ? WHERE id = ?`
         ).bind(categoryId || existing.category_id, name || existing.name, logoUrl, sourcesJson, sortOrder, isHidden, isBroken, now, chId).run();
 
+        const catalogVersion = await bumpCatalogVersion(env, auth.user.email);
         await logAudit(env, auth.user, "CHANNEL_UPDATED", "CHANNEL", chId, { name, isHidden: !!isHidden, isBroken: !!isBroken }, request);
         return jsonResp({
           success: true,
+          catalog_version: catalogVersion,
           channel: {
             id: chId,
             categoryId: categoryId || existing.category_id,
@@ -500,8 +646,9 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
       const existing = await env.DB.prepare("SELECT * FROM live_channels WHERE id = ?").bind(chId).first();
       if (!existing) return jsonResp({ success: false, message: "القناة غير موجودة" }, 404);
       await env.DB.prepare("DELETE FROM live_channels WHERE id = ?").bind(chId).run();
+      const catalogVersion = await bumpCatalogVersion(env, auth.user.email);
       await logAudit(env, auth.user, "CHANNEL_DELETED", "CHANNEL", chId, { name: existing.name }, request);
-      return jsonResp({ success: true, deletedId: chId });
+      return jsonResp({ success: true, deletedId: chId, catalog_version: catalogVersion });
     }
   }
 
@@ -592,6 +739,7 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
       }));
       const { categories: cats, channels: chs, stats } = organizeCatalogInput({ categories: rawCats, channels: rawChs }, normalizeSources);
       await persistOrganizedCatalog(cats, chs, true);
+      const catalogVersion = await bumpCatalogVersion(env, auth.user.email);
       await logAudit(env, auth.user, "CATALOG_AUTO_ORGANIZED", "CATALOG", "d1-reorg", {
         categories: cats.length,
         channels: chs.length,
@@ -601,6 +749,7 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
       }, request);
       return jsonResp({
         success: true,
+        catalog_version: catalogVersion,
         importedCategories: cats.length,
         importedChannels: chs.length,
         cleaningStats: stats
@@ -685,6 +834,7 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
         await env.DB.batch(stmts.slice(i, i + 40));
       }
 
+      const catalogVersion = await bumpCatalogVersion(env, auth.user.email);
       await logAudit(env, auth.user, "CATALOG_SERVER_REPLACED", "CATALOG", "bulk-swap", {
         updatedChannels,
         updatedSources,
@@ -693,6 +843,7 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
 
       return jsonResp({
         success: true,
+        catalog_version: catalogVersion,
         updatedChannels,
         updatedSources
       });
@@ -719,6 +870,7 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
 
       const { categories: cats, channels: chs, stats } = organizeCatalogInput(inputObj, normalizeSources);
       await persistOrganizedCatalog(cats, chs, replaceExisting);
+      const catalogVersion = await bumpCatalogVersion(env, auth.user.email);
 
       await logAudit(env, auth.user, "CATALOG_IMPORTED", "CATALOG", `${importType}-import`, {
         importType,
@@ -733,6 +885,7 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
 
       return jsonResp({
         success: true,
+        catalog_version: catalogVersion,
         importType,
         replaceExisting,
         importedCategories: cats.length,
@@ -744,7 +897,7 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
     }
   }
 
-  // ---- 4. VOD OVERRIDES (MOVIES & SERIES) ----
+  // ---- 4. VOD OVERRIDES (MOVIES & SERIES — SOURCES + SUBTITLES) ----
   if (path === "/api/admin/vod-overrides" && request.method === "GET") {
     const auth = await requireAdmin(request, env, "MODERATOR", helpers);
     if (auth.error) return auth.error;
@@ -775,6 +928,7 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
         title: r.title || "",
         isHidden: !!r.is_hidden,
         customStreams: safeJsonParse(r.custom_streams_json, []),
+        customSubtitles: safeJsonParse(r.custom_subtitles_json || "[]", []),
         note: r.note || "",
         updatedAt: r.updated_at || 0,
         updatedBy: r.updated_by || ""
@@ -794,28 +948,36 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
       const title = (body.title || `TMDB #${tmdbId}`).toString().trim();
       const isHidden = (body.isHidden ?? body.is_hidden) ? 1 : 0;
       const customStreams = normalizeVodStreams(body.customStreams ?? body.custom_streams ?? []);
+      const customSubtitles = normalizeVodSubtitles(body.customSubtitles ?? body.custom_subtitles ?? []);
       const note = (body.note || "").toString().trim().slice(0, 300);
       const now = Date.now();
 
       await env.DB.prepare(
-        `INSERT INTO vod_overrides (tmdb_id, media_type, title, is_hidden, custom_streams_json, note, updated_at, updated_by)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO vod_overrides (tmdb_id, media_type, title, is_hidden, custom_streams_json, custom_subtitles_json, note, updated_at, updated_by)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(tmdb_id, media_type) DO UPDATE SET
            title = excluded.title,
            is_hidden = excluded.is_hidden,
            custom_streams_json = excluded.custom_streams_json,
+           custom_subtitles_json = excluded.custom_subtitles_json,
            note = excluded.note,
            updated_at = excluded.updated_at,
            updated_by = excluded.updated_by`
-      ).bind(tmdbId, mediaType, title, isHidden, JSON.stringify(customStreams), note, now, auth.user.email).run();
+      ).bind(
+        tmdbId, mediaType, title, isHidden,
+        JSON.stringify(customStreams), JSON.stringify(customSubtitles),
+        note, now, auth.user.email
+      ).run();
 
       const saved = await env.DB.prepare("SELECT * FROM vod_overrides WHERE tmdb_id = ? AND media_type = ?").bind(tmdbId, mediaType).first();
+      const catalogVersion = await bumpCatalogVersion(env, auth.user.email);
       await logAudit(env, auth.user, "VOD_OVERRIDE_SAVED", "VOD", `${mediaType}:${tmdbId}`, {
-        title, isHidden: !!isHidden, customStreamsCount: customStreams.length
+        title, isHidden: !!isHidden, customStreamsCount: customStreams.length, customSubtitlesCount: customSubtitles.length
       }, request);
 
       return jsonResp({
         success: true,
+        catalog_version: catalogVersion,
         override: {
           id: saved.id,
           tmdbId: saved.tmdb_id,
@@ -823,6 +985,7 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
           title: saved.title,
           isHidden: !!saved.is_hidden,
           customStreams,
+          customSubtitles,
           note: saved.note,
           updatedAt: saved.updated_at,
           updatedBy: saved.updated_by
@@ -830,6 +993,26 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
       });
     } catch (e) {
       return jsonResp({ success: false, message: e.message }, 400);
+    }
+  }
+
+  // Bulk Clear All VOD Overrides (Movies & Series) with Instant Sync version bump
+  if (path === "/api/admin/vod-overrides/clear-all" && request.method === "DELETE") {
+    const auth = await requireAdmin(request, env, "ADMIN", helpers);
+    if (auth.error) return auth.error;
+    try {
+      const cntRow = await env.DB.prepare("SELECT COUNT(*) AS cnt FROM vod_overrides").first();
+      const deletedCount = Number(cntRow?.cnt || 0);
+      await env.DB.prepare("DELETE FROM vod_overrides").run();
+      const catalogVersion = await bumpCatalogVersion(env, auth.user.email);
+      await logAudit(env, auth.user, "VOD_CLEARED_ALL", "VOD", "clear-all-vod", { deletedCount }, request);
+      return jsonResp({
+        success: true,
+        deletedCount,
+        catalog_version: catalogVersion
+      });
+    } catch (e) {
+      return jsonResp({ success: false, message: e.message }, 500);
     }
   }
 
@@ -848,15 +1031,19 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
         const streamsJson = (body.customStreams ?? body.custom_streams) !== undefined
           ? JSON.stringify(normalizeVodStreams(body.customStreams ?? body.custom_streams))
           : existing.custom_streams_json;
+        const subsJson = (body.customSubtitles ?? body.custom_subtitles) !== undefined
+          ? JSON.stringify(normalizeVodSubtitles(body.customSubtitles ?? body.custom_subtitles))
+          : (existing.custom_subtitles_json || "[]");
         const note = body.note !== undefined ? body.note.toString().trim().slice(0, 300) : existing.note;
         const now = Date.now();
 
         await env.DB.prepare(
-          "UPDATE vod_overrides SET title = ?, is_hidden = ?, custom_streams_json = ?, note = ?, updated_at = ?, updated_by = ? WHERE id = ?"
-        ).bind(title, isHidden, streamsJson, note, now, auth.user.email, id).run();
+          "UPDATE vod_overrides SET title = ?, is_hidden = ?, custom_streams_json = ?, custom_subtitles_json = ?, note = ?, updated_at = ?, updated_by = ? WHERE id = ?"
+        ).bind(title, isHidden, streamsJson, subsJson, note, now, auth.user.email, id).run();
 
+        const catalogVersion = await bumpCatalogVersion(env, auth.user.email);
         await logAudit(env, auth.user, "VOD_OVERRIDE_UPDATED", "VOD", `${existing.media_type}:${existing.tmdb_id}`, { title, isHidden: !!isHidden }, request);
-        return jsonResp({ success: true, id });
+        return jsonResp({ success: true, id, catalog_version: catalogVersion });
       } catch (e) {
         return jsonResp({ success: false, message: e.message }, 400);
       }
@@ -868,8 +1055,9 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
       const existing = await env.DB.prepare("SELECT * FROM vod_overrides WHERE id = ?").bind(id).first();
       if (!existing) return jsonResp({ success: false, message: "السجل غير موجود" }, 404);
       await env.DB.prepare("DELETE FROM vod_overrides WHERE id = ?").bind(id).run();
+      const catalogVersion = await bumpCatalogVersion(env, auth.user.email);
       await logAudit(env, auth.user, "VOD_OVERRIDE_DELETED", "VOD", `${existing.media_type}:${existing.tmdb_id}`, { title: existing.title }, request);
-      return jsonResp({ success: true, deletedId: id });
+      return jsonResp({ success: true, deletedId: id, catalog_version: catalogVersion });
     }
   }
 

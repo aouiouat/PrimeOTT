@@ -257,6 +257,9 @@ export function buildStructuredConfig(cfgMap, updatedAt = 0, updatedBy = "", mas
     telegram_channel_url: cfgMap.telegram_channel_url || DEFAULT_TELEGRAM_CHANNEL_URL,
     support_url: cfgMap.support_url || DEFAULT_SUPPORT_URL,
     support_email: cfgMap.support_email || DEFAULT_SUPPORT_EMAIL,
+    catalog_version: String(cfgMap.catalog_version || "1"),
+    ai_enabled: cfgMap.ai_enabled !== "false",
+    ai_daily_limit: Math.max(1, Math.min(200, parseInt(cfgMap.ai_daily_limit || "20", 10) || 20)),
     feature_flags: featureFlags,
     updated_at: updatedAt,
     updated_by: updatedBy
@@ -328,6 +331,9 @@ export function resolveLocalizedConfig(cfg, rawLang = "ar") {
     telegram_channel_url: cfg.telegram_channel_url || DEFAULT_TELEGRAM_CHANNEL_URL,
     support_url: cfg.support_url || DEFAULT_SUPPORT_URL,
     support_email: cfg.support_email || DEFAULT_SUPPORT_EMAIL,
+    catalog_version: String(cfg.catalog_version || "1"),
+    ai_enabled: cfg.ai_enabled !== false,
+    ai_daily_limit: Number(cfg.ai_daily_limit || 20),
     feature_flags: cfg.feature_flags,
     updated_at: cfg.updated_at || 0
   };
@@ -430,6 +436,9 @@ export async function handlePublicAppConfig(request, env, helpers) {
     announcement_enabled: localized.announcement_enabled,
     announcement_text: localized.announcement_text,
     announcements: localized.announcements,
+    catalog_version: localized.catalog_version,
+    ai_enabled: localized.ai_enabled,
+    ai_daily_limit: localized.ai_daily_limit,
     feature_flags: localized.feature_flags,
     matches: [],
     updated_at: cfg.updated_at
@@ -1237,6 +1246,8 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
       if (body.telegram_channel_url !== undefined) setKey("telegram_channel_url", body.telegram_channel_url.toString().trim().slice(0, 500));
       if (body.support_url !== undefined) setKey("support_url", body.support_url.toString().trim().slice(0, 500));
       if (body.support_email !== undefined) setKey("support_email", body.support_email.toString().trim().slice(0, 160));
+      if (body.ai_enabled !== undefined) setKey("ai_enabled", body.ai_enabled ? "true" : "false");
+      if (body.ai_daily_limit !== undefined) setKey("ai_daily_limit", Math.max(1, Math.min(200, parseInt(body.ai_daily_limit, 10) || 20)));
 
       if (body.feature_flags && typeof body.feature_flags === "object") {
         const cleanFlags = {

@@ -294,7 +294,9 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
           </div>
         </td>
         <td data-label="${escapeHtml(t("col_vod_type"))}"><span class="role-badge ${v.mediaType === "tv" ? "role-mod" : "role-super"}">${escapeHtml(v.mediaType === "tv" ? t("type_tv") : t("type_movie"))}</span></td>
-        <td data-label="${escapeHtml(t("col_vod_streams"))}" class="mono">${(v.customStreams || []).length}</td>
+        <td data-label="${escapeHtml(t("col_vod_sources_subs"))}" class="mono">
+          ▶ ${(v.customStreams || []).length} &nbsp;•&nbsp; CC ${(v.customSubtitles || []).length}
+        </td>
         <td data-label="${escapeHtml(t("col_status"))}">
           <span class="status-badge ${v.isHidden ? "status-banned" : "status-active"}">
             ${escapeHtml(v.isHidden ? t("status_hidden") : t("status_visible"))}
@@ -315,12 +317,36 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
 
   function addVodStreamRow(serverName = "", url = "", referer = "") {
     const container = $("vodStreamsList");
+    if (!container) return;
     const row = document.createElement("div");
     row.className = "source-row-vod";
     row.innerHTML = `
       <input type="text" class="vod-srv-name" placeholder="REYZO VIP" value="${escapeHtml(serverName)}" />
-      <input type="url" class="vod-srv-url" dir="ltr" placeholder="https://.../movie.m3u8" value="${escapeHtml(url)}" required />
+      <input type="url" class="vod-srv-url" dir="ltr" placeholder="https://.../movie.m3u8" value="${escapeHtml(url)}" />
       <input type="text" class="vod-srv-ref" dir="ltr" placeholder="Referer (opt)" value="${escapeHtml(referer)}" />
+      <button type="button" class="icon-btn btn-remove-src" aria-label="Remove">✕</button>
+    `;
+    row.querySelector(".btn-remove-src").addEventListener("click", () => row.remove());
+    container.appendChild(row);
+  }
+
+  function addVodSubtitleRow(lang = "ar", label = "", url = "") {
+    const container = $("vodSubtitlesList");
+    if (!container) return;
+    const normL = String(lang || "ar").toLowerCase();
+    const row = document.createElement("div");
+    row.className = "source-row-sub";
+    row.innerHTML = `
+      <select class="select-input vod-sub-lang">
+        <option value="ar"${normL === "ar" ? " selected" : ""}>AR</option>
+        <option value="fr"${normL === "fr" ? " selected" : ""}>FR</option>
+        <option value="en"${normL === "en" ? " selected" : ""}>EN</option>
+        <option value="es"${normL === "es" ? " selected" : ""}>ES</option>
+        <option value="tr"${normL === "tr" ? " selected" : ""}>TR</option>
+        <option value="de"${normL === "de" ? " selected" : ""}>DE</option>
+      </select>
+      <input type="text" class="vod-sub-label" placeholder="العربية / Français" value="${escapeHtml(label)}" />
+      <input type="url" class="vod-sub-url" dir="ltr" placeholder="https://.../subtitle.srt" value="${escapeHtml(url)}" />
       <button type="button" class="icon-btn btn-remove-src" aria-label="Remove">✕</button>
     `;
     row.querySelector(".btn-remove-src").addEventListener("click", () => row.remove());
@@ -338,9 +364,28 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
     $("vodNoteInput").value = ov ? (ov.note || "") : "";
 
     const list = $("vodStreamsList");
-    list.innerHTML = "";
-    const streams = ov && Array.isArray(ov.customStreams) ? ov.customStreams : [];
-    streams.forEach((s) => addVodStreamRow(s.server_name || "", s.url || "", s.referer || ""));
+    if (list) {
+      list.innerHTML = "";
+      const streams = ov && Array.isArray(ov.customStreams) ? ov.customStreams : [];
+      if (streams.length > 0) {
+        streams.forEach((s) => addVodStreamRow(s.server_name || "", s.url || "", s.referer || ""));
+      } else {
+        // Always display 1 clean Movie Source row so fields are immediately visible
+        addVodStreamRow("REYZO VIP 1", "", "");
+      }
+    }
+
+    const subList = $("vodSubtitlesList");
+    if (subList) {
+      subList.innerHTML = "";
+      const subs = ov && Array.isArray(ov.customSubtitles) ? ov.customSubtitles : [];
+      if (subs.length > 0) {
+        subs.forEach((s) => addVodSubtitleRow(s.lang || "ar", s.label || "", s.url || ""));
+      } else {
+        // Always display 1 clean Subtitle row so fields are immediately visible
+        addVodSubtitleRow("ar", "العربية", "");
+      }
+    }
     openModal("vodModal");
   }
 
@@ -575,7 +620,8 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
 
     // VOD Overrides buttons & filters
     $("btnAddVod")?.addEventListener("click", () => openVodModal(null));
-    $("btnAddVodStream")?.addEventListener("click", () => addVodStreamRow(`REYZO VIP ${$("vodStreamsList").children.length + 1}`, "", ""));
+    $("btnAddVodStream")?.addEventListener("click", () => addVodStreamRow(`REYZO VIP ${($("vodStreamsList")?.children.length || 0) + 1}`, "", ""));
+    $("btnAddVodSubtitle")?.addEventListener("click", () => addVodSubtitleRow("ar", "", ""));
     $("btnReloadVod")?.addEventListener("click", () => loadVodOverrides());
     let vodTimer = null;
     $("vodSearchInput")?.addEventListener("input", () => {
@@ -583,6 +629,47 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
       vodTimer = setTimeout(() => loadVodOverrides(), 300);
     });
     $("vodTypeFilter")?.addEventListener("change", () => loadVodOverrides());
+
+    // Bulk Clear All Channels & Clear All Movies/Series (with Confirmation Modal)
+    const openBulkClearConfirm = (targetType) => {
+      const isCh = targetType === "channels";
+      $("bulkClearTargetType").value = targetType;
+      $("bulkClearModalTitle").textContent = isCh ? t("modal_clear_all_channels_title") : t("modal_clear_all_vod_title");
+      $("bulkClearModalDesc").textContent = isCh ? t("modal_clear_all_channels_desc") : t("modal_clear_all_vod_desc");
+      $("bulkClearIncludeCatsWrap")?.classList.toggle("hidden", !isCh);
+      if ($("bulkClearIncludeCatsInput")) $("bulkClearIncludeCatsInput").checked = false;
+      openModal("confirmBulkClearModal");
+    };
+
+    $("btnClearAllChannels")?.addEventListener("click", () => openBulkClearConfirm("channels"));
+    $("btnClearAllVod")?.addEventListener("click", () => openBulkClearConfirm("vod"));
+
+    $("confirmBulkClearForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const targetType = $("bulkClearTargetType").value;
+      const submitBtn = $("btnConfirmBulkClear");
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        if (targetType === "channels") {
+          const includeCats = !!$("bulkClearIncludeCatsInput")?.checked;
+          const res = await AdminApi.clearAllChannels(includeCats);
+          closeModal("confirmBulkClearModal");
+          showToast(t("toast_channels_cleared", { chs: res.deletedChannels || 0 }), "success");
+          cState.chPage = 1;
+          await loadCategories();
+          await loadChannels();
+        } else {
+          const res = await AdminApi.clearAllVodOverrides();
+          closeModal("confirmBulkClearModal");
+          showToast(t("toast_vod_cleared", { count: res.deletedCount || 0 }), "success");
+          await loadVodOverrides();
+        }
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    });
 
     $("vodTableBody")?.addEventListener("click", async (e) => {
       const btn = e.target.closest("button[data-vod-act]");
@@ -618,13 +705,20 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
         is_direct: true
       })).filter((s) => s.url);
 
+      const customSubtitles = Array.from(($("vodSubtitlesList")?.querySelectorAll(".source-row-sub") || [])).map((row) => ({
+        lang: row.querySelector(".vod-sub-lang")?.value || "ar",
+        label: row.querySelector(".vod-sub-label")?.value.trim() || "",
+        url: row.querySelector(".vod-sub-url")?.value.trim() || ""
+      })).filter((s) => s.url);
+
       const payload = {
         tmdbId: $("vodTmdbIdInput").value.trim(),
         mediaType: $("vodTypeInput").value,
         title: $("vodTitleInput").value.trim(),
         isHidden: $("vodHiddenInput").checked,
         note: $("vodNoteInput").value.trim(),
-        customStreams
+        customStreams,
+        customSubtitles
       };
       try {
         await AdminApi.saveVodOverride(payload);
@@ -688,7 +782,7 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
     bindEvents,
     load() {
       const isAdmin = canAdmin();
-      ["btnImportJson", "btnAutoOrganizeCatalog", "btnBulkReplaceServer", "btnExportCatalog", "btnAddCategory", "btnAddChannel", "btnAddVod"].forEach((id) => {
+      ["btnImportJson", "btnAutoOrganizeCatalog", "btnBulkReplaceServer", "btnExportCatalog", "btnAddCategory", "btnAddChannel", "btnClearAllChannels", "btnAddVod", "btnClearAllVod"].forEach((id) => {
         const el = $(id);
         if (el) el.classList.toggle("hidden", !isAdmin);
       });

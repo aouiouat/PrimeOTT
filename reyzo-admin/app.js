@@ -681,6 +681,8 @@ function populateConfigForm(c) {
   if ($("cfgTelegramChannelUrl")) $("cfgTelegramChannelUrl").value = c.telegram_channel_url || "https://t.me/reyzo_official";
   if ($("cfgSupportUrl")) $("cfgSupportUrl").value = c.support_url || "https://t.me/REYZO_Support";
   if ($("cfgSupportEmail")) $("cfgSupportEmail").value = c.support_email || "reyzonsupport@gmail.com";
+  if ($("cfgAiEnabled")) $("cfgAiEnabled").checked = c.ai_enabled !== false;
+  if ($("cfgAiDailyLimit")) $("cfgAiDailyLimit").value = String(c.ai_daily_limit ?? 20);
 
   $("cfgXtreamHost").value = c.xtream_host || "";
   // Credentials are write-only for security (never expose raw username/password in UI)
@@ -735,6 +737,8 @@ async function saveConfig(e) {
       telegram_channel_url: $("cfgTelegramChannelUrl")?.value.trim() || "",
       support_url: $("cfgSupportUrl")?.value.trim() || "",
       support_email: $("cfgSupportEmail")?.value.trim() || "",
+      ai_enabled: $("cfgAiEnabled") ? $("cfgAiEnabled").checked : true,
+      ai_daily_limit: Math.max(1, Math.min(200, parseInt($("cfgAiDailyLimit")?.value || "20", 10) || 20)),
       xtream_host: $("cfgXtreamHost").value.trim(),
       feature_flags: {
         watch_together_enabled: $("flagWatchTogether").checked,
