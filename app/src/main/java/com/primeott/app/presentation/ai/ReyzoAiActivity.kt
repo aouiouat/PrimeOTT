@@ -87,22 +87,13 @@ class ReyzoAiActivity : AppCompatActivity() {
     private var isSending = false
     private var currentMode = "chat"
 
-    private val voiceInputLauncher = registerForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
-    ) { res ->
-        if (res.resultCode == android.app.Activity.RESULT_OK) {
-            val spoken = res.data
-                ?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
-                ?.firstOrNull()
-                ?.trim()
-                .orEmpty()
-            if (spoken.isNotEmpty()) {
-                val activeMode = currentMode
-                currentMode = "chat"
-                etPrompt.hint = getString(R.string.ai_input_hint)
-                tvModeBadge.visibility = View.GONE
-                sendUserPrompt(spoken, activeMode)
-            }
+    private val micPermissionLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            startUniversalVoiceInput()
+        } else {
+            Toast.makeText(this, getString(R.string.ai_voice_perm_needed), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -111,28 +102,124 @@ class ReyzoAiActivity : AppCompatActivity() {
     private lateinit var welcomeScroll: ScrollView
     private lateinit var etPrompt: EditText
     private lateinit var btnSend: TextView
+    private lateinit var btnVoiceMic: ImageView
     private lateinit var tvQuotaPill: TextView
     private lateinit var tvModeBadge: TextView
+    private lateinit var voiceListeningBar: LinearLayout
+    private lateinit var tvVoiceStatus: TextView
+    private lateinit var btnVoiceSend: TextView
+    private val voiceWaveBars = mutableListOf<View>()
+    private var voiceCapture: UniversalVoiceCapture? = null
+    private var isTranscribingVoice = false
     private var orbPulseAnimator: ObjectAnimator? = null
     private var globalLayoutListener: ViewTreeObserver.OnGlobalLayoutListener? = null
     private var rootViewRef: View? = null
     private var fontBold: Typeface? = null
     private var fontReg: Typeface? = null
 
+    private fun ensureVoiceCapture(): UniversalVoiceCapture {
+        voiceCapture?.let { return it }
+        return UniversalVoiceCapture(
+            context = this,
+            onStateChanged = { listening, _ ->
+                updateVoiceBarUi(listening = listening, transcribing = isTranscribingVoice)
+            },
+            onRmsLevel = { level ->
+                updateVoiceWaveLevel(level)
+            },
+            onPartialText = { partial ->
+                if (partial.isNotBlank()) {
+                    tvVoiceStatus.text = partial
+                }
+            },
+            onFinalText = { spoken ->
+                deliverSpokenTextToAi(spoken)
+            },
+            onRecordedWavReady = { wavBytes ->
+                isTranscribingVoice = true
+                updateVoiceBarUi(listening = false, transcribing = true)
+                lifecycleScope.launch {
+                    val (ok, textOrErr) = ReyzoAiRepository.transcribeVoiceWav(this@ReyzoAiActivity, wavBytes)
+                    isTranscribingVoice = false
+                    updateVoiceBarUi(listening = false, transcribing = false)
+                    if (ok && textOrErr.isNotBlank()) {
+                        deliverSpokenTextToAi(textOrErr)
+                    } else if (textOrErr.isNotBlank()) {
+                        Toast.makeText(this@ReyzoAiActivity, textOrErr, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            },
+            onError = { errCode ->
+                updateVoiceBarUi(listening = false, transcribing = false)
+                if (errCode == "mic_unavailable") {
+                    Toast.makeText(this, getString(R.string.ai_voice_unavailable), Toast.LENGTH_SHORT).show()
+                }
+            }
+        ).also { voiceCapture = it }
+    }
+
+    private fun deliverSpokenTextToAi(spoken: String) {
+        val clean = spoken.trim()
+        if (clean.isEmpty()) return
+        val activeMode = currentMode
+        currentMode = "chat"
+        etPrompt.hint = getString(R.string.ai_input_hint)
+        tvModeBadge.visibility = View.GONE
+        sendUserPrompt(clean, activeMode)
+    }
+
+    private fun updateVoiceBarUi(listening: Boolean, transcribing: Boolean) {
+        if (!::voiceListeningBar.isInitialized || !::btnVoiceMic.isInitialized) return
+        val showBar = listening || transcribing
+        voiceListeningBar.visibility = if (showBar) View.VISIBLE else View.GONE
+        btnVoiceSend.visibility = if (listening) View.VISIBLE else View.GONE
+        if (listening) {
+            tvVoiceStatus.text = getString(R.string.ai_voice_listening)
+            btnVoiceMic.setBackgroundResource(R.drawable.wt_bg_circle_crimson)
+            btnVoiceMic.setColorFilter(Color.WHITE)
+        } else if (transcribing) {
+            tvVoiceStatus.text = getString(R.string.ai_voice_transcribing)
+            btnVoiceMic.setBackgroundResource(R.drawable.wt_bg_circle_glass)
+            btnVoiceMic.setColorFilter(Color.parseColor("#C084FC"))
+        } else {
+            btnVoiceMic.setBackgroundResource(R.drawable.wt_bg_circle_glass)
+            btnVoiceMic.setColorFilter(Color.parseColor("#CBD5E1"))
+        }
+    }
+
+    private fun updateVoiceWaveLevel(norm01: Float) {
+        val multipliers = floatArrayOf(0.55f, 0.85f, 1.0f, 0.78f, 0.50f)
+        voiceWaveBars.forEachIndexed { idx, bar ->
+            val factor = multipliers.getOrElse(idx) { 0.7f }
+            val targetH = dp((6 + (16f * norm01 * factor)).toInt().coerceIn(5, 22))
+            val lp = bar.layoutParams
+            if (lp != null && lp.height != targetH) {
+                lp.height = targetH
+                bar.layoutParams = lp
+            }
+        }
+    }
+
     private fun launchVoicePrompt() {
-        val langTag = when (SessionManager.getLanguage(this)) {
-            "ar" -> "ar-DZ"
-            "fr" -> "fr-FR"
-            else -> "en-US"
+        if (isSending || isTranscribingVoice) return
+        val cap = ensureVoiceCapture()
+        if (cap.isActive()) {
+            cap.finishAndSend()
+            return
         }
-        val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, langTag)
-            putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, getString(R.string.ai_voice_hint))
+        val hasPerm = androidx.core.content.ContextCompat.checkSelfPermission(
+            this,
+            android.Manifest.permission.RECORD_AUDIO
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!hasPerm) {
+            micPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+            return
         }
-        runCatching { voiceInputLauncher.launch(intent) }.onFailure {
-            Toast.makeText(this, getString(R.string.ai_voice_unavailable), Toast.LENGTH_SHORT).show()
-        }
+        startUniversalVoiceInput()
+    }
+
+    private fun startUniversalVoiceInput() {
+        ensureVoiceCapture().start(SessionManager.getLanguage(this))
     }
 
     override fun attachBaseContext(newBase: Context) {
@@ -394,6 +481,97 @@ class ReyzoAiActivity : AppCompatActivity() {
         }
         composerOuter.addView(tvModeBadge)
 
+        // Live OLED Equalizer Voice Bar (visible while listening or transcribing)
+        voiceListeningBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#E614101D"))
+                cornerRadius = dpF(16f)
+                setStroke(dp(1), Color.parseColor("#66E50914"))
+            }
+            setPadding(dp(12), dp(8), dp(10), dp(8))
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                if (isWideScreen) dp(640) else ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                topMargin = dp(8)
+                marginStart = dp(12)
+                marginEnd = dp(12)
+            }
+        }
+        val waveRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(24)).apply {
+                marginEnd = dp(10)
+            }
+        }
+        voiceWaveBars.clear()
+        val barColors = intArrayOf(
+            Color.parseColor("#A855F7"),
+            Color.parseColor("#D946EF"),
+            Color.parseColor("#FF4D57"),
+            Color.parseColor("#D946EF"),
+            Color.parseColor("#A855F7")
+        )
+        barColors.forEach { col ->
+            val b = View(this).apply {
+                background = GradientDrawable().apply {
+                    setColor(col)
+                    cornerRadius = dpF(99f)
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(3), dp(10)).apply {
+                    marginEnd = dp(3)
+                }
+            }
+            voiceWaveBars.add(b)
+            waveRow.addView(b)
+        }
+        voiceListeningBar.addView(waveRow)
+
+        tvVoiceStatus = TextView(this).apply {
+            text = getString(R.string.ai_voice_listening)
+            setTextColor(Color.WHITE)
+            textSize = 12.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(8)
+            }
+        }
+        voiceListeningBar.addView(tvVoiceStatus)
+
+        btnVoiceSend = TextView(this).apply {
+            text = getString(R.string.ai_voice_tap_stop)
+            setTextColor(Color.WHITE)
+            textSize = 11.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_btn_crimson)
+            setPadding(dp(11), dp(5), dp(11), dp(5))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(6)
+            }
+            setOnClickListener { voiceCapture?.finishAndSend() }
+        }
+        voiceListeningBar.addView(btnVoiceSend)
+
+        voiceListeningBar.addView(TextView(this).apply {
+            text = "✕"
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 13f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_circle_glass)
+            layoutParams = LinearLayout.LayoutParams(dp(28), dp(28))
+            setOnClickListener { voiceCapture?.stopAndCancel() }
+        })
+        composerOuter.addView(voiceListeningBar)
+
         val composerInner = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -438,7 +616,7 @@ class ReyzoAiActivity : AppCompatActivity() {
         }
         composerInner.addView(etPrompt)
 
-        val btnVoiceMic = ImageView(this).apply {
+        btnVoiceMic = ImageView(this).apply {
             setImageResource(R.drawable.ic_wt_mic_on)
             setColorFilter(Color.parseColor("#CBD5E1"))
             scaleType = ImageView.ScaleType.CENTER_INSIDE
@@ -532,6 +710,8 @@ class ReyzoAiActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        voiceCapture?.release()
+        voiceCapture = null
         orbPulseAnimator?.cancel()
         globalLayoutListener?.let { l ->
             rootViewRef?.viewTreeObserver?.takeIf { it.isAlive }?.removeOnGlobalLayoutListener(l)

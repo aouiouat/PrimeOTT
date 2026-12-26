@@ -21,6 +21,16 @@
         android:name="android.hardware.microphone"
         android:required="false" />
 
+    <!-- Android 11+ package visibility for native SpeechRecognizer / Voice Input services -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
     <application
         android:name=".PrimeOttApp"
         android:allowBackup="true"

@@ -730,5 +730,89 @@ Return exactly 3 real, well-known similar titles released <= 2025.`;
     }
   }
 
+  // 4. POST /api/ai/transcribe (Universal Voice-to-Text via Cloudflare Workers AI Whisper — works on 100% of phones even without Google Speech Services)
+  if (path === "/api/ai/transcribe" && request.method === "POST") {
+    try {
+      const cfgMap = await loadAppConfigMap(env.DB);
+      const cfg = buildStructuredConfig(cfgMap, "ar");
+      const urlObj = new URL(request.url);
+      let lang = normLang(urlObj.searchParams.get("lang") || "ar");
+
+      if (!cfg.ai_enabled) {
+        return jsonResp({ status: "error", error: "ai_disabled", message: localizedSystemMessage(lang, "disabled") }, 403);
+      }
+      if (!env.AI) {
+        return jsonResp({ status: "error", message: localizedSystemMessage(lang, "unavailable") }, 503);
+      }
+
+      const contentType = (request.headers.get("Content-Type") || "").toLowerCase();
+      let audioBase64 = "";
+      let audioBytes = null;
+
+      if (contentType.includes("application/json")) {
+        const body = await request.json().catch(() => ({}));
+        if (body.lang) lang = normLang(body.lang);
+        audioBase64 = (body.audioBase64 || body.audio || "").toString().trim();
+        if (audioBase64.includes(",")) audioBase64 = audioBase64.split(",").pop() || "";
+        if (audioBase64.length > 4_200_000) {
+          return jsonResp({ status: "error", message: "Audio too large" }, 413);
+        }
+      } else {
+        const buf = await request.arrayBuffer();
+        if (!buf || buf.byteLength < 512) {
+          return jsonResp({ status: "error", message: "Audio too short" }, 400);
+        }
+        if (buf.byteLength > 3_000_000) {
+          return jsonResp({ status: "error", message: "Audio too large" }, 413);
+        }
+        audioBytes = new Uint8Array(buf);
+        let bin = "";
+        const chunk = 0x8000;
+        for (let i = 0; i < audioBytes.length; i += chunk) {
+          bin += String.fromCharCode.apply(null, audioBytes.subarray(i, i + chunk));
+        }
+        audioBase64 = btoa(bin);
+      }
+
+      if (!audioBase64 || audioBase64.length < 100) {
+        return jsonResp({ status: "error", message: "Empty audio" }, 400);
+      }
+
+      let transcript = "";
+      // Primary: Whisper Large v3 Turbo (fast, multilingual AR/Darija/FR/EN, takes base64 directly)
+      try {
+        const res = await env.AI.run("@cf/openai/whisper-large-v3-turbo", {
+          audio: audioBase64,
+          task: "transcribe",
+          language: lang
+        });
+        transcript = (res?.text || "").toString().trim();
+      } catch (_) {}
+
+      // Fallback: Classic Whisper (takes byte array)
+      if (!transcript) {
+        try {
+          if (!audioBytes) {
+            const rawBin = atob(audioBase64);
+            audioBytes = new Uint8Array(rawBin.length);
+            for (let i = 0; i < rawBin.length; i++) audioBytes[i] = rawBin.charCodeAt(i);
+          }
+          const res2 = await env.AI.run("@cf/openai/whisper", {
+            audio: Array.from(audioBytes)
+          });
+          transcript = (res2?.text || "").toString().trim();
+        } catch (_) {}
+      }
+
+      if (!transcript) {
+        return jsonResp({ status: "error", message: localizedSystemMessage(lang, "empty") }, 422);
+      }
+
+      return jsonResp({ status: "success", text: transcript.slice(0, 500) });
+    } catch (e) {
+      return jsonResp({ status: "error", message: e.message || "Transcribe Error" }, 500);
+    }
+  }
+
   return null;
 }

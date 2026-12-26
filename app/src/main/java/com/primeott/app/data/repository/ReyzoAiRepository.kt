@@ -426,4 +426,38 @@ object ReyzoAiRepository {
         }
         return@withContext emptyList()
     }
+
+    /** Universal cloud voice transcription fallback via Cloudflare Workers AI Whisper */
+    suspend fun transcribeVoiceWav(
+        context: Context,
+        wavBytes: ByteArray
+    ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        if (wavBytes.size < 512) return@withContext Pair(false, "")
+        try {
+            val lang = SessionManager.getLanguage(context)
+            val b64 = android.util.Base64.encodeToString(wavBytes, android.util.Base64.NO_WRAP)
+            val body = JSONObject().apply {
+                put("audioBase64", b64)
+                put("lang", lang)
+            }
+            val reqBuilder = Request.Builder()
+                .url("${baseUrl()}/api/ai/transcribe")
+                .post(body.toString().toRequestBody(JSON_MEDIA))
+            val jwt = readJwt(context)
+            if (jwt.isNotBlank()) reqBuilder.header("Authorization", "Bearer $jwt")
+            val req = reqBuilder.build()
+            aiHttpClient.newCall(req).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                val json = runCatching { JSONObject(raw) }.getOrNull()
+                if (resp.isSuccessful && json?.optString("status") == "success") {
+                    val text = json.optString("text", "").trim()
+                    if (text.isNotEmpty()) return@withContext Pair(true, text)
+                }
+                val err = json?.optString("message", "").orEmpty()
+                Pair(false, err)
+            }
+        } catch (e: Exception) {
+            Pair(false, e.message.orEmpty())
+        }
+    }
 }

@@ -68,13 +68,34 @@ class VoiceChatManager(
                 AudioFormat.ENCODING_PCM_16BIT
             ).coerceAtLeast(frameSamples * 4)
 
-            audioRecord = AudioRecord(
+            val sourcesToTry = intArrayOf(
                 MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-                sampleRate,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                minRecBuf * 2
+                MediaRecorder.AudioSource.MIC,
+                MediaRecorder.AudioSource.DEFAULT
             )
+            var createdRecord: AudioRecord? = null
+            for (src in sourcesToTry) {
+                val candidate = runCatching {
+                    AudioRecord(
+                        src,
+                        sampleRate,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                        minRecBuf * 2
+                    )
+                }.getOrNull()
+                if (candidate != null && candidate.state == AudioRecord.STATE_INITIALIZED) {
+                    createdRecord = candidate
+                    break
+                } else {
+                    runCatching { candidate?.release() }
+                }
+            }
+            audioRecord = createdRecord
+            if (audioRecord == null) {
+                isRunning.set(false)
+                return
+            }
 
             val sessionId = audioRecord?.audioSessionId ?: 0
             if (sessionId != 0) {

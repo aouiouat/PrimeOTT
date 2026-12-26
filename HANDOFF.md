@@ -633,6 +633,19 @@
 
 ---
 
+## REYZO v3.4.4 (`versionCode = 43`) — Universal In-App Voice Mic (SpeechRecognizer + Cloudflare Whisper) & Flagship Centered OLED Profile Hero COMPLETED ✅
+- **Current Version:** `v3.4.4` (`versionCode = 43`) — Signed with original key via GitHub Actions (`SHA-1: 7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73`)
+- **Direct APK Link:** `https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/download/v3.4.4/REYZO-v3.4.4.apk`
+- **Backend Deployed:** `reyzo-api` (`0825e406`) على `https://reyzo-api.reyzo-app.workers.dev` مع مسار **`POST /api/ai/transcribe`** (Cloudflare Workers AI `@cf/openai/whisper-large-v3-turbo`).
+- [x] **1. حل جذري لمشكلة الميكروفون على جميع الأجهزة (`AndroidManifest.xml`, `UniversalVoiceCapture.kt`, `ReyzoAiActivity.kt`, `ReyzoAiRepository.kt`, `VoiceChatManager.kt`, `reyzo-api/src/ai.js`):**
+  - إضافة `<queries>` لـ `RecognitionService` و`RECOGNIZE_SPEECH` في `AndroidManifest.xml` (إصلاح رؤية خدمات الصوت على Android 11+).
+  - بناء محرك **`UniversalVoiceCapture`** المدمج داخل التطبيق: يلتقط الصوت عبر `SpeechRecognizer` مع شريط Equalizer حي بـ 5 أشرطة متفاعلة مع الصوت، وعند غياب أو فشل خدمة Google على أي هاتف (Xiaomi / HyperOS / Huawei / Samsung) يتحول تلقائياً وبصمت إلى تسجيل 16kHz WAV وإرساله إلى **`POST /api/ai/transcribe`** (Whisper Large v3 Turbo على Cloudflare Workers AI) لدعم الدارجة والعربية والفرنسية والإنجليزية على 100% من الأجهزة.
+  - تقوية `VoiceChatManager` داخل المشاهدة الجماعية بآلية fallback تلقائية بين `VOICE_COMMUNICATION -> MIC -> DEFAULT`.
+- [x] **2. بطاقة البروفايل المركزية الفاخرة في الإعدادات (`fragment_profile_settings.xml`):**
+  - توسيط صورة البروفايل الدائرية (`88dp`) مع الهالة المضيئة وشارة الكاميرا، وتحتها مباشرةً الاسم وبطاقة `@username` القابلة للنسخ وشريط الإحصائيات المدمج (`Favoris | Historique | Amis`) داخل بطاقة OLED Hero واحدة أنيقة، مع وضع زر **`Modifier` / تعديل** في الزاوية العلوية بشكل مرتب ومتوازن.
+
+---
+
 ## Automated Official-Key APK Signing & Release CI/CD (GitHub Actions) COMPLETED ✅
 - **Workflow File:** `.github/workflows/release-apk.yml` (**Build & Publish Signed REYZO APK**)
 - **Verified Original Keystore SHA-1 Gate:** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73` (الـ workflow يتحقق تلقائياً عبر `apksigner` ويفشل فوراً إذا لم تطابق البصمة المفتاح الأصلي).

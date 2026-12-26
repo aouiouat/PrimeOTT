@@ -601,4 +601,8 @@
     <string name="ai_voice_unavailable">البحث الصوتي غير متاح على هذا الجهاز</string>
     <string name="ai_more_thriller">🔥 أكثر تشويقاً</string>
     <string name="ai_more_thriller_prompt">اقترح لي 3 أفلام أكثر تشويقاً وإثارة بنهاية مفاجئة</string>
+    <string name="ai_voice_listening">جاري الاستماع…</string>
+    <string name="ai_voice_transcribing">جاري تحويل الصوت إلى نص…</string>
+    <string name="ai_voice_perm_needed">يرجى السماح بصلاحية الميكروفون للتحدث مع REYZO AI</string>
+    <string name="ai_voice_tap_stop">إرسال ✓</string>
 </resources>

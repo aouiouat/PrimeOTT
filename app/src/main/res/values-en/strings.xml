@@ -601,4 +601,8 @@
     <string name="ai_voice_unavailable">Voice input is not available on this device</string>
     <string name="ai_more_thriller">🔥 More Thrilling</string>
     <string name="ai_more_thriller_prompt">Suggest 3 even more thrilling movies with a jaw-dropping twist</string>
+    <string name="ai_voice_listening">Listening…</string>
+    <string name="ai_voice_transcribing">Transcribing your voice…</string>
+    <string name="ai_voice_perm_needed">Please allow microphone access to speak with REYZO AI</string>
+    <string name="ai_voice_tap_stop">Send ✓</string>
 </resources>
