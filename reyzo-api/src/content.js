@@ -610,6 +610,97 @@ export async function handleAdminContentRoutes(request, env, url, path, helpers)
     }
   }
 
+  // ==================== 2c. CHANNEL STREAM HOSTS & BULK SERVER SWAP ====================
+  if (path === "/api/admin/channels/hosts" && request.method === "GET") {
+    const auth = await requireAdmin(request, env, "MODERATOR", helpers);
+    if (auth.error) return auth.error;
+    const chRes = await env.DB.prepare("SELECT sources_json FROM live_channels").all();
+    const hostCounts = new Map();
+    for (const r of (chRes.results || [])) {
+      const srcs = safeJsonParse(r.sources_json, []);
+      for (const s of srcs) {
+        const u = (s?.url || "").trim();
+        if (!u) continue;
+        try {
+          const parsed = new URL(u);
+          const origin = parsed.origin;
+          hostCounts.set(origin, (hostCounts.get(origin) || 0) + 1);
+        } catch (_) {}
+      }
+    }
+    const hosts = Array.from(hostCounts.entries())
+      .map(([origin, count]) => ({ origin, count }))
+      .sort((a, b) => b.count - a.count);
+    return jsonResp({ success: true, hosts });
+  }
+
+  if (path === "/api/admin/channels/bulk-replace-server" && request.method === "POST") {
+    const auth = await requireAdmin(request, env, "ADMIN", helpers);
+    if (auth.error) return auth.error;
+    try {
+      const body = await request.json();
+      const oldPrefix = (body.oldPrefix || "").toString().trim().replace(/\/+$/, "");
+      const newPrefix = (body.newPrefix || "").toString().trim().replace(/\/+$/, "");
+      const resetBroken = body.resetBroken !== false;
+
+      if (!oldPrefix || !newPrefix) {
+        return jsonResp({ success: false, message: "يرجى إدخال الخادم القديم والخادم الجديد" }, 400);
+      }
+      if (!newPrefix.startsWith("http://") && !newPrefix.startsWith("https://")) {
+        return jsonResp({ success: false, message: "الرابط الجديد يجب أن يبدأ بـ http:// أو https://" }, 400);
+      }
+
+      const chRes = await env.DB.prepare("SELECT id, sources_json FROM live_channels").all();
+      const now = Date.now();
+      const stmts = [];
+      let updatedChannels = 0;
+      let updatedSources = 0;
+
+      for (const row of (chRes.results || [])) {
+        const srcs = safeJsonParse(row.sources_json, []);
+        let changed = false;
+        const nextSrcs = srcs.map((s) => {
+          if (!s || typeof s !== "object") return s;
+          const u = String(s.url || "");
+          if (u.includes(oldPrefix)) {
+            changed = true;
+            updatedSources += 1;
+            return { ...s, url: u.replace(oldPrefix, newPrefix) };
+          }
+          return s;
+        });
+        if (changed) {
+          updatedChannels += 1;
+          stmts.push(
+            resetBroken
+              ? env.DB.prepare("UPDATE live_channels SET sources_json = ?, is_broken = 0, updated_at = ? WHERE id = ?")
+                  .bind(JSON.stringify(nextSrcs), now, row.id)
+              : env.DB.prepare("UPDATE live_channels SET sources_json = ?, updated_at = ? WHERE id = ?")
+                  .bind(JSON.stringify(nextSrcs), now, row.id)
+          );
+        }
+      }
+
+      for (let i = 0; i < stmts.length; i += 40) {
+        await env.DB.batch(stmts.slice(i, i + 40));
+      }
+
+      await logAudit(env, auth.user, "CATALOG_SERVER_REPLACED", "CATALOG", "bulk-swap", {
+        updatedChannels,
+        updatedSources,
+        resetBroken
+      }, request);
+
+      return jsonResp({
+        success: true,
+        updatedChannels,
+        updatedSources
+      });
+    } catch (e) {
+      return jsonResp({ success: false, message: e.message }, 400);
+    }
+  }
+
   if ((path === "/api/admin/catalog/import-json" || path === "/api/admin/catalog/import-m3u") && request.method === "POST") {
     const auth = await requireAdmin(request, env, "ADMIN", helpers);
     if (auth.error) return auth.error;

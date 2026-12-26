@@ -445,6 +445,22 @@
 
 ---
 
+## Cloudflare Live Usage Monitor, Bulk IPTV Server Swap & Live TV Player Polish COMPLETED ✅
+- **Branch:** `cleanup/restructure`
+- **Admin Panel URL (Production):** https://reyzo-admin.pages.dev
+- **API URL (Cloudflare Workers):** `https://reyzo-api.reyzo-app.workers.dev`
+- [x] **1. Real Cloudflare Daily Usage Monitor (`reyzo-api/src/admin.js`, `reyzo-api/src/index.js`, `reyzo-admin/app.js`, `index.html`, `styles.css`):**
+  - ربط `reyzo-api` مباشرة مع **Cloudflare GraphQL Analytics API** (`workersInvocationsAdaptive` + `d1AnalyticsAdaptiveGroups`) عبر أسرار Worker المشفّرة (`CF_ACCOUNT_ID` و`CF_API_TOKEN`) مع كاش `25s` لجلب الطلبات الحقيقية اليومية لـ Workers وقراءات/كتابات D1، بالتوازي مع عدّاد يومي دائم محفوظ في جدول D1 (`daily_usage_metrics`) وتخزين `RoomHubDO` (مع إبقاء **Workers KV** على `0%` — Zero-KV).
+  - إصلاح اتجاه الأرقام في الواجهة العربية RTL (`dir="ltr"` + `.mono-ltr` + `toLocaleString("en-US")`) لتظهر بدقة (`313 / 100,000 req` و`482 rows • 26,613 reads • 10 writes`) بدون انقلاب.
+- [x] **2. Live TV Recovery Tools in Admin Panel (`reyzo-api/src/content.js`, `reyzo-admin/content-ui.js`, `api.js`, `index.html`, `i18n.js`):**
+  - تنظيم شريط أدوات إدارة المحتوى في بطاقة أدوات واضحة وإضافة أداة **«استبدال خادم البث للكل» (`POST /api/admin/channels/bulk-replace-server` + `GET /api/admin/channels/hosts`)** لتبديل خادم IPTV/خط Xtream المتوقف عبر كل القنوات بضغطة واحدة.
+  - التشخيص المؤكّد لتوقف القنوات الحالية: الخادم الموجود في روابط D1 (`alfaiptv.live:8080`) متوقف بالكامل (`Connection timed out` على كل المنافذ) واشتراك `kwick.cc:8080` منتهي الصلاحية (`Expired`).
+- [x] **3. Live TV Player & Reconnect Overlay Polish (`PlayerReconnectOverlay.kt`, `LiveTvFragment.kt`, `LiveTvPlayerEngine.kt`):**
+  - إصلاح انضغاط بطاقة إعادة الاتصال (`Con / Reco`) بتحديد `minimumWidth = 236dp` ومنع تداخل `liveBufferingCard` خلفها، وإزالة تكرار شارة الجودة (`4K • 4K` ← `4K`).
+  - تمرير `--http-user-agent=IPTVSmartersPlayer` و`--http-forward-cookies` على مستوى `LibVLC` العام مع تبديل تلقائي بين `.ts` و`.m3u8` عند إعادة المحاولة الثانية.
+
+---
+
 ## Automated Official-Key APK Signing & Release CI/CD (GitHub Actions) COMPLETED ✅
 - **Workflow File:** `.github/workflows/release-apk.yml` (**Build & Publish Signed REYZO APK**)
 - **Verified Original Keystore SHA-1 Gate:** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73` (الـ workflow يتحقق تلقائياً عبر `apksigner` ويفشل فوراً إذا لم تطابق البصمة المفتاح الأصلي).

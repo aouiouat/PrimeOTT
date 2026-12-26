@@ -239,31 +239,42 @@ async function loadDashboard(silent = false) {
 
 function renderUsageMonitor(usage) {
   if (!usage) return;
-  const setBar = (barId, pct) => {
+  const fmtNum = (n) => Number(n || 0).toLocaleString("en-US");
+  const setBar = (barId, pct, hasActivity = false) => {
     const el = $(barId);
     if (!el) return;
     const clamped = Math.max(0, Math.min(100, Number(pct || 0)));
-    el.style.width = `${clamped}%`;
+    const visualWidth = hasActivity && clamped > 0 && clamped < 2 ? 2 : clamped;
+    el.style.width = `${visualWidth}%`;
     el.className = `usage-bar-fill ${clamped >= 85 ? "danger" : clamped >= 70 ? "warn" : ""}`;
   };
 
   const w = usage.workers || { used: 0, limit: 100000, pct: 0 };
-  const d1 = usage.d1 || { totalRows: 0, readsPct: 0, writesPct: 0, estReads: 0, readsLimit: 5000000 };
+  const d1 = usage.d1 || { totalRows: 0, readsPct: 0, writesPct: 0, estReads: 0, rowsRead: 0, rowsWritten: 0, readsLimit: 5000000 };
+  const d1RowsRead = Number(d1.rowsRead ?? d1.estReads ?? 0);
+  const d1RowsWritten = Number(d1.rowsWritten ?? d1.estWrites ?? 0);
   const d1MaxPct = Math.max(Number(d1.readsPct || 0), Number(d1.writesPct || 0));
+  const srcTag = usage.source === "cloudflare-graphql" ? "CF Live" : "D1 Live";
 
-  if ($("cfUsageDayBadge")) $("cfUsageDayBadge").textContent = `${usage.day || ""} • Zero-KV`;
+  if ($("cfUsageDayBadge")) $("cfUsageDayBadge").textContent = `${usage.day || ""} • ${srcTag} • Zero-KV`;
   if ($("cfUsageAlert")) $("cfUsageAlert").classList.toggle("hidden", !usage.alert70);
 
-  if ($("usageWorkersPct")) $("usageWorkersPct").textContent = `${w.pct}%`;
-  setBar("usageWorkersBar", w.pct);
-  if ($("usageWorkersMeta")) $("usageWorkersMeta").textContent = `${Number(w.used || 0).toLocaleString()} / ${Number(w.limit || 100000).toLocaleString()} req`;
+  if ($("usageWorkersPct")) $("usageWorkersPct").textContent = `${Number(w.pct || 0)}%`;
+  setBar("usageWorkersBar", w.pct, Number(w.used || 0) > 0);
+  if ($("usageWorkersMeta")) {
+    $("usageWorkersMeta").textContent = `${fmtNum(w.used)} / ${fmtNum(w.limit || 100000)} req`;
+  }
 
   if ($("usageKvPct")) $("usageKvPct").textContent = "0%";
-  setBar("usageKvBar", 0);
+  setBar("usageKvBar", 0, false);
 
   if ($("usageD1Pct")) $("usageD1Pct").textContent = `${d1MaxPct}%`;
-  setBar("usageD1Bar", d1MaxPct);
-  if ($("usageD1Meta")) $("usageD1Meta").textContent = `${Number(d1.totalRows || 0).toLocaleString()} rows • ~${Number(d1.estReads || 0).toLocaleString()} reads`;
+  setBar("usageD1Bar", d1MaxPct, d1RowsRead > 0 || d1RowsWritten > 0);
+  if ($("usageD1Meta")) {
+    const writesPart = d1RowsWritten > 0 ? ` • ${fmtNum(d1RowsWritten)} writes` : "";
+    const prefix = usage.source === "cloudflare-graphql" ? "" : "~";
+    $("usageD1Meta").textContent = `${fmtNum(d1.totalRows)} rows • ${prefix}${fmtNum(d1RowsRead)} reads${writesPart}`;
+  }
 }
 
 function renderAnalyticsCharts(charts, rooms) {

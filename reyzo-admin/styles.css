@@ -1543,3 +1543,33 @@ html[dir="ltr"] body {
   gap: 6px;
 }
 
+.mono-ltr {
+  direction: ltr;
+  unicode-bidi: isolate;
+  text-align: left;
+  display: inline-block;
+}
+
+.usage-meter .mono-ltr {
+  display: block;
+  text-align: start;
+}
+
+html[dir="rtl"] .usage-meter .usage-meter-head .mono-ltr {
+  display: inline-block;
+}
+
+.content-tools-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+}
+
+

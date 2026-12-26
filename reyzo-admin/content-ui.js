@@ -635,13 +635,60 @@ export function createContentManager({ getMe, showToast, openModal, closeModal }
         showToast(err.message, "error");
       }
     });
+
+    // Bulk Stream Server / Host Replacement Modal
+    $("btnBulkReplaceServer")?.addEventListener("click", async () => {
+      $("bulkOldPrefixInput").value = "";
+      $("bulkNewPrefixInput").value = "";
+      $("bulkResetBrokenInput").checked = true;
+      const hostsEl = $("bulkDetectedHosts");
+      if (hostsEl) hostsEl.textContent = "...";
+      openModal("bulkServerModal");
+      try {
+        const res = await AdminApi.listChannelHosts();
+        const hosts = res.hosts || [];
+        if (hosts.length > 0) {
+          $("bulkOldPrefixInput").value = hosts[0].origin;
+          if (hostsEl) {
+            hostsEl.textContent = hosts.map((h) => `${h.origin} (${h.count})`).join(" • ");
+          }
+        } else if (hostsEl) {
+          hostsEl.textContent = "—";
+        }
+      } catch (_) {
+        if (hostsEl) hostsEl.textContent = "—";
+      }
+    });
+
+    $("bulkServerForm")?.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const oldPrefix = $("bulkOldPrefixInput").value.trim();
+      const newPrefix = $("bulkNewPrefixInput").value.trim();
+      const resetBroken = $("bulkResetBrokenInput").checked;
+      if (!oldPrefix || !newPrefix) return;
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      if (submitBtn) submitBtn.disabled = true;
+      try {
+        const res = await AdminApi.bulkReplaceServer(oldPrefix, newPrefix, resetBroken);
+        closeModal("bulkServerModal");
+        showToast(
+          t("toast_bulk_server_replaced", { chs: res.updatedChannels || 0, srcs: res.updatedSources || 0 }),
+          "success"
+        );
+        loadChannels();
+      } catch (err) {
+        showToast(err.message, "error");
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
+      }
+    });
   }
 
   return {
     bindEvents,
     load() {
       const isAdmin = canAdmin();
-      ["btnImportJson", "btnAutoOrganizeCatalog", "btnExportCatalog", "btnAddCategory", "btnAddChannel", "btnAddVod"].forEach((id) => {
+      ["btnImportJson", "btnAutoOrganizeCatalog", "btnBulkReplaceServer", "btnExportCatalog", "btnAddCategory", "btnAddChannel", "btnAddVod"].forEach((id) => {
         const el = $(id);
         if (el) el.classList.toggle("hidden", !isAdmin);
       });

@@ -49,10 +49,11 @@ class PlayerReconnectOverlay(
         card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
+            minimumWidth = dp(236)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(18).toFloat()
-                setColor(Color.parseColor("#E8121622"))
+                setColor(Color.parseColor("#EC121622"))
                 setStroke(dp(1), Color.parseColor("#38FFFFFF"))
             }
             setPadding(dp(22), dp(18), dp(22), dp(18))
@@ -79,7 +80,11 @@ class PlayerReconnectOverlay(
             textSize = 14.5f
             typeface = fontBold ?: Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            maxWidth = dp(290)
+            maxWidth = dp(300)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
         }
         card.addView(tvTitle)
 
@@ -88,8 +93,12 @@ class PlayerReconnectOverlay(
             textSize = 12f
             typeface = fontReg ?: Typeface.DEFAULT
             gravity = Gravity.CENTER
-            maxWidth = dp(290)
+            maxWidth = dp(300)
             setPadding(0, dp(4), 0, 0)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
         }
         card.addView(tvSub)
 
@@ -141,6 +150,8 @@ class PlayerReconnectOverlay(
                     tvSub.visibility = View.VISIBLE
                     btnRetry.visibility = View.VISIBLE
                     overlayRoot.visibility = View.VISIBLE
+                    card.requestLayout()
+                    overlayRoot.requestLayout()
                     overlayRoot.bringToFront()
                     btnRetry.requestFocus()
                 }
@@ -151,6 +162,8 @@ class PlayerReconnectOverlay(
                     tvSub.visibility = View.VISIBLE
                     btnRetry.visibility = View.GONE
                     overlayRoot.visibility = View.VISIBLE
+                    card.requestLayout()
+                    overlayRoot.requestLayout()
                     overlayRoot.bringToFront()
                 }
                 else -> {

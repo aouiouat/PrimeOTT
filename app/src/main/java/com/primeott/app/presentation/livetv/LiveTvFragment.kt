@@ -504,9 +504,13 @@ class LiveTvFragment : Fragment() {
                 b.btnLiveRetry.requestFocus()
             },
             onReconnectStateChanged = { attempt, maxAttempts, failed ->
+                val b = _binding
                 if (failed) {
                     reconnectOverlay.hide()
                 } else {
+                    if (attempt > 0) {
+                        b?.liveBufferingCard?.visibility = View.GONE
+                    }
                     reconnectOverlay.updateState(attempt, maxAttempts, false)
                 }
             }
@@ -517,15 +521,21 @@ class LiveTvFragment : Fragment() {
         val b = _binding ?: return
         val badge = livePlayerEngine?.getCurrentQualityBadge() ?: "HD"
         val bitrate = livePlayerEngine?.getCurrentBitrateMbpsText().orEmpty()
+        val showDistinctBadge = badge.isNotBlank() && !badge.equals(serverName.trim(), ignoreCase = true)
         val parts = buildList {
             add("● LIVE")
             if (serverName.isNotBlank()) add(serverName)
-            add(badge)
+            if (showDistinctBadge) add(badge)
             if (bitrate.isNotBlank()) add(bitrate)
         }
         val summary = parts.joinToString("  •  ")
         b.tvNowPlayingSub.text = summary
-        b.tvLiveStreamTelemetry.text = if (bitrate.isNotBlank()) "$serverName • $badge • $bitrate" else "$serverName • $badge"
+        val telParts = buildList {
+            if (serverName.isNotBlank()) add(serverName)
+            if (showDistinctBadge) add(badge)
+            if (bitrate.isNotBlank()) add(bitrate)
+        }
+        b.tvLiveStreamTelemetry.text = telParts.joinToString(" • ")
         b.btnStripServerQuality.text = if (serverName.isNotBlank()) "$badge ▾" else badge
     }
 

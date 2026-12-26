@@ -123,6 +123,12 @@ export const AdminApi = {
   importCatalogM3u: (m3uText, replaceExisting = false) =>
     apiRequest("/api/admin/catalog/import-m3u", { method: "POST", body: { m3uText, replaceExisting } }),
   autoOrganizeCatalog: () => apiRequest("/api/admin/catalog/auto-organize", { method: "POST" }),
+  listChannelHosts: () => apiRequest("/api/admin/channels/hosts"),
+  bulkReplaceServer: (oldPrefix, newPrefix, resetBroken = true) =>
+    apiRequest("/api/admin/channels/bulk-replace-server", {
+      method: "POST",
+      body: { oldPrefix, newPrefix, resetBroken }
+    }),
   exportCatalog: () => apiRequest("/api/admin/catalog/export"),
 
   listVodOverrides: ({ q = "", media_type = "ALL" } = {}) => {

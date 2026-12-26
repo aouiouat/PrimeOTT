@@ -95,6 +95,8 @@ class LiveTvPlayerEngine(
             "--live-caching=$NETWORK_CACHE_MS",
             "--file-caching=600",
             "--http-reconnect",
+            "--http-user-agent=IPTVSmartersPlayer",
+            "--http-forward-cookies",
             "--clock-jitter=0",
             "--clock-synchro=0",
             "--deinterlace=-1",
@@ -464,6 +466,16 @@ class LiveTvPlayerEngine(
         }
     }
 
+    private fun buildAlternateStreamUrl(url: String): String {
+        val clean = url.trim()
+        val lower = clean.lowercase(Locale.ROOT)
+        return when {
+            lower.endsWith(".ts") -> clean.dropLast(3) + ".m3u8"
+            lower.endsWith(".m3u8") -> clean.dropLast(5) + ".ts"
+            else -> clean
+        }
+    }
+
     private fun handleFailure(expectedSeq: Long) {
         if (isReleased || playSeq.get() != expectedSeq) return
         val link = currentLink ?: return
@@ -476,6 +488,8 @@ class LiveTvPlayerEngine(
             val backoffMs = RETRY_BACKOFF_DELAYS_MS[(attemptNow - 1).coerceIn(0, RETRY_BACKOFF_DELAYS_MS.lastIndex)]
             // إذا فشل فك التشفير العتادي HW، ننتقل تلقائياً إلى FFmpeg Software في المحاولة التالية
             val nextPreferSw = forceSoftwareDecoder || (attemptNow >= 2)
+            val basePlayUrl = activePlayingUrl.ifBlank { link.url }.trim()
+            val retryUrl = if (attemptNow == 2) buildAlternateStreamUrl(basePlayUrl) else basePlayUrl
             onReconnectStateChanged(attemptNow, maxRetriesForThisSource, false)
             retryJob?.cancel()
             retryJob = scope.launch {
@@ -483,7 +497,7 @@ class LiveTvPlayerEngine(
                 if (isReleased || playSeq.get() != expectedSeq) return@launch
                 startStreamInternal(
                     link = link,
-                    targetPlayUrl = activePlayingUrl.ifBlank { link.url },
+                    targetPlayUrl = retryUrl,
                     preferSoftware = nextPreferSw
                 )
             }

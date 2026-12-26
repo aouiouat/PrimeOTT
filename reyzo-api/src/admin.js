@@ -35,6 +35,84 @@ function maskSensitiveUrl(raw) {
     .replace(/(https?:\/\/[^:/@\s]+:)[^@\s]+@/gi, "$1***@");
 }
 
+// 25-second in-isolate cache for real Cloudflare GraphQL daily usage metrics
+let _cfAnalyticsCache = { day: "", at: 0, data: null };
+
+async function fetchCloudflareDailyAnalytics(env, todayIso) {
+  const accountId = (env.CF_ACCOUNT_ID || env.CLOUDFLARE_ACCOUNT_ID || "").toString().trim();
+  const apiToken = (env.CF_API_TOKEN || env.CLOUDFLARE_API_TOKEN || "").toString().trim();
+  if (!accountId || !apiToken) return null;
+
+  const now = Date.now();
+  if (_cfAnalyticsCache.day === todayIso && _cfAnalyticsCache.data && (now - _cfAnalyticsCache.at) < 25000) {
+    return _cfAnalyticsCache.data;
+  }
+
+  try {
+    const query = `{
+      viewer {
+        accounts(filter: { accountTag: "${accountId}" }) {
+          workersInvocationsAdaptive(limit: 20, filter: { date: "${todayIso}" }) {
+            sum { requests errors subrequests }
+          }
+          d1AnalyticsAdaptiveGroups(limit: 20, filter: { date: "${todayIso}" }) {
+            sum { readQueries writeQueries rowsRead rowsWritten }
+          }
+        }
+      }
+    }`;
+
+    const resp = await fetch("https://api.cloudflare.com/client/v4/graphql", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${apiToken}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ query })
+    });
+    if (!resp.ok) return _cfAnalyticsCache.day === todayIso ? _cfAnalyticsCache.data : null;
+
+    const json = await resp.json();
+    const acct = json?.data?.viewer?.accounts?.[0];
+    if (!acct) return _cfAnalyticsCache.day === todayIso ? _cfAnalyticsCache.data : null;
+
+    let workersRequests = 0;
+    let workersSubrequests = 0;
+    let workersErrors = 0;
+    for (const g of (acct.workersInvocationsAdaptive || [])) {
+      workersRequests += Number(g?.sum?.requests || 0);
+      workersSubrequests += Number(g?.sum?.subrequests || 0);
+      workersErrors += Number(g?.sum?.errors || 0);
+    }
+
+    let d1ReadQueries = 0;
+    let d1WriteQueries = 0;
+    let d1RowsRead = 0;
+    let d1RowsWritten = 0;
+    for (const g of (acct.d1AnalyticsAdaptiveGroups || [])) {
+      d1ReadQueries += Number(g?.sum?.readQueries || 0);
+      d1WriteQueries += Number(g?.sum?.writeQueries || 0);
+      d1RowsRead += Number(g?.sum?.rowsRead || 0);
+      d1RowsWritten += Number(g?.sum?.rowsWritten || 0);
+    }
+
+    const result = {
+      ok: true,
+      workersRequests,
+      workersSubrequests,
+      workersErrors,
+      d1ReadQueries,
+      d1WriteQueries,
+      d1RowsRead,
+      d1RowsWritten
+    };
+    _cfAnalyticsCache = { day: todayIso, at: now, data: result };
+    return result;
+  } catch (_) {
+    return _cfAnalyticsCache.day === todayIso ? _cfAnalyticsCache.data : null;
+  }
+}
+
 function sanitizeAuditDetails(details) {
   if (!details || typeof details !== "object") return {};
   const SENSITIVE_KEYS = /password|pass|secret|token|xtream_pass|xtream_user|credential|api_key/i;
@@ -567,47 +645,110 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
     }
     const usersByDay = Array.from(dayMap.values());
 
+    const todayIso = new Date().toISOString().slice(0, 10);
     let presenceStats = { onlineCount: 0, onlineUsers: [] };
     let roomsStats = { activeCount: 0, totalViewers: 0, rooms: [] };
-    let usageCounters = { day: new Date().toISOString().slice(0, 10), workersRequests: 0, d1ApproxQueries: 0 };
+    let usageCounters = { day: todayIso, workersRequests: 0, d1ApproxQueries: 0 };
+    let d1MetricRow = null;
+    let cfGraphql = null;
 
+    const parallelOps = [];
     if (env.ROOM_HUB) {
-      try {
-        const pStub = env.ROOM_HUB.get(env.ROOM_HUB.idFromName("__PRESENCE_HUB__"));
-        const [pResp, uResp] = await Promise.all([
-          pStub.fetch("https://internal/internal/presence/stats"),
-          pStub.fetch("https://internal/internal/usage/stats")
-        ]);
-        if (pResp.ok) presenceStats = await pResp.json();
-        if (uResp.ok) usageCounters = await uResp.json();
-      } catch (_) {}
-
-      try {
-        const rStub = env.ROOM_HUB.get(env.ROOM_HUB.idFromName("__ROOMS_REGISTRY__"));
-        const rResp = await rStub.fetch("https://internal/internal/rooms/stats");
-        if (rResp.ok) roomsStats = await rResp.json();
-      } catch (_) {}
+      parallelOps.push(
+        (async () => {
+          try {
+            const pStub = env.ROOM_HUB.get(env.ROOM_HUB.idFromName("__PRESENCE_HUB__"));
+            const [pResp, uResp] = await Promise.all([
+              pStub.fetch("https://internal/internal/presence/stats"),
+              pStub.fetch("https://internal/internal/usage/stats")
+            ]);
+            if (pResp.ok) presenceStats = await pResp.json();
+            if (uResp.ok) usageCounters = await uResp.json();
+          } catch (_) {}
+        })(),
+        (async () => {
+          try {
+            const rStub = env.ROOM_HUB.get(env.ROOM_HUB.idFromName("__ROOMS_REGISTRY__"));
+            const rResp = await rStub.fetch("https://internal/internal/rooms/stats");
+            if (rResp.ok) roomsStats = await rResp.json();
+          } catch (_) {}
+        })()
+      );
     }
+
+    // Read persistent D1 daily usage table (safe even before first write)
+    parallelOps.push(
+      (async () => {
+        try {
+          d1MetricRow = await env.DB.prepare(
+            "SELECT day, workers_requests, d1_queries FROM daily_usage_metrics WHERE day = ?"
+          ).bind(todayIso).first();
+        } catch (_) {}
+      })()
+    );
+
+    // Fetch real Cloudflare daily analytics via GraphQL API if secrets are configured (cached 25s)
+    parallelOps.push(
+      (async () => {
+        cfGraphql = await fetchCloudflareDailyAnalytics(env, todayIso);
+      })()
+    );
+
+    await Promise.all(parallelOps);
 
     const activeRoomsList = Array.isArray(roomsStats.rooms) ? roomsStats.rooms : [];
     const liveRoomsCount = activeRoomsList.filter(rm => (rm.content_type || "").toUpperCase() === "LIVE").length;
     const vodRoomsCount = activeRoomsList.length - liveRoomsCount;
 
-    // Cloudflare free-tier daily quota estimates (100k Workers req/day, 100k KV reads/day, 5M D1 rows read/day)
+    // Cloudflare free-tier daily quota limits (100k Workers req/day, 100k KV reads/day, 5M D1 rows read/day, 100k D1 rows written/day)
     const workersLimit = 100000;
     const kvLimit = 100000;
     const d1ReadsLimit = 5000000;
     const d1WritesLimit = 100000;
     const totalDbRows = Number(userCounts?.total || 0) + Number(tableCountsRes?.channels || 0) + Number(tableCountsRes?.categories || 0) + Number(tableCountsRes?.notifications || 0) + Number(tableCountsRes?.auditLogs || 0);
-    const workersUsed = Number(usageCounters.workersRequests || 0);
-    const d1QueriesUsed = Number(usageCounters.d1ApproxQueries || 0);
-    const d1EstReads = d1QueriesUsed * Math.max(8, Math.min(80, Math.ceil(totalDbRows / 10)));
-    const d1EstWrites = Math.round(d1QueriesUsed * 0.15);
 
-    const workersPct = Math.min(100, Math.round((workersUsed / workersLimit) * 1000) / 10);
+    const persistedWorkers = Math.max(
+      Number(usageCounters.workersRequests || 0),
+      Number(d1MetricRow?.workers_requests || 0)
+    );
+    const persistedD1Queries = Math.max(
+      Number(usageCounters.d1ApproxQueries || 0),
+      Number(d1MetricRow?.d1_queries || 0)
+    );
+
+    const hasCfAnalytics = !!(cfGraphql && cfGraphql.ok);
+    const workersUsed = Math.max(
+      hasCfAnalytics ? Number(cfGraphql.workersRequests || 0) : 0,
+      persistedWorkers
+    );
+    const workersSubrequests = hasCfAnalytics ? Number(cfGraphql.workersSubrequests || 0) : 0;
+    const workersErrors = hasCfAnalytics ? Number(cfGraphql.workersErrors || 0) : 0;
+
+    const fallbackEstReads = persistedD1Queries * Math.max(8, Math.min(80, Math.ceil(totalDbRows / 10)));
+    const fallbackEstWrites = Math.max(persistedD1Queries > 0 ? 1 : 0, Math.round(persistedD1Queries * 0.15));
+
+    const d1RowsRead = hasCfAnalytics
+      ? Math.max(Number(cfGraphql.d1RowsRead || 0), fallbackEstReads)
+      : fallbackEstReads;
+    const d1RowsWritten = hasCfAnalytics
+      ? Math.max(Number(cfGraphql.d1RowsWritten || 0), fallbackEstWrites)
+      : fallbackEstWrites;
+    const d1ReadQueries = hasCfAnalytics
+      ? Math.max(Number(cfGraphql.d1ReadQueries || 0), persistedD1Queries)
+      : persistedD1Queries;
+    const d1WriteQueries = hasCfAnalytics ? Number(cfGraphql.d1WriteQueries || 0) : 0;
+
+    const roundPct = (used, limit) => {
+      if (!used || used <= 0) return 0;
+      const raw = (used / limit) * 100;
+      if (raw < 0.01) return 0.01;
+      return Math.min(100, Math.round(raw * 100) / 100);
+    };
+
+    const workersPct = roundPct(workersUsed, workersLimit);
     const kvPct = 0; // 100% Zero-KV architecture!
-    const d1ReadPct = Math.min(100, Math.round((d1EstReads / d1ReadsLimit) * 1000) / 10);
-    const d1WritePct = Math.min(100, Math.round((d1EstWrites / d1WritesLimit) * 1000) / 10);
+    const d1ReadPct = roundPct(d1RowsRead, d1ReadsLimit);
+    const d1WritePct = roundPct(d1RowsWritten, d1WritesLimit);
     const maxPct = Math.max(workersPct, kvPct, d1ReadPct, d1WritePct);
 
     const cfg = buildStructuredConfig(configData.map, configData.latestUpdatedAt, configData.latestUpdatedBy, true);
@@ -654,18 +795,29 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
         }
       },
       usage: {
-        day: usageCounters.day || new Date().toISOString().slice(0, 10),
+        day: todayIso,
+        source: hasCfAnalytics ? "cloudflare-graphql" : "d1-persistent",
         zeroKv: true,
         alert70: maxPct >= 70,
         maxPct,
-        workers: { used: workersUsed, limit: workersLimit, pct: workersPct },
+        workers: {
+          used: workersUsed,
+          limit: workersLimit,
+          pct: workersPct,
+          subrequests: workersSubrequests,
+          errors: workersErrors
+        },
         kv: { used: 0, limit: kvLimit, pct: 0 },
         d1: {
           totalRows: totalDbRows,
-          estReads: d1EstReads,
+          estReads: d1RowsRead,
+          rowsRead: d1RowsRead,
+          readQueries: d1ReadQueries,
           readsLimit: d1ReadsLimit,
           readsPct: d1ReadPct,
-          estWrites: d1EstWrites,
+          estWrites: d1RowsWritten,
+          rowsWritten: d1RowsWritten,
+          writeQueries: d1WriteQueries,
           writesLimit: d1WritesLimit,
           writesPct: d1WritePct
         }

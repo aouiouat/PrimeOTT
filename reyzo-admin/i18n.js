@@ -33,7 +33,7 @@ export const TRANSLATIONS = {
     notifications_subtitle: "إرسال إشعارات داخل التطبيق للجميع أو لمستخدم محدد ومتابعة نسب القراءة",
     config_subtitle: "التحكم عن بُعد بوضع الصيانة والتحديث والميزات بدون APK جديد",
     audit_subtitle: "سجل أمان كامل لكل العمليات الإدارية المنفّذة",
-    dash_auto_refresh: "تحديث حي (4ث)",
+    dash_auto_refresh: "تحديث تلقائي (15ث)",
     btn_refresh: "تحديث",
     kpi_total_users: "إجمالي المستخدمين",
     kpi_online_now: "نشطون الآن (DO Presence)",
@@ -290,7 +290,16 @@ export const TRANSLATIONS = {
     cfg_tab_streaming: "خادم البث (Xtream)",
     cfg_support_section_title: "قنوات الدعم والتواصل الرسمي",
     cfg_ads_banner_title: "الإعلانات والبانر الرئيسي",
-    cfg_xtream_panel_title: "إعدادات خادم البث (Xtream — اختياري)"
+    cfg_xtream_panel_title: "إعدادات خادم البث (Xtream — اختياري)",
+    btn_bulk_replace_server: "🔄 استبدال خادم البث للكل",
+    modal_bulk_server_title: "استبدال خادم البث لكل القنوات",
+    bulk_server_desc: "إذا توقف خادم البث الحالي أو غيّرت اشتراك Xtream، استبدل الرابط القديم بالجديد دفعة واحدة لكل القنوات.",
+    bulk_detected_hosts_label: "الخوادم المكتشفة حالياً:",
+    bulk_old_prefix_label: "الخادم / البادئة القديمة (مثال: http://old-host:8080)",
+    bulk_new_prefix_label: "الخادم / البادئة الجديدة (مثال: http://new-host:8080)",
+    bulk_reset_broken_label: "إعادة تفعيل القنوات الموسومة كمعطّلة تلقائياً",
+    btn_apply_bulk_swap: "تطبيق الاستبدال على كل القنوات",
+    toast_bulk_server_replaced: "تم تحديث {chs} قناة ({srcs} رابط بث) بنجاح"
   },
   en: {
     auth_title: "REYZO Control Center",
@@ -579,7 +588,16 @@ export const TRANSLATIONS = {
     cfg_tab_streaming: "Streaming Server (Xtream)",
     cfg_support_section_title: "Official Support & Channels",
     cfg_ads_banner_title: "Ads & Home Banner",
-    cfg_xtream_panel_title: "Streaming Server (Xtream — Optional)"
+    cfg_xtream_panel_title: "Streaming Server (Xtream — Optional)",
+    btn_bulk_replace_server: "🔄 Replace Stream Server (All)",
+    modal_bulk_server_title: "Bulk Replace Stream Server",
+    bulk_server_desc: "If your IPTV server went offline or you changed Xtream lines, replace the old host/prefix across all channels at once.",
+    bulk_detected_hosts_label: "Currently detected stream hosts:",
+    bulk_old_prefix_label: "Old Host / URL Prefix (e.g. http://old-host:8080)",
+    bulk_new_prefix_label: "New Host / URL Prefix (e.g. http://new-host:8080)",
+    bulk_reset_broken_label: "Automatically re-enable channels marked as broken",
+    btn_apply_bulk_swap: "Apply to All Matching Channels",
+    toast_bulk_server_replaced: "Updated {chs} channels ({srcs} stream URLs) successfully"
   },
   fr: {
     auth_title: "Panneau d'Administration REYZO",
@@ -615,7 +633,7 @@ export const TRANSLATIONS = {
     notifications_subtitle: "Envoyer des notifications globales ou ciblées dans l'application",
     config_subtitle: "Mode maintenance, mise à jour forcée et options à distance",
     audit_subtitle: "Historique de sécurité de toutes les actions admin",
-    dash_auto_refresh: "Actualisation live (4s)",
+    dash_auto_refresh: "Actualisation auto (15s)",
     btn_refresh: "Actualiser",
     kpi_total_users: "Total utilisateurs",
     kpi_online_now: "En ligne (DO Presence)",
@@ -868,7 +886,16 @@ export const TRANSLATIONS = {
     cfg_tab_streaming: "Serveur Xtream",
     cfg_support_section_title: "Canaux de support & Contact",
     cfg_ads_banner_title: "Publicités & Bannière d'accueil",
-    cfg_xtream_panel_title: "Serveur de streaming (Xtream — Optionnel)"
+    cfg_xtream_panel_title: "Serveur de streaming (Xtream — Optionnel)",
+    btn_bulk_replace_server: "🔄 Remplacer le serveur (Tous)",
+    modal_bulk_server_title: "Remplacer le serveur de streaming",
+    bulk_server_desc: "Si votre serveur IPTV est hors ligne ou que votre ligne Xtream a changé, remplacez l'ancien hôte/préfixe sur toutes les chaînes en 1 clic.",
+    bulk_detected_hosts_label: "Serveurs détectés actuellement :",
+    bulk_old_prefix_label: "Ancien hôte / préfixe (ex: http://old-host:8080)",
+    bulk_new_prefix_label: "Nouvel hôte / préfixe (ex: http://new-host:8080)",
+    bulk_reset_broken_label: "Réactiver automatiquement les chaînes marquées hors service",
+    btn_apply_bulk_swap: "Appliquer à toutes les chaînes",
+    toast_bulk_server_replaced: "{chs} chaînes ({srcs} liens) mises à jour avec succès"
   }
 };
 

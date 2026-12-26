@@ -433,14 +433,27 @@ export class RoomHubDO {
     this.roomCode = "";
     this.rooms = null;             // Lazy-loaded Map<code, roomObj> for __ROOMS_REGISTRY__
     this.presenceMap = new Map();  // Pure in-memory Map<username, presenceObj> for __PRESENCE_HUB__
-    this.usageDay = "";            // UTC YYYY-MM-DD for in-memory zero-KV usage tracker
+    this.usageDay = "";            // UTC YYYY-MM-DD for persistent zero-KV usage tracker
     this.usageCounters = { workersRequests: 0, d1ApproxQueries: 0, wsMessages: 0 };
+    this.usageLoaded = false;
   }
 
-  ensureUsageDay() {
+  async ensureUsageDay() {
     const today = new Date().toISOString().slice(0, 10);
-    if (this.usageDay !== today) {
+    if (!this.usageLoaded || this.usageDay !== today) {
+      this.usageLoaded = true;
       this.usageDay = today;
+      try {
+        const saved = await this.state.storage.get("usage:" + today);
+        if (saved && typeof saved === "object") {
+          this.usageCounters = {
+            workersRequests: Number(saved.workersRequests || 0),
+            d1ApproxQueries: Number(saved.d1ApproxQueries || 0),
+            wsMessages: Number(saved.wsMessages || 0)
+          };
+          return;
+        }
+      } catch (_) {}
       this.usageCounters = { workersRequests: 0, d1ApproxQueries: 0, wsMessages: 0 };
     }
   }
@@ -490,20 +503,21 @@ export class RoomHubDO {
     const path = url.pathname;
     const upgradeHeader = request.headers.get("Upgrade");
 
-    // ---- Mode 0: Zero-KV In-Memory Daily Usage Tracker (__PRESENCE_HUB__) ----
+    // ---- Mode 0: Persistent Zero-KV Daily Usage Tracker (__PRESENCE_HUB__) ----
     if (path === "/internal/usage/add" && request.method === "POST") {
-      this.ensureUsageDay();
+      await this.ensureUsageDay();
       try {
         const b = await request.json();
         this.usageCounters.workersRequests += Math.max(0, Number(b.workersRequests || 0));
         this.usageCounters.d1ApproxQueries += Math.max(0, Number(b.d1ApproxQueries || 0));
         this.usageCounters.wsMessages += Math.max(0, Number(b.wsMessages || 0));
+        await this.state.storage.put("usage:" + this.usageDay, this.usageCounters);
       } catch (_) {}
       return jsonResp({ success: true });
     }
 
     if (path === "/internal/usage/stats" && request.method === "GET") {
-      this.ensureUsageDay();
+      await this.ensureUsageDay();
       return jsonResp({
         success: true,
         day: this.usageDay,
@@ -1292,37 +1306,82 @@ body{min-height:100vh;font-family:system-ui,-apple-system,sans-serif;background:
 </body></html>`;
 }
 
-// Lightweight zero-KV isolate batcher for daily Cloudflare Workers request monitoring
+// Persistent zero-KV daily usage tracker (writes to D1 daily_usage_metrics + RoomHubDO storage)
 let _isolateReqDay = "";
 let _isolatePendingReqs = 0;
 let _isolatePendingD1 = 0;
+let _isolateLastFlushAt = 0;
+let _usageTableEnsured = false;
 
 function trackWorkerUsage(env, ctx, path) {
   const today = new Date().toISOString().slice(0, 10);
+  const now = Date.now();
   if (_isolateReqDay !== today) {
     _isolateReqDay = today;
     _isolatePendingReqs = 0;
     _isolatePendingD1 = 0;
+    _isolateLastFlushAt = 0;
   }
   _isolatePendingReqs += 1;
   if (path.startsWith("/api/") || path.startsWith("/auth/")) {
     _isolatePendingD1 += 1;
   }
-  if (_isolatePendingReqs >= 15 && env.ROOM_HUB && ctx && typeof ctx.waitUntil === "function") {
+  const shouldFlush =
+    _isolateLastFlushAt === 0 ||
+    _isolatePendingReqs >= 5 ||
+    (now - _isolateLastFlushAt) >= 10000;
+
+  if (shouldFlush && ctx && typeof ctx.waitUntil === "function") {
     const reqBatch = _isolatePendingReqs;
     const d1Batch = _isolatePendingD1;
     _isolatePendingReqs = 0;
     _isolatePendingD1 = 0;
+    _isolateLastFlushAt = now;
     ctx.waitUntil(
       (async () => {
-        try {
-          const stub = env.ROOM_HUB.get(env.ROOM_HUB.idFromName("__PRESENCE_HUB__"));
-          await stub.fetch("https://internal/internal/usage/add", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ workersRequests: reqBatch, d1ApproxQueries: d1Batch })
-          });
-        } catch (_) {}
+        const tasks = [];
+        if (env.DB) {
+          tasks.push(
+            (async () => {
+              try {
+                if (!_usageTableEnsured) {
+                  await env.DB.prepare(
+                    `CREATE TABLE IF NOT EXISTS daily_usage_metrics (
+                       day TEXT PRIMARY KEY,
+                       workers_requests INTEGER NOT NULL DEFAULT 0,
+                       d1_queries INTEGER NOT NULL DEFAULT 0,
+                       updated_at INTEGER NOT NULL DEFAULT 0
+                     )`
+                  ).run();
+                  _usageTableEnsured = true;
+                }
+                await env.DB.prepare(
+                  `INSERT INTO daily_usage_metrics (day, workers_requests, d1_queries, updated_at)
+                   VALUES (?, ?, ?, ?)
+                   ON CONFLICT(day) DO UPDATE SET
+                     workers_requests = workers_requests + excluded.workers_requests,
+                     d1_queries = d1_queries + excluded.d1_queries,
+                     updated_at = excluded.updated_at`
+                ).bind(today, reqBatch, d1Batch, now).run();
+              } catch (_) {}
+            })()
+          );
+        }
+        if (env.ROOM_HUB) {
+          tasks.push(
+            (async () => {
+              try {
+                const stub = env.ROOM_HUB.get(env.ROOM_HUB.idFromName("__PRESENCE_HUB__"));
+                await stub.fetch("https://internal/internal/usage/add", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ workersRequests: reqBatch, d1ApproxQueries: d1Batch })
+                });
+              } catch (_) {}
+            })()
+          );
+        }
+        await Promise.allSettled(tasks);
       })()
     );
   }

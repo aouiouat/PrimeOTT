@@ -255,7 +255,7 @@
             <div class="quick-card">
               <div>
                 <div class="quick-card-title" data-i18n="quick_latest_rel">آخر إصدار منشور</div>
-                <div id="quickLatestRelMeta" class="quick-card-sub mono">v3.3.2 • minCode —</div>
+                <div id="quickLatestRelMeta" class="quick-card-sub mono mono-ltr" dir="ltr">v3.3.3 • minCode —</div>
               </div>
               <button type="button" class="btn btn-secondary btn-sm" data-jump="config" data-i18n="nav_config">إعدادات التطبيق</button>
             </div>
@@ -270,7 +270,7 @@
           <div class="panel" style="margin-bottom:18px">
             <div class="panel-header">
               <h2 data-i18n="cf_usage_title">مراقب استهلاك Cloudflare اليومي</h2>
-              <span id="cfUsageDayBadge" class="count-chip">Zero-KV</span>
+              <span id="cfUsageDayBadge" class="count-chip mono-ltr" dir="ltr">Zero-KV</span>
             </div>
             <div id="cfUsageAlert" class="usage-alert-banner hidden" data-i18n="cf_usage_alert70">
               ⚠ تنبيه: أحد حدود Cloudflare المجانية تجاوز 70% من الحصة اليومية!
@@ -278,27 +278,27 @@
             <div class="usage-grid">
               <div class="usage-meter">
                 <div class="usage-meter-head">
-                  <span>Cloudflare Workers</span>
-                  <span id="usageWorkersPct" class="mono">0%</span>
+                  <span dir="ltr">Cloudflare Workers</span>
+                  <span id="usageWorkersPct" class="mono mono-ltr" dir="ltr">0%</span>
                 </div>
                 <div class="usage-bar-track"><div id="usageWorkersBar" class="usage-bar-fill" style="width:0%"></div></div>
-                <div id="usageWorkersMeta" class="muted-text mono">0 / 100,000 req</div>
+                <div id="usageWorkersMeta" class="muted-text mono mono-ltr" dir="ltr">0 / 100,000 req</div>
               </div>
               <div class="usage-meter">
                 <div class="usage-meter-head">
-                  <span>Workers KV</span>
-                  <span id="usageKvPct" class="mono" style="color:#6ee7b7">0%</span>
+                  <span dir="ltr">Workers KV</span>
+                  <span id="usageKvPct" class="mono mono-ltr" dir="ltr" style="color:#6ee7b7">0%</span>
                 </div>
                 <div class="usage-bar-track"><div id="usageKvBar" class="usage-bar-fill" style="width:0%"></div></div>
                 <div id="usageKvMeta" class="muted-text" data-i18n="cf_usage_zero_kv">0% KV (بدون KV — معمارية D1 + DO)</div>
               </div>
               <div class="usage-meter">
                 <div class="usage-meter-head">
-                  <span>Cloudflare D1 Database</span>
-                  <span id="usageD1Pct" class="mono">0%</span>
+                  <span dir="ltr">Cloudflare D1 Database</span>
+                  <span id="usageD1Pct" class="mono mono-ltr" dir="ltr">0%</span>
                 </div>
                 <div class="usage-bar-track"><div id="usageD1Bar" class="usage-bar-fill" style="width:0%"></div></div>
-                <div id="usageD1Meta" class="muted-text mono">0 rows</div>
+                <div id="usageD1Meta" class="muted-text mono mono-ltr" dir="ltr">0 rows</div>
               </div>
             </div>
           </div>
@@ -742,14 +742,18 @@
               <button type="button" class="subtab-btn" data-content-tab="channels" data-i18n="tab_channels">القنوات المباشرة</button>
               <button type="button" class="subtab-btn" data-content-tab="vod" data-i18n="tab_vod">الأفلام والمسلسلات (VOD)</button>
             </div>
+          </div>
+
+          <div class="content-tools-card">
+            <label class="toggle-inline" style="font-size:0.8rem">
+              <input type="checkbox" id="chkReplaceOnImport" checked />
+              <span data-i18n="chk_replace_import">استبدال القنوات القديمة عند الاستيراد</span>
+            </label>
             <div class="inline-tools-row" style="margin:0">
-              <label class="toggle-inline" style="font-size:0.78rem">
-                <input type="checkbox" id="chkReplaceOnImport" checked />
-                <span data-i18n="chk_replace_import">استبدال القنوات القديمة عند الاستيراد</span>
-              </label>
               <input type="file" id="importJsonFileInput" accept="application/json,.json,.m3u,.m3u8,audio/x-mpegurl" hidden />
-              <button type="button" id="btnImportJson" class="btn btn-secondary btn-sm" data-i18n="btn_import_smart">استيراد JSON / M3U (تنظيف تلقائي)</button>
+              <button type="button" id="btnImportJson" class="btn btn-primary btn-sm" data-i18n="btn_import_smart">استيراد JSON / M3U (تنظيف تلقائي)</button>
               <button type="button" id="btnAutoOrganizeCatalog" class="btn btn-secondary btn-sm" data-i18n="btn_auto_organize">✨ تصنيف وترتيب تلقائي (1..2..3)</button>
+              <button type="button" id="btnBulkReplaceServer" class="btn btn-secondary btn-sm" data-i18n="btn_bulk_replace_server">🔄 استبدال خادم البث للكل</button>
               <button type="button" id="btnExportCatalog" class="btn btn-ghost btn-sm" data-i18n="btn_export_catalog">تصدير الكتالوج JSON</button>
             </div>
           </div>
@@ -1297,6 +1301,41 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost" data-close-modal="notificationModal" data-i18n="btn_cancel">إلغاء</button>
           <button type="submit" class="btn btn-primary" data-i18n="btn_send_notif">إرسال الإشعار الآن</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: BULK STREAM SERVER REPLACEMENT -->
+  <div id="bulkServerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 data-i18n="modal_bulk_server_title">استبدال خادم البث لكل القنوات</h3>
+        <button type="button" class="icon-btn" data-close-modal="bulkServerModal">✕</button>
+      </div>
+      <form id="bulkServerForm" class="modal-body">
+        <p class="helper-note" data-i18n="bulk_server_desc">
+          إذا توقف خادم البث الحالي أو غيّرت اشتراك Xtream، استبدل الرابط القديم بالجديد دفعة واحدة لكل القنوات.
+        </p>
+        <div class="field">
+          <label data-i18n="bulk_detected_hosts_label">الخوادم المكتشفة حالياً:</label>
+          <div id="bulkDetectedHosts" class="muted-text mono mono-ltr" dir="ltr" style="padding:8px 10px;background:var(--bg-input);border-radius:8px;border:1px solid var(--border-subtle);overflow-wrap:anywhere">—</div>
+        </div>
+        <div class="field">
+          <label for="bulkOldPrefixInput" data-i18n="bulk_old_prefix_label">الخادم / البادئة القديمة (مثال: http://old-host:8080)</label>
+          <input id="bulkOldPrefixInput" type="text" dir="ltr" class="mono-input" required placeholder="http://alfaiptv.live:8080" />
+        </div>
+        <div class="field">
+          <label for="bulkNewPrefixInput" data-i18n="bulk_new_prefix_label">الخادم / البادئة الجديدة (مثال: http://new-host:8080)</label>
+          <input id="bulkNewPrefixInput" type="url" dir="ltr" class="mono-input" required placeholder="http://new-server.com:8080" />
+        </div>
+        <label class="toggle-inline" style="margin-bottom:10px">
+          <input type="checkbox" id="bulkResetBrokenInput" checked />
+          <span data-i18n="bulk_reset_broken_label">إعادة تفعيل القنوات الموسومة كمعطّلة تلقائياً</span>
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="bulkServerModal" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" class="btn btn-primary" data-i18n="btn_apply_bulk_swap">تطبيق الاستبدال على كل القنوات</button>
         </div>
       </form>
     </div>
