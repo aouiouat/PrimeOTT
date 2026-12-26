@@ -224,7 +224,53 @@ object ProfileSettingsBinder {
         val tvEmail = rootView.findViewById<TextView>(R.id.tvProfileEmailOrUsername)
         val tvAvatarEmoji = rootView.findViewById<TextView>(R.id.tvUserProfileAvatarEmoji)
         val ivPhoto = rootView.findViewById<ImageView>(R.id.ivUserProfilePhoto)
-        val btnCreatePass = rootView.findViewById<View>(R.id.btnCreatePasswordForEmailAccount)
+        val tvAccountPassAlertPill = rootView.findViewById<TextView>(R.id.tvAccountPassAlertPill)
+        val tvSubAccountSecurity = rootView.findViewById<TextView>(R.id.tvSubAccountSecurity)
+        val cardSectionReyzoAi = rootView.findViewById<View>(R.id.cardSectionReyzoAi)
+        val tvSettingsAiQuotaBadge = rootView.findViewById<TextView>(R.id.tvSettingsAiQuotaBadge)
+        val tvProfileFooterVersion = rootView.findViewById<TextView>(R.id.tvProfileFooterVersion)
+
+        // Ensure floating bottom navigation bar never overlaps Logout on any phone / inset configuration
+        rootView.findViewById<View>(R.id.profileSettingsContent)?.let { contentCol ->
+            androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(rootView) { _, insets ->
+                val navBottom = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars()).bottom
+                contentCol.setPadding(
+                    contentCol.paddingLeft,
+                    contentCol.paddingTop,
+                    contentCol.paddingRight,
+                    dp(156) + navBottom
+                )
+                insets
+            }
+        }
+
+        // Attach Android TV D-Pad focus highlights across all OLED settings rows
+        listOf(
+            R.id.btnCopyFriendHandle,
+            R.id.btnEditProfileInfo,
+            R.id.tileQuickHistory,
+            R.id.tileQuickFriends,
+            R.id.cardSectionReyzoAi,
+            R.id.cardSectionPlayback,
+            R.id.cardSectionAudioNotif,
+            R.id.cardSectionDownloads,
+            R.id.cardSectionNotifPrefs,
+            R.id.cardSectionLanguageApp,
+            R.id.cardSectionFriends,
+            R.id.cardSectionAccount,
+            R.id.cardSectionTelegramChannel,
+            R.id.cardSectionSupport,
+            R.id.btnLogoutFromProfile
+        ).forEach { id ->
+            rootView.findViewById<View>(id)?.let { v ->
+                com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
+                    view = v,
+                    scaleOnFocus = 1.02f,
+                    cornerRadiusDp = 14f,
+                    makeFocusable = true
+                )
+            }
+        }
 
         val tvStatFav = rootView.findViewById<TextView>(R.id.tvStatFavCount)
         val tvStatHistory = rootView.findViewById<TextView>(R.id.tvStatHistoryCount)
@@ -337,7 +383,24 @@ object ProfileSettingsBinder {
             )
 
             val isGoogleNoPass = !isGuest && !hasPassword && email.contains("@") && !email.endsWith("@royaltv.local")
-            btnCreatePass?.visibility = if (isGoogleNoPass) View.VISIBLE else View.GONE
+            tvAccountPassAlertPill?.visibility = if (isGoogleNoPass) View.VISIBLE else View.GONE
+            tvSubAccountSecurity?.text = if (isGoogleNoPass) {
+                hostContext.getString(R.string.profile_create_pass_google)
+            } else {
+                hostContext.getString(R.string.profile_sec_account_sub)
+            }
+
+            // REYZO AI VIP shortcut visibility & live daily quota
+            cardSectionReyzoAi?.visibility = if (SessionManager.AI_ENABLED) View.VISIBLE else View.GONE
+            if (SessionManager.AI_ENABLED) {
+                tvSettingsAiQuotaBadge?.text = "${SessionManager.AI_DAILY_LIMIT}/${SessionManager.AI_DAILY_LIMIT}"
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                    val q = runCatching { com.primeott.app.data.repository.ReyzoAiRepository.fetchQuota(hostContext) }.getOrNull()
+                    if (q != null) {
+                        tvSettingsAiQuotaBadge?.text = "${q.remaining}/${q.limit}"
+                    }
+                }
+            }
 
             // Refresh live stats & setting subtitles
             tvStatFav?.text = "${SessionManager.getFavoriteIds(hostContext).size}"
@@ -404,9 +467,15 @@ object ProfileSettingsBinder {
 
             val lang = SessionManager.getLanguage(hostContext)
             tvSubLang?.text = when (lang) { "fr" -> "Français"; "en" -> "English"; else -> "العربية" }
-            tvSubSupport?.text = hostContext.getString(R.string.profile_version_label, com.primeott.app.BuildConfig.VERSION_NAME)
+            val vText = hostContext.getString(R.string.profile_version_label, com.primeott.app.BuildConfig.VERSION_NAME)
+            tvSubSupport?.text = vText
+            tvProfileFooterVersion?.text = vText
         }
         refreshProfileHeader()
+
+        cardSectionReyzoAi?.setOnClickListener {
+            hostContext.startActivity(com.primeott.app.presentation.ai.ReyzoAiActivity.createIntent(hostContext))
+        }
 
         // Copy @handle pill
         rootView.findViewById<View>(R.id.btnCopyFriendHandle)?.setOnClickListener {
@@ -473,8 +542,6 @@ object ProfileSettingsBinder {
             })
             sheet.show()
         }
-
-        btnCreatePass?.setOnClickListener { showCreateOrChangePasswordSheet(isCreatingFirstTime = true) }
 
         // Change Photo Sheet
         val openPhotoSheet = View.OnClickListener {
@@ -737,23 +804,45 @@ object ProfileSettingsBinder {
             sheet.show()
         }
 
-        // 1. Account & Security Sheet
+        // 1. Account & Security Sheet (with sleek inline Google password setup option when needed)
         rootView.findViewById<View>(R.id.cardSectionAccount)?.setOnClickListener {
             val acc = getCurrentAccountObject(prefs)
+            val isGuest = prefs.getBoolean("is_guest", false)
+            val email = acc?.optString("email")?.takeIf { it.isNotEmpty() }
+                ?: prefs.getString("current_email", "") ?: ""
             val hasPass = acc?.optBoolean("hasPassword", true) ?: true
+            val isGoogleNoPass = !isGuest && !hasPass && email.contains("@") && !email.endsWith("@royaltv.local")
+
             val (sheet, root) = createStyledSheet(hostContext)
-            addSheetHeader(root, hostContext.getString(R.string.profile_sec_account))
+            addSheetHeader(
+                root,
+                hostContext.getString(R.string.profile_sec_account),
+                if (email.isNotBlank() && !email.endsWith("@royaltv.local")) email else hostContext.getString(R.string.profile_sec_account_sub)
+            )
+            if (isGoogleNoPass) {
+                root.addView(
+                    makeSheetOption(
+                        label = "🔐  ${hostContext.getString(R.string.profile_create_pass_google)}",
+                        isActive = true
+                    ) {
+                        sheet.dismiss()
+                        showCreateOrChangePasswordSheet(isCreatingFirstTime = true)
+                    }
+                )
+            }
             root.addView(makeSheetOption(hostContext.getString(R.string.profile_edit_display_name)) { sheet.dismiss(); openEditDisplayNameSheet() })
             root.addView(makeSheetOption(hostContext.getString(R.string.profile_edit_username)) { sheet.dismiss(); openEditUsernameSheet() })
             root.addView(makeSheetOption(hostContext.getString(R.string.profile_avatar_title)) { sheet.dismiss(); openPhotoSheet.onClick(it) })
-            root.addView(
-                makeSheetOption(
-                    hostContext.getString(if (hasPass) R.string.profile_pass_change_title else R.string.profile_pass_set_title)
-                ) {
-                    sheet.dismiss()
-                    showCreateOrChangePasswordSheet(isCreatingFirstTime = !hasPass)
-                }
-            )
+            if (!isGoogleNoPass) {
+                root.addView(
+                    makeSheetOption(
+                        hostContext.getString(if (hasPass) R.string.profile_pass_change_title else R.string.profile_pass_set_title)
+                    ) {
+                        sheet.dismiss()
+                        showCreateOrChangePasswordSheet(isCreatingFirstTime = !hasPass)
+                    }
+                )
+            }
             sheet.show()
         }
 

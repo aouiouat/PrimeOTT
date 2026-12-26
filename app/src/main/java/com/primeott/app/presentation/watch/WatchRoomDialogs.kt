@@ -1063,6 +1063,7 @@ class WatchRoomDialogs(
         onChatLockChanged: (Boolean) -> Unit = {},
         onPrivacyChanged: (Boolean, String) -> Unit = { _, _ -> },
         onExtendTime: () -> Unit,
+        onLeaveRoom: () -> Unit = {},
         onCloseRoom: () -> Unit
     ) {
         val (sheet, root) = createStyledSheet()
@@ -1137,11 +1138,35 @@ class WatchRoomDialogs(
             onExtendTime()
         })
 
+        root.addView(makeSecondaryButton(hostContext.getString(R.string.wt_menu_leave)) {
+            sheet.dismiss()
+            onLeaveRoom()
+        })
+
         root.addView(makePrimaryButton(hostContext.getString(R.string.wt_host_close_forever)) {
             sheet.dismiss()
             onCloseRoom()
         })
 
+        sheet.show()
+    }
+
+    fun showGuestRoomSettingsSheet(
+        room: WatchRoomModel,
+        statsSummary: String,
+        onOpenParticipants: () -> Unit,
+        onLeaveRoom: () -> Unit
+    ) {
+        val (sheet, root) = createStyledSheet()
+        root.addView(makeSheetTitle(hostContext.getString(R.string.wt_menu_settings), statsSummary))
+        root.addView(makeSecondaryButton(hostContext.getString(R.string.wt_participants_title, room.onlineCount)) {
+            sheet.dismiss()
+            onOpenParticipants()
+        })
+        root.addView(makePrimaryButton(hostContext.getString(R.string.wt_menu_leave)) {
+            sheet.dismiss()
+            onLeaveRoom()
+        })
         sheet.show()
     }
 

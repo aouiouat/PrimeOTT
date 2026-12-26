@@ -800,16 +800,16 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Three-Dots Room Menu Button -->
+            <!-- Top-Right Room Settings Gear Button -->
             <ImageButton
                 android:id="@+id/btnRoomMoreMenu"
                 android:layout_width="38dp"
                 android:layout_height="38dp"
                 android:background="@drawable/wt_bg_circle_glass"
-                android:contentDescription="القائمة"
+                android:contentDescription="@string/wt_menu_settings"
                 android:padding="9dp"
                 android:scaleType="centerInside"
-                android:src="@drawable/ic_wt_more_vert"
+                android:src="@drawable/ic_wt_settings"
                 app:tint="#FFFFFF" />
         </LinearLayout>
 
@@ -843,7 +843,7 @@
                 android:focusable="false" />
         </FrameLayout>
 
-        <!-- 3. Under Video: Movie Title + Live Indicator -->
+        <!-- 3. Under Video: Title + Status Badge below | 4 Live-TV-Style Circular Quick Actions -->
         <LinearLayout
             android:id="@+id/roomInfoRow"
             android:layout_width="match_parent"
@@ -857,6 +857,7 @@
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
@@ -869,60 +870,123 @@
                     android:singleLine="true"
                     android:text="@string/wt_choose_media_prompt"
                     android:textColor="#FFFFFF"
-                    android:textSize="14sp"
+                    android:textSize="13.5sp"
                     android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/tvVoiceSpeakingIndicator"
+                <!-- Status Pill moved cleanly underneath the title beside voice status -->
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
-                    android:ellipsize="end"
-                    android:fontFamily="@font/product_sans_egular"
-                    android:singleLine="true"
-                    android:text="@string/wt_voice_ready"
-                    android:textColor="#8D99AE"
-                    android:textSize="11sp" />
+                    android:layout_marginTop="4dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:id="@+id/btnParticipantsPill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="20dp"
+                        android:layout_marginEnd="7dp"
+                        android:background="@drawable/wt_bg_live_pill"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="7dp">
+
+                        <View
+                            android:id="@+id/vRoomLiveDot"
+                            android:layout_width="5dp"
+                            android:layout_height="5dp"
+                            android:layout_marginEnd="4dp"
+                            android:background="@drawable/wt_bg_live_dot" />
+
+                        <TextView
+                            android:id="@+id/tvRoomStatusBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/product_sans_bold"
+                            android:text="@string/wt_room_live"
+                            android:textColor="#FF4D57"
+                            android:textSize="9.5sp" />
+
+                        <TextView
+                            android:id="@+id/tvOnlineCountBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:fontFamily="@font/product_sans_bold"
+                            android:text="1"
+                            android:textColor="#FFFFFF"
+                            android:textSize="9.5sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvVoiceSpeakingIndicator"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:fontFamily="@font/product_sans_egular"
+                        android:singleLine="true"
+                        android:text="@string/wt_voice_ready"
+                        android:textColor="#8D99AE"
+                        android:textSize="10.5sp" />
+                </LinearLayout>
             </LinearLayout>
 
-            <!-- Live Pill -->
+            <!-- 4 Circular Glass Quick Action Buttons (Sound • Sync • Change Movie • Share) -->
             <LinearLayout
-                android:id="@+id/btnParticipantsPill"
                 android:layout_width="wrap_content"
-                android:layout_height="26dp"
-                android:layout_marginStart="8dp"
-                android:background="@drawable/wt_bg_live_pill"
-                android:clickable="true"
-                android:focusable="true"
+                android:layout_height="wrap_content"
                 android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingHorizontal="10dp">
+                android:orientation="horizontal">
 
-                <View
-                    android:id="@+id/vRoomLiveDot"
-                    android:layout_width="7dp"
-                    android:layout_height="7dp"
-                    android:layout_marginEnd="5dp"
-                    android:background="@drawable/wt_bg_live_dot" />
+                <ImageButton
+                    android:id="@+id/btnToggleSpeaker"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/wt_bg_circle_glass"
+                    android:contentDescription="@string/wt_menu_sound"
+                    android:padding="7dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_wt_speaker_on"
+                    app:tint="#FFFFFF" />
 
-                <TextView
-                    android:id="@+id/tvRoomStatusBadge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="@font/product_sans_bold"
-                    android:text="@string/wt_room_live"
-                    android:textColor="#FF4D57"
-                    android:textSize="11sp" />
+                <ImageButton
+                    android:id="@+id/btnForceSyncNow"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/wt_bg_circle_glass"
+                    android:contentDescription="@string/wt_menu_sync"
+                    android:padding="7dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_wt_sync"
+                    app:tint="#FFFFFF" />
 
-                <TextView
-                    android:id="@+id/tvOnlineCountBadge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="5dp"
-                    android:fontFamily="@font/product_sans_bold"
-                    android:text="1"
-                    android:textColor="#FFFFFF"
-                    android:textSize="11sp" />
+                <ImageButton
+                    android:id="@+id/btnOpenMediaPicker"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/wt_bg_circle_glass"
+                    android:contentDescription="@string/wt_menu_change_movie"
+                    android:padding="7dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_wt_movie"
+                    app:tint="#FFFFFF" />
+
+                <ImageButton
+                    android:id="@+id/btnInviteShare"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:background="@drawable/wt_bg_circle_glass"
+                    android:contentDescription="@string/wt_menu_share"
+                    android:padding="7dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_wt_share"
+                    app:tint="#FFFFFF" />
             </LinearLayout>
         </LinearLayout>
 
@@ -952,11 +1016,7 @@
             android:layout_height="0dp"
             android:visibility="gone">
             <TextView android:id="@+id/tvRoomHostSubtitle" android:layout_width="wrap_content" android:layout_height="wrap_content" />
-            <ImageButton android:id="@+id/btnToggleSpeaker" android:layout_width="1dp" android:layout_height="1dp" />
-            <ImageButton android:id="@+id/btnOpenMediaPicker" android:layout_width="1dp" android:layout_height="1dp" />
-            <ImageButton android:id="@+id/btnForceSyncNow" android:layout_width="1dp" android:layout_height="1dp" />
             <ImageButton android:id="@+id/btnInviteFriends" android:layout_width="1dp" android:layout_height="1dp" />
-            <ImageButton android:id="@+id/btnInviteShare" android:layout_width="1dp" android:layout_height="1dp" />
             <ImageButton android:id="@+id/btnHostControlsOpen" android:layout_width="1dp" android:layout_height="1dp" />
         </LinearLayout>
 

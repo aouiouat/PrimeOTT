@@ -1699,6 +1699,7 @@ class WatchTogetherController(
                     room.expiresAt += 3600_000L
                     appendSystemChat(hostContext.getString(R.string.wt_room_extended))
                 },
+                onLeaveRoom = { confirmLeaveRoom() },
                 onCloseRoom = { leaveCurrentRoom(closePermanently = true) }
             )
         }
@@ -1714,8 +1715,8 @@ class WatchTogetherController(
                 syncClient.performCloudflareRoomSync(
                     room = room,
                     isHost = false,
-                    isPlaying = playerEngine.isPlaying(),
-                    currentPosMs = playerEngine.player?.currentPosition ?: 0L,
+                    isPlaying = if (isUsingLiveVlcEngine) liveTvPlayerEngine.isPlaying() else playerEngine.isPlaying(),
+                    currentPosMs = if (isUsingLiveVlcEngine) 0L else (playerEngine.player?.currentPosition ?: 0L),
                     lastSyncedMessageId = lastSyncedMessageId,
                     isMicMuted = voiceChatManager?.isMuted() ?: true
                 )
@@ -1731,24 +1732,48 @@ class WatchTogetherController(
             updateSpeakerButtonUI(newMuted)
         }
 
+        // Top-right Settings gear opens Room Settings directly (with Leave Room)
         rootView.findViewById<View>(R.id.btnRoomMoreMenu)?.setOnClickListener {
             val room = currentRoom ?: return@setOnClickListener
-            val isSpeakerOn = !(voiceChatManager?.isSpeakerMuted() ?: false)
-            dialogsManager.showRoomMoreMenuSheet(
-                isSpeakerOn = isSpeakerOn,
-                onToggleSound = { btnToggleSpeaker.performClick() },
-                onSync = { rootView.findViewById<View>(R.id.btnForceSyncNow)?.performClick() },
-                onChangeMovie = { openMediaPickerSheet() },
-                onShare = { copyInviteCodeAndLink(shareSheet = true) },
-                onSettings = {
-                    if (room.hostId == localUserId) {
-                        btnHostControlsOpen.performClick()
-                    } else {
-                        rootView.findViewById<View>(R.id.btnParticipantsPill)?.performClick()
-                    }
-                },
-                onLeaveRoom = { confirmLeaveRoom() }
-            )
+            if (room.hostId == localUserId) {
+                btnHostControlsOpen.performClick()
+            } else {
+                val wsState = hostContext.getString(
+                    if (syncClient.isWebSocketConnected) R.string.wt_conn_realtime else R.string.wt_conn_fallback
+                )
+                val summary = hostContext.getString(
+                    R.string.wt_host_stats_summary,
+                    room.roomCode,
+                    participantsMap.size,
+                    statTotalMessages,
+                    wsState
+                )
+                dialogsManager.showGuestRoomSettingsSheet(
+                    room = room,
+                    statsSummary = summary,
+                    onOpenParticipants = { rootView.findViewById<View>(R.id.btnParticipantsPill)?.performClick() },
+                    onLeaveRoom = { confirmLeaveRoom() }
+                )
+            }
+        }
+
+        // Android TV D-Pad focus highlights on top Settings gear & 4 circular quick actions
+        listOf(
+            R.id.btnLeaveRoom,
+            R.id.btnRoomMoreMenu,
+            R.id.btnToggleSpeaker,
+            R.id.btnForceSyncNow,
+            R.id.btnOpenMediaPicker,
+            R.id.btnInviteShare
+        ).forEach { btnId ->
+            rootView.findViewById<View>(btnId)?.let { v ->
+                com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
+                    view = v,
+                    scaleOnFocus = 1.12f,
+                    cornerRadiusDp = 19f,
+                    makeFocusable = true
+                )
+            }
         }
 
         rootView.findViewById<View>(R.id.btnToggleEmojiStrip).setOnClickListener {

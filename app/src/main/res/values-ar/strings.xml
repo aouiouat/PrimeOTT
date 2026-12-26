@@ -592,4 +592,13 @@
     <string name="ai_more_picks">✨ اقترح المزيد</string>
     <string name="ai_more_picks_prompt">اقترح لي 3 خيارات أخرى مختلفة بنفس المستوى الرائع</string>
     <string name="ai_copied">تم النسخ ✓</string>
+    <string name="settings_cat_preferences">التفضيلات والمشاهدة</string>
+    <string name="settings_cat_account_social">الحساب والاجتماعي</string>
+    <string name="settings_cat_support">الدعم والمعلومات</string>
+    <string name="settings_google_pass_badge">تأمين</string>
+    <string name="settings_ai_card_sub">اسأل بالدارجة أو العربية أو الفرنسية لاكتشاف الأفلام والقنوات</string>
+    <string name="ai_voice_hint">تحدّث الآن لـ REYZO AI…</string>
+    <string name="ai_voice_unavailable">البحث الصوتي غير متاح على هذا الجهاز</string>
+    <string name="ai_more_thriller">🔥 أكثر تشويقاً</string>
+    <string name="ai_more_thriller_prompt">اقترح لي 3 أفلام أكثر تشويقاً وإثارة بنهاية مفاجئة</string>
 </resources>

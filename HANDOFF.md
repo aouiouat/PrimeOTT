@@ -617,6 +617,22 @@
 
 ---
 
+## REYZO v3.4.3 (`versionCode = 42`) — OLED Modern 3-Card Account & Settings, WatchRoom 4 Quick Circles + Settings Gear & REYZO AI Voice Input COMPLETED ✅
+- **Current Version:** `v3.4.3` (`versionCode = 42`) — Signed with original key via GitHub Actions (`SHA-1: 7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73`)
+- **Direct APK Link:** `https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/download/v3.4.3/REYZO-v3.4.3.apk`
+- [x] **1. إعادة تصميم شاشة الحساب والإعدادات (`fragment_profile_settings.xml`, `ProfileSettingsActivity.kt`):**
+  - الإبقاء على بطاقة البروفايل العلوية الأنيقة وشريط الإحصائيات النحيف (`Favoris | Historique | Amis`) مع إزالة الزر الأحمر الضخم (`Définir un mot de passe Google`) ونقله كشارة تنبيه وخيار مدمج داخل **`Compte et sécurité`**.
+  - دمج كل الإعدادات في **3 بطاقات OLED رئيسية فقط** (`Préférences` • `Compte & Social` • `Support`) بأيقونات موحّدة بأسلوب REYZO OLED (دوائر داكنة + أيقونات فضية/بيضاء ولمسة قرمزية خفيفة).
+  - إضافة بطاقة اختصار متوهجة مدمجة لـ **`✦ REYZO AI`** تعرض الحصة المتبقية يومياً، وتصغير زر `Déconnexion` مع إضافة هامش سفلي ديناميكي (`156dp + navBars`) يمنع تداخل شريط التنقل العائم نهائياً، مع دعم D-Pad الكامل لـ Android TV.
+- [x] **2. إعادة ترتيب خيارات الغرفة في المشاهدة الجماعية (`activity_watch_room.xml`, `WatchRoomActivity.kt`, `WatchRoomDialogs.kt`):**
+  - إضافة 4 أزرار دائرية زجاجية سريعة بجانب عنوان الفيلم/القناة (بنفس تصميم `Live TV`): **الصوت (`Son`)** • **المزامنة (`Synchroniser`)** • **تغيير الفيلم/القناة (`Changer le film`)** • **المشاركة (`Partager`)**.
+  - نقل شارة الحالة (`EN PAUSE 1` / `LIVE 1`) أسفل اسم المحتوى مباشرة حتى لا تزاحم الأيقونات الأربعة.
+  - تحويل زر الـ 3 نقاط في الرأس العلوي إلى أيقونة **الترس/الإعدادات (`ic_wt_settings`)** لفتح إعدادات الغرفة مباشرة (مع زر `Quitter le salon` للمضيف والضيف) مع الحفاظ الكامل على `KeyboardInsetsHelper`.
+- [x] **3. ترقيات إضافية لـ `✦ REYZO AI` (`ReyzoAiActivity.kt`):**
+  - إضافة زر **الإدخال الصوتي (`🎤`)** داخل شريط الكتابة (عربي/دارجة/فرنسي/إنجليزي) + حركة ظهور سلسة للردود الجديدة + شريحتي متابعة سريعتين (`✨ اقترح المزيد` و`🔥 أكثر تشويقاً`).
+
+---
+
 ## Automated Official-Key APK Signing & Release CI/CD (GitHub Actions) COMPLETED ✅
 - **Workflow File:** `.github/workflows/release-apk.yml` (**Build & Publish Signed REYZO APK**)
 - **Verified Original Keystore SHA-1 Gate:** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73` (الـ workflow يتحقق تلقائياً عبر `apksigner` ويفشل فوراً إذا لم تطابق البصمة المفتاح الأصلي).

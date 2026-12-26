@@ -592,4 +592,13 @@
     <string name="ai_more_picks">✨ More Picks</string>
     <string name="ai_more_picks_prompt">Suggest 3 more great, different picks with a similar vibe</string>
     <string name="ai_copied">Copied ✓</string>
+    <string name="settings_cat_preferences">Preferences</string>
+    <string name="settings_cat_account_social">Account &amp; Social</string>
+    <string name="settings_cat_support">Support</string>
+    <string name="settings_google_pass_badge">Secure</string>
+    <string name="settings_ai_card_sub">Ask for movies, series or live channels anytime</string>
+    <string name="ai_voice_hint">Speak now to REYZO AI…</string>
+    <string name="ai_voice_unavailable">Voice input is not available on this device</string>
+    <string name="ai_more_thriller">🔥 More Thrilling</string>
+    <string name="ai_more_thriller_prompt">Suggest 3 even more thrilling movies with a jaw-dropping twist</string>
 </resources>

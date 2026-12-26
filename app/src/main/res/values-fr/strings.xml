@@ -592,4 +592,13 @@
     <string name="ai_more_picks">✨ Plus de choix</string>
     <string name="ai_more_picks_prompt">Propose-moi 3 autres super films différents dans la même ambiance</string>
     <string name="ai_copied">Copié ✓</string>
+    <string name="settings_cat_preferences">Préférences</string>
+    <string name="settings_cat_account_social">Compte &amp; Social</string>
+    <string name="settings_cat_support">Support</string>
+    <string name="settings_google_pass_badge">À sécuriser</string>
+    <string name="settings_ai_card_sub">Demandez des films, séries ou chaînes en direct</string>
+    <string name="ai_voice_hint">Parlez maintenant à REYZO AI…</string>
+    <string name="ai_voice_unavailable">La saisie vocale n\'est pas disponible sur cet appareil</string>
+    <string name="ai_more_thriller">🔥 Plus intense</string>
+    <string name="ai_more_thriller_prompt">Propose-moi 3 films encore plus intenses avec un gros twist</string>
 </resources>

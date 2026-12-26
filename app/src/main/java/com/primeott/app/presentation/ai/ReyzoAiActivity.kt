@@ -83,8 +83,28 @@ class ReyzoAiActivity : AppCompatActivity() {
 
     private val entries = mutableListOf<ChatEntry>()
     private val historyTurns = mutableListOf<AiChatTurn>()
+    private val animatedEntryIds = HashSet<Long>()
     private var isSending = false
     private var currentMode = "chat"
+
+    private val voiceInputLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        if (res.resultCode == android.app.Activity.RESULT_OK) {
+            val spoken = res.data
+                ?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+                .orEmpty()
+            if (spoken.isNotEmpty()) {
+                val activeMode = currentMode
+                currentMode = "chat"
+                etPrompt.hint = getString(R.string.ai_input_hint)
+                tvModeBadge.visibility = View.GONE
+                sendUserPrompt(spoken, activeMode)
+            }
+        }
+    }
 
     private lateinit var rvChat: RecyclerView
     private lateinit var chatAdapter: AiChatAdapter
@@ -98,6 +118,22 @@ class ReyzoAiActivity : AppCompatActivity() {
     private var rootViewRef: View? = null
     private var fontBold: Typeface? = null
     private var fontReg: Typeface? = null
+
+    private fun launchVoicePrompt() {
+        val langTag = when (SessionManager.getLanguage(this)) {
+            "ar" -> "ar-DZ"
+            "fr" -> "fr-FR"
+            else -> "en-US"
+        }
+        val intent = Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, langTag)
+            putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, getString(R.string.ai_voice_hint))
+        }
+        runCatching { voiceInputLauncher.launch(intent) }.onFailure {
+            Toast.makeText(this, getString(R.string.ai_voice_unavailable), Toast.LENGTH_SHORT).show()
+        }
+    }
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LocaleHelper.applyLocale(newBase))
@@ -401,6 +437,19 @@ class ReyzoAiActivity : AppCompatActivity() {
             }
         }
         composerInner.addView(etPrompt)
+
+        val btnVoiceMic = ImageView(this).apply {
+            setImageResource(R.drawable.ic_wt_mic_on)
+            setColorFilter(Color.parseColor("#CBD5E1"))
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(9), dp(9), dp(9), dp(9))
+            setBackgroundResource(R.drawable.wt_bg_circle_glass)
+            contentDescription = getString(R.string.ai_voice_hint)
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(6) }
+            DeviceDisplayUtils.attachTvFocusEffect(this, 1.07f, 19f, true)
+            setOnClickListener { launchVoicePrompt() }
+        }
+        composerInner.addView(btnVoiceMic)
 
         btnSend = TextView(this).apply {
             text = "✦"
@@ -936,29 +985,50 @@ class ReyzoAiActivity : AppCompatActivity() {
                 box.addView(buildLiveChannelCardView(ch))
             }
 
-            // Quick "More Picks" follow-up chip after the latest assistant reply with recommendations
+            // Dual smart follow-up chips after the latest assistant reply with recommendations
             if (position == entries.lastIndex && item.recommendations.isNotEmpty()) {
-                val followUpChip = TextView(this@ReyzoAiActivity).apply {
-                    text = getString(R.string.ai_more_picks)
-                    setTextColor(Color.parseColor("#E9D5FF"))
-                    textSize = 12f
-                    typeface = fontBold ?: Typeface.DEFAULT_BOLD
-                    background = GradientDrawable().apply {
-                        setColor(Color.parseColor("#2A9333EA"))
-                        cornerRadius = dpF(999f)
-                        setStroke(dp(1), Color.parseColor("#66C084FC"))
-                    }
-                    setPadding(dp(14), dp(7), dp(14), dp(7))
+                val followRow = LinearLayout(this@ReyzoAiActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
                     layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { topMargin = dp(2) }
-                    DeviceDisplayUtils.attachTvFocusEffect(this, 1.05f, 18f, true)
-                    setOnClickListener {
-                        sendUserPrompt(getString(R.string.ai_more_picks_prompt), "chat")
+                }
+                fun makeFollowChip(labelRes: Int, promptRes: Int, accentBg: String, accentStroke: String, textColor: String): TextView {
+                    return TextView(this@ReyzoAiActivity).apply {
+                        text = getString(labelRes)
+                        setTextColor(Color.parseColor(textColor))
+                        textSize = 12f
+                        typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                        background = GradientDrawable().apply {
+                            setColor(Color.parseColor(accentBg))
+                            cornerRadius = dpF(999f)
+                            setStroke(dp(1), Color.parseColor(accentStroke))
+                        }
+                        setPadding(dp(14), dp(7), dp(14), dp(7))
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { marginEnd = dp(8) }
+                        DeviceDisplayUtils.attachTvFocusEffect(this, 1.05f, 18f, true)
+                        setOnClickListener { sendUserPrompt(getString(promptRes), "chat") }
                     }
                 }
-                box.addView(followUpChip)
+                followRow.addView(makeFollowChip(R.string.ai_more_picks, R.string.ai_more_picks_prompt, "#2A9333EA", "#66C084FC", "#E9D5FF"))
+                followRow.addView(makeFollowChip(R.string.ai_more_thriller, R.string.ai_more_thriller_prompt, "#2AE50914", "#66FF4D57", "#FECACA"))
+                box.addView(followRow)
+            }
+
+            // Smooth one-shot fade + slide-up entrance animation for newly arrived AI replies
+            if (animatedEntryIds.add(item.id)) {
+                box.alpha = 0f
+                box.translationY = dpF(12f)
+                box.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setDuration(260L)
+                    .setInterpolator(AccelerateDecelerateInterpolator())
+                    .start()
             }
         }
 
