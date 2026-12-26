@@ -15,7 +15,7 @@ add_library(
 )
 
 target_include_directories(reyzopatch PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/bzip2)
-target_compile_definitions(reyzopatch PRIVATE _FILE_OFFSET_BITS=64 BZ_NO_STDIO=0)
+target_compile_definitions(reyzopatch PRIVATE _FILE_OFFSET_BITS=64)
 target_compile_options(reyzopatch PRIVATE -O2)
 
 find_library(log-lib log)
