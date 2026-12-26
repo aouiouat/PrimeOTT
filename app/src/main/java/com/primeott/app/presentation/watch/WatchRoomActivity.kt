@@ -175,10 +175,12 @@ class WatchTogetherController(
     }
 
     private var isGuestLocked = false
+    private var hasLiveVlcFirstFrame = false
     private val knownFriendHandles = mutableSetOf<String>()
     private val sentFriendRequestHandles = mutableSetOf<String>()
 
     fun init() {
+        rootView.layoutDirection = com.primeott.app.presentation.common.LocaleHelper.layoutDirection(hostContext)
         initIdentityAndPreferences()
         bindViews()
         applyBottomSpacing()
@@ -544,14 +546,20 @@ class WatchTogetherController(
             onFirstFrameRendered = {
                 mainHandler.post {
                     if (!isUsingLiveVlcEngine) return@post
+                    hasLiveVlcFirstFrame = true
                     reconnectOverlay.hide()
+                    val room = currentRoom
+                    if (room != null) {
+                        room.isPlaying = true
+                        room.status = "LIVE"
+                        updateRoomHeaderAndPermissionsUI()
+                    }
                     if (this::playerUI.isInitialized) {
                         playerUI.setBuffering(false)
                         playerUI.syncActiveVideoSurface()
-                        playerUI.updatePlayPauseIcon(liveTvPlayerEngine.isPlaying())
+                        playerUI.updatePlayPauseIcon(true)
                         playerUI.scheduleAutoHideControls()
                     }
-                    val room = currentRoom
                     if (room != null && room.hostId == localUserId) {
                         triggerPlaybackSyncBroadcast()
                     }
@@ -883,9 +891,20 @@ class WatchTogetherController(
 
     private fun applySmartPlaybackDriftCorrection(targetPosMs: Long, isPlaying: Boolean) {
         if (isUsingLiveVlcEngine) {
-            if (liveTvPlayerEngine.isPlaying() != isPlaying) {
-                if (isPlaying) liveTvPlayerEngine.resume() else liveTvPlayerEngine.pause()
-                playerUI.updatePlayPauseIcon(isPlaying)
+            if (!hasLiveVlcFirstFrame) {
+                // Never pause an IPTV live stream while it is still connecting/buffering its initial frame!
+                if (isPlaying && liveTvPlayerEngine.isUserPaused()) {
+                    liveTvPlayerEngine.resume()
+                    playerUI.updatePlayPauseIcon(true)
+                }
+                return
+            }
+            if (!isPlaying && liveTvPlayerEngine.isPlaying()) {
+                liveTvPlayerEngine.pause()
+                playerUI.updatePlayPauseIcon(false)
+            } else if (isPlaying && !liveTvPlayerEngine.isPlaying()) {
+                liveTvPlayerEngine.resume()
+                playerUI.updatePlayPauseIcon(true)
             }
             return
         }
@@ -1375,8 +1394,10 @@ class WatchTogetherController(
         playerUI.showControlsWithFade()
 
         val isLiveStream = currentRoom?.isMovie == false
+        playerUI.applyMediaModeUI(isLiveStream)
         if (isLiveStream) {
             isUsingLiveVlcEngine = true
+            hasLiveVlcFirstFrame = false
             playerEngine.pauseAndReleaseSocket()
             watchPlayerView.visibility = View.GONE
             watchVlcLayout.visibility = View.VISIBLE
@@ -1412,6 +1433,7 @@ class WatchTogetherController(
         }
 
         isUsingLiveVlcEngine = false
+        hasLiveVlcFirstFrame = false
         liveTvPlayerEngine.pauseAndReleaseSocket()
         watchVlcLayout.visibility = View.GONE
         watchPlayerView.visibility = View.VISIBLE
@@ -1557,17 +1579,27 @@ class WatchTogetherController(
 
     private fun toggleSyncPlayPauseAction() {
         val room = currentRoom ?: return
-        if (room.hostId != localUserId) {
-            Toast.makeText(hostContext, hostContext.getString(R.string.wt_host_only_playback), Toast.LENGTH_SHORT).show()
-            return
-        }
+        val isHost = room.hostId == localUserId
         if (isUsingLiveVlcEngine) {
+            if (!isHost) {
+                // Viewers can locally pause/resume or unfreeze their own Live TV stream without blocking!
+                if (liveTvPlayerEngine.isPlaying()) {
+                    liveTvPlayerEngine.pause()
+                    playerUI.updatePlayPauseIcon(false)
+                } else {
+                    playerUI.setBuffering(true)
+                    liveTvPlayerEngine.resume()
+                    playerUI.updatePlayPauseIcon(true)
+                }
+                return
+            }
             if (liveTvPlayerEngine.isPlaying()) {
                 liveTvPlayerEngine.pause()
                 room.isPlaying = false
                 room.status = "PAUSED"
                 playerUI.updatePlayPauseIcon(false)
             } else {
+                playerUI.setBuffering(true)
                 liveTvPlayerEngine.resume()
                 room.isPlaying = true
                 room.status = "LIVE"
@@ -1576,6 +1608,10 @@ class WatchTogetherController(
             room.playbackPositionMs = 0L
             triggerPlaybackSyncBroadcast()
             updateRoomHeaderAndPermissionsUI()
+            return
+        }
+        if (!isHost) {
+            Toast.makeText(hostContext, hostContext.getString(R.string.wt_host_only_playback), Toast.LENGTH_SHORT).show()
             return
         }
         val exo = playerEngine.player ?: return

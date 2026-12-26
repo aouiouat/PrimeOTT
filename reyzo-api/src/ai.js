@@ -532,22 +532,27 @@ export async function handleAiRoutes(request, env, url, path, helpers) {
         }
       }
 
-      // Build smart prompt tailored to mode
+      // Build smart multilingual prompt tailored to mode (auto-matches the user's own language regardless of app UI language!)
       const recCount = mode === "party" ? 3 : (mode === "for_you" ? 6 : 4);
-      const systemPrompt = `You are REYZO AI, the smart cinema & live TV assistant inside the REYZO streaming app.
-You understand Arabic, Algerian Darija (الدارجة الجزائرية), French, and English fluently.
+      const hasFreeText = message.length > 0 && mode !== "for_you";
+      const languageRule = hasFreeText
+        ? `CRITICAL MULTILINGUAL RULE: Automatically detect the EXACT language and dialect of the user's message — you fluently understand ALL world languages and dialects including Algerian Darija (الدارجة الجزائرية), Maghrebi Arabizi (e.g. "3tini film chbab", "wach netfarrej"), Modern Standard Arabic, French, English, Spanish, Turkish, German, Italian, Portuguese, Amazigh/Tamazight, etc., EVEN IF the user mixes languages (e.g. Darija + French). ALWAYS write "reply" and every "reason" in the EXACT same language/dialect the user spoke or wrote — NEVER force the app UI language if the user spoke another language! Only fall back to ${langName(lang)} if the user's language is completely ambiguous.`
+        : `Language for "reply" and "reason": ${langName(lang)}.`;
+
+      const systemPrompt = `You are REYZO AI, the smart multilingual cinema & live TV assistant inside the REYZO streaming app.
+You understand EVERY spoken and written human language, including Algerian Darija, Arabizi (Latin-script Arabic with numbers like 3/7/9), Arabic, French, English, Spanish, Turkish, German, Italian, and mixed Franco-Arabic speech effortlessly.
 ALWAYS respond with STRICT valid JSON ONLY (no markdown outside JSON, no extra commentary).
-Language for "reply" and "reason": ${langName(lang)}.
+${languageRule}
 
 Required JSON schema:
 {
-  "reply": "Short, warm, engaging 1-2 sentence response in the target language.",
+  "reply": "Short, warm, engaging 1-2 sentence response in the user's detected language/dialect.",
   "recommendations": [
     {
       "title": "Exact official English or original title for TMDB search (e.g. Inception, Breaking Bad)",
       "media_type": "movie" or "tv",
       "year": "YYYY",
-      "reason": "One punchy line in target language explaining why it matches"
+      "reason": "One punchy line in the user's detected language/dialect explaining why it matches"
     }
   ],
   "channel_keywords": ["optional keywords if user asks for Live TV / sports / news channels, e.g. bein, sport, mbc; otherwise []"]
@@ -779,12 +784,12 @@ Return exactly 3 real, well-known similar titles released <= 2025.`;
       }
 
       let transcript = "";
-      // Primary: Whisper Large v3 Turbo (fast, multilingual AR/Darija/FR/EN, takes base64 directly)
+      // Primary: Whisper Large v3 Turbo with AUTOMATIC language detection (understands ALL 99+ languages:
+      // Arabic, Algerian Darija, French, English, Spanish, Turkish, mixed code-switching — never locked to app UI language!)
       try {
         const res = await env.AI.run("@cf/openai/whisper-large-v3-turbo", {
           audio: audioBase64,
-          task: "transcribe",
-          language: lang
+          task: "transcribe"
         });
         transcript = (res?.text || "").toString().trim();
       } catch (_) {}

@@ -91,6 +91,9 @@ class WatchRoomPlayerUI(
     lateinit var tvAppElapsed: TextView
     lateinit var sbAppRedSeekBar: SeekBar
     lateinit var tvAppDuration: TextView
+    lateinit var tvAppLiveBadge: TextView
+    lateinit var vAppLiveSpacer: View
+    lateinit var btnAppLiveReload: ImageView
     lateinit var btnAppSizeToggle: TextView
     lateinit var btnAppFullscreenToggle: ImageView
     private var tvSizeHud: TextView? = null
@@ -353,6 +356,46 @@ class WatchRoomPlayerUI(
         }
         bottomSeekRow.addView(tvAppDuration)
 
+        // Live TV mode controls (shown only on Live TV channels inside Watch Room)
+        tvAppLiveBadge = TextView(hostContext).apply {
+            text = "● LIVE"
+            setTextColor(Color.parseColor("#FF5C66"))
+            textSize = 10.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            setBackgroundResource(R.drawable.wt_bg_live_pill)
+            setPadding(dp(9), dp(3), dp(9), dp(3))
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(8) }
+        }
+        bottomSeekRow.addView(tvAppLiveBadge)
+
+        vAppLiveSpacer = View(hostContext).apply {
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+        }
+        bottomSeekRow.addView(vAppLiveSpacer)
+
+        btnAppLiveReload = ImageView(hostContext).apply {
+            setImageResource(R.drawable.ic_wt_refresh)
+            setColorFilter(Color.WHITE)
+            background = makeGlassChip()
+            setPadding(dp(7), dp(7), dp(7), dp(7))
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply {
+                marginEnd = dp(7)
+            }
+            setOnClickListener {
+                resetAutoHideControls()
+                it.animate().rotationBy(360f).setDuration(380L).start()
+                setBuffering(true)
+                liveTvPlayerEngine.retryCurrentSource()
+            }
+        }
+        bottomSeekRow.addView(btnAppLiveReload)
+
         btnAppSizeToggle = TextView(hostContext).apply {
             text = "⊞"
             setTextColor(Color.WHITE)
@@ -410,6 +453,7 @@ class WatchRoomPlayerUI(
             btnAppRewind15,
             btnAppPlayPauseSlot,
             btnAppForward15,
+            btnAppLiveReload,
             btnAppSizeToggle,
             btnAppFullscreenToggle
         ).forEach { ctrl ->
@@ -433,7 +477,7 @@ class WatchRoomPlayerUI(
             }
 
             override fun onDoubleTap(e: MotionEvent): Boolean {
-                if (isInPipMode) return true
+                if (isInPipMode || isUsingLiveVlc()) return true
                 val w = playerFrameContainer.width.coerceAtLeast(1)
                 if (e.x < w * 0.48f) {
                     pulseCircleFeedback(vAppRewindCircle)
@@ -450,10 +494,34 @@ class WatchRoomPlayerUI(
             gestureDetector.onTouchEvent(ev)
             true
         }
+        // Attach to ALL video surfaces (ExoPlayer + LibVLC + container + overlay) so Live TV taps NEVER lock out!
+        playerFrameContainer.setOnTouchListener(touchListener)
+        rootView.findViewById<View>(R.id.watchVlcLayout)?.setOnTouchListener(touchListener)
         watchPlayerView.setOnTouchListener(touchListener)
         appCustomControlsOverlay.setOnTouchListener(touchListener)
 
         startProgressLoop()
+    }
+
+    /**
+     * Switches player controls cleanly between Live TV mode (no seekbar/±15s/CC, shows ● LIVE + Reload)
+     * and Movie/VOD mode (full seekbar, ±15s, CC subtitles).
+     */
+    fun applyMediaModeUI(isLiveStream: Boolean) {
+        if (!this::btnAppRewind15.isInitialized) return
+        val vodVis = if (isLiveStream) View.GONE else View.VISIBLE
+        val liveVis = if (isLiveStream) View.VISIBLE else View.GONE
+
+        btnAppRewind15.visibility = vodVis
+        btnAppForward15.visibility = vodVis
+        btnAppSubtitlesCc.visibility = vodVis
+        tvAppElapsed.visibility = vodVis
+        sbAppRedSeekBar.visibility = vodVis
+        tvAppDuration.visibility = vodVis
+
+        tvAppLiveBadge.visibility = liveVis
+        vAppLiveSpacer.visibility = liveVis
+        btnAppLiveReload.visibility = liveVis
     }
 
     private fun startProgressLoop() {
@@ -461,6 +529,16 @@ class WatchRoomPlayerUI(
         progressTickJob = scope.launch {
             while (isActive && !isDestroyed) {
                 delay(300)
+                if (isUsingLiveVlc()) {
+                    val vlcPlaying = liveTvPlayerEngine.isPlaying()
+                    updatePlayPauseIcon(vlcPlaying)
+                    val qBadge = liveTvPlayerEngine.getCurrentQualityBadge()
+                    if (qBadge.isNotBlank()) {
+                        updateQualityPillText(qBadge)
+                    }
+                    continue
+                }
+
                 val p = playerEngine.player ?: continue
 
                 updatePlayPauseIcon(p.isPlaying)

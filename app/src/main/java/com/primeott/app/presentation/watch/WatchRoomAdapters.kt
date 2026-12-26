@@ -1030,23 +1030,14 @@ class ChatAdapter(
             val isMe = m.senderId == localUserId
 
             if (isMe) {
-                if (isHost) {
-                    // Unified royal gold HOST bubble + name + HOST badge for the Host's own messages
-                    holder.bubble.background = buildThemedBubbleDrawable(hostBubbleTheme, isMe = true)
-                    holder.headerRow.visibility = View.VISIBLE
-                    holder.tvSender.visibility = View.VISIBLE
-                    holder.tvSender.text = resolvedName
-                    holder.tvSender.setTextColor(hostBubbleTheme.nameColor)
-                    holder.tvHostBadge.visibility = View.VISIBLE
-                    holder.tvTime.setTextColor(Color.parseColor("#CCFDE68A"))
-                } else {
-                    holder.bubble.setBackgroundResource(R.drawable.wt_bg_chat_bubble_me)
-                    holder.headerRow.visibility = View.GONE
-                    holder.tvSender.visibility = View.GONE
-                    holder.tvSender.text = ""
-                    holder.tvHostBadge.visibility = View.GONE
-                    holder.tvTime.setTextColor(Color.parseColor("#D9FFFFFF"))
-                }
+                val theme = resolveIncomingTheme(m.senderId.ifBlank { resolvedName }, isHost)
+                holder.bubble.background = buildThemedBubbleDrawable(theme, isMe = true)
+                holder.headerRow.visibility = View.VISIBLE
+                holder.tvSender.visibility = View.VISIBLE
+                holder.tvSender.text = resolvedName
+                holder.tvSender.setTextColor(theme.nameColor)
+                holder.tvHostBadge.visibility = if (isHost) View.VISIBLE else View.GONE
+                holder.tvTime.setTextColor(Color.parseColor(if (isHost) "#CCFDE68A" else "#CCFFFFFF"))
             } else {
                 val theme = resolveIncomingTheme(m.senderId.ifBlank { resolvedName }, isHost)
                 holder.bubble.background = buildThemedBubbleDrawable(theme, isMe = false)

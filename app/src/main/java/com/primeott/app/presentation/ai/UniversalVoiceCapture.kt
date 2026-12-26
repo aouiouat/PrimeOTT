@@ -55,12 +55,9 @@ class UniversalVoiceCapture(
             else -> "en-US"
         }
 
-        val nativeAvailable = runCatching { SpeechRecognizer.isRecognitionAvailable(context) }.getOrDefault(false)
-        if (nativeAvailable) {
-            startNativeSpeechRecognizer()
-        } else {
-            startCloudWavRecording()
-        }
+        // Primary: Cloudflare Whisper Large v3 Turbo (true 99-language auto-detection + Darija/FR/EN code-switching,
+        // works regardless of app UI language and on 100% of Android phones without Google Speech lock-in!)
+        startCloudWavRecording()
     }
 
     /** إنهاء التسجيل وإرسال ما تم التقاطه فوراً */

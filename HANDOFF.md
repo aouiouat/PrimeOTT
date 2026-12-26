@@ -646,6 +646,24 @@
 
 ---
 
+## REYZO v3.4.5 (`versionCode = 44`) — Unified Sender Chat Bubble Colors, Live TV WatchRoom Controls & Freeze Fix, True Multilingual AI (All Spoken & Written Languages) & Arabic RTL Polish COMPLETED ✅
+- **Current Version:** `v3.4.5` (`versionCode = 44`) — Signed with original key via GitHub Actions (`SHA-1: 7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73`)
+- **Direct APK Link:** `https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/download/v3.4.5/REYZO-v3.4.5.apk`
+- **Backend Deployed:** `reyzo-api` على `https://reyzo-api.reyzo-app.workers.dev`
+- [x] **1. توحيد لون فقاعة الدردشة بين المُرسِل والأصدقاء (`WatchRoomAdapters.kt`):**
+  - في `ChatAdapter` لم تعد رسائل المُرسِل تظهر بالفقاعة الحمراء العادية فقط، بل تستخدم نفس لوحة الألوان المميّزة (`resolveIncomingTheme`) التي يراها الأصدقاء (مثلاً الأخضر الزمردي لـ `REYZO Owner` والذهبي الفاخر للمضيف) مع الاسم وبقاء محاذاة الرسالة في جهة المُرسِل.
+- [x] **2. إصلاح جذري لتجمّد مشغّل القنوات المباشرة والتحكّم فيه داخل غرفة المشاهدة الجماعية (`WatchRoomPlayerUI.kt`, `WatchRoomActivity.kt`, `LiveTvPlayerEngine.kt`):**
+  - ربط `touchListener` بـ `watchVlcLayout` و`playerFrameContainer` حتى لا يُقفل المشغّل بعد اختفاء الـ Overlay في القنوات المباشرة.
+  - إضافة وضع مخصّص للقنوات المباشرة (`applyMediaModeUI`) يخفي أدوات الأفلام (`-15s`، `+15s`، `CC`، وشريط التوقيت `00:00`) ويُظهر شارة `● LIVE` + زر إعادة التحميل الفوري `↻` مع الحفاظ على السيرفر والجودة وPiP وحجم الشاشة وملء الشاشة.
+  - إصلاح `startProgressLoop()` لقراءة حالة `liveTvPlayerEngine` بدلاً من `ExoPlayer` المتوقف، ومنع `applySmartPlaybackDriftCorrection()` من إيقاف/تجميد القناة المباشرة أثناء الاتصال الأولي، وتحديث الحالة فوراً إلى `LIVE` عند أول إطار مع إعادة اتصال نظيفة عند الاستئناف بعد التوقف.
+- [x] **3. ذكاء اصطناعي متعدد اللغات بالكامل مهما كانت لغة التطبيق (`reyzo-api/src/ai.js`, `UniversalVoiceCapture.kt`):**
+  - إزالة تقييد `language` في Whisper Large v3 Turbo واعتماد التسجيل الصوتي المباشر عبر Whisper كمحرك أساسي ليتم اكتشاف **أي لغة منطوقة (+99 لغة والدارجة وخلط العربية/الفرنسية/الإنجليزية)** تلقائياً مهما كانت لغة واجهة التطبيق.
+  - تحديث تعليمات `/api/ai/chat` ليفهم الذكاء الاصطناعي كل اللغات واللهجات (بما فيها الدارجة والعربيزي) ويرد تلقائياً بنفس لغة ولهجة المستخدم.
+- [x] **4. لمسات RTL وواجهة البروفايل (`WatchRoomActivity.kt`, `activity_watch_room.xml`, `fragment_profile_settings.xml`):**
+  - فرض `LocaleHelper.layoutDirection` على جذر شاشة `Watch Together` مع `viewStart` لعناوين الأقسام لحل تباعد النقطة الحمراء عن النص العربي على الهواتف ذات النظام الفرنسي، والسماح بسطرين لوصف بطاقة `✦ REYZO AI` في البروفايل.
+
+---
+
 ## Automated Official-Key APK Signing & Release CI/CD (GitHub Actions) COMPLETED ✅
 - **Workflow File:** `.github/workflows/release-apk.yml` (**Build & Publish Signed REYZO APK**)
 - **Verified Original Keystore SHA-1 Gate:** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73` (الـ workflow يتحقق تلقائياً عبر `apksigner` ويفشل فوراً إذا لم تطابق البصمة المفتاح الأصلي).

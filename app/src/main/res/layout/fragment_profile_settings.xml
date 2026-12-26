@@ -362,7 +362,7 @@
                     android:layout_marginTop="1dp"
                     android:ellipsize="end"
                     android:fontFamily="@font/product_sans_egular"
-                    android:maxLines="1"
+                    android:maxLines="2"
                     android:text="@string/settings_ai_card_sub"
                     android:textColor="#CBD5E1"
                     android:textSize="10.5sp" />

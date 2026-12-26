@@ -942,7 +942,8 @@ class LiveTvPlayerEngine(
         if (isReleased) return
         isUserPaused = false
         val mp = mediaPlayer
-        if (mp == null) {
+        val idleMs = if (lastProgressWallMs > 0L) (System.currentTimeMillis() - lastProgressWallMs) else 0L
+        if (mp == null || (!mp.isPlaying && idleMs > 5_000L)) {
             currentLink?.let {
                 startStreamInternal(
                     link = it,
@@ -972,6 +973,8 @@ class LiveTvPlayerEngine(
     }
 
     fun isPlaying(): Boolean = !isUserPaused && (mediaPlayer?.isPlaying == true)
+
+    fun isUserPaused(): Boolean = isUserPaused
 
     fun togglePlayPause(): Boolean {
         val mp = mediaPlayer ?: return false
