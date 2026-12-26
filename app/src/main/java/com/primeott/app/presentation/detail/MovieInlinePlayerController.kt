@@ -15,6 +15,7 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Process
+import android.provider.Settings
 import android.util.Rational
 import android.util.TypedValue
 import android.view.GestureDetector
@@ -43,10 +44,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.LifecycleCoroutineScope
-import androidx.media3.common.C
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
-import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -55,14 +54,11 @@ import com.primeott.app.domain.model.StreamSource
 import com.primeott.app.domain.model.SubtitleCue
 import com.primeott.app.domain.model.SubtitleTrack
 import com.primeott.app.presentation.player.PrimePlayerEngine
-import kotlinx.coroutines.Dispatchers
+import com.primeott.app.presentation.player.SubtitleEngine
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.BufferedReader
-import java.io.InputStreamReader
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
@@ -80,11 +76,14 @@ class MovieInlinePlayerController(
     private val onRequestRefreshSubtitles: (onResult: (List<SubtitleTrack>) -> Unit) -> Unit,
     private val onDownloadSubtitleTrack: suspend (SubtitleTrack) -> List<SubtitleCue>,
     private val onPickLocalSubtitleFile: () -> Unit,
-    private val onSaveProgressTick: (positionMs: Long, durationMs: Long) -> Unit
+    private val onSaveProgressTick: (positionMs: Long, durationMs: Long) -> Unit,
+    private val onRetryPlayback: () -> Unit = {},
+    private val onNextEpisodeRequested: (() -> Unit)? = null
 ) {
 
     companion object {
         private const val PREFS_SUB_STYLE = "prime_sub_style_prefs"
+        private const val DOUBLE_TAP_SEEK_MS = 10_000L
     }
 
     lateinit var playerContainer: FrameLayout
@@ -95,6 +94,15 @@ class MovieInlinePlayerController(
     private lateinit var tvSubtitleOverlay: TextView
     private lateinit var vTopEdgeSoftGradient: View
     private lateinit var vBottomPlayerSeparator: View
+
+    private lateinit var unobtrusiveBufferingPill: FrameLayout
+    private lateinit var doubleTapLeftFeedback: LinearLayout
+    private lateinit var tvDoubleTapLeftLabel: TextView
+    private lateinit var doubleTapRightFeedback: LinearLayout
+    private lateinit var tvDoubleTapRightLabel: TextView
+    private lateinit var swipeSeekCard: LinearLayout
+    private lateinit var tvSwipeSeekTarget: TextView
+    private lateinit var tvSwipeSeekDelta: TextView
 
     private lateinit var controlsOverlay: FrameLayout
     private lateinit var btnMinimizePlayer: ImageView
@@ -120,21 +128,21 @@ class MovieInlinePlayerController(
 
     private lateinit var holdSpeed2xPill: LinearLayout
     private lateinit var btnSkipIntro: LinearLayout
+    private lateinit var btnFloatingNextEpisode: LinearLayout
 
     private lateinit var gestureIndicatorCard: LinearLayout
     private lateinit var ivGestureIcon: ImageView
     private lateinit var pbGestureLevel: ProgressBar
     private lateinit var tvGesturePercent: TextView
+
+    private lateinit var playerErrorOverlay: LinearLayout
+    private lateinit var tvPlayerErrorTitle: TextView
+    private lateinit var btnPlayerErrorRetry: TextView
+    private lateinit var btnPlayerErrorServers: TextView
+
     private lateinit var vServerBlackShutter: View
     private lateinit var tvServerSwitchingPill: TextView
     private var currentActiveServerName: String = "Server 1"
-
-    private var fullscreenLeftBrightnessBar: LinearLayout? = null
-    private var pbSideBrightness: ProgressBar? = null
-    private var tvSideBrightnessPct: TextView? = null
-    private var fullscreenRightVolumeBar: LinearLayout? = null
-    private var pbSideVolume: ProgressBar? = null
-    private var tvSideVolumePct: TextView? = null
 
     private lateinit var tvElapsed: TextView
     private lateinit var seekBar: SeekBar
@@ -147,6 +155,7 @@ class MovieInlinePlayerController(
     private lateinit var tvBottomSpeedLabel: TextView
     private lateinit var btnBottomAspect: LinearLayout
     private lateinit var tvBottomAspectLabel: TextView
+    private lateinit var btnBottomNextEpisode: LinearLayout
     private lateinit var btnUnlockScreenOnly: LinearLayout
 
     var isFullscreen: Boolean = false
@@ -157,6 +166,7 @@ class MovieInlinePlayerController(
     private var isHold2xActive: Boolean = false
     private var isBufferingNow: Boolean = true
     private var hasRenderedInitialFrameForStream: Boolean = false
+    private var hasNextEpisodeAvailable: Boolean = false
     private var currentPlaybackSpeed: Float = 1.0f
 
     private var dynamicThemeAccentColor: Int = "#E50914".toColorInt()
@@ -187,16 +197,25 @@ class MovieInlinePlayerController(
     private var progressJob: Job? = null
     private var lastSavedTick: Int = 0
     private var attachedPlayer: Player? = null
+    private var currentProvidersProvider: () -> List<StreamSource> = { emptyList() }
+    private var currentProviderIdxProvider: () -> Int = { 0 }
 
     private val audioManager: AudioManager by lazy {
         activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     }
+    // 0 = none, 1 = left brightness, 2 = right volume, 3 = horizontal seek
     private var swipeMode: Int = 0
     private var swipeStartY: Float = 0f
     private var swipeStartX: Float = 0f
     private var initialBrightness: Float = 0.6f
     private var initialVolume: Float = 0f
     private var currentGestureValue: Float = 0f
+    private var swipeSeekBasePosMs: Long = 0L
+    private var swipeSeekTargetMs: Long = 0L
+
+    private var doubleTapAccumulatedSecs: Int = 0
+    private var doubleTapLastDirection: Int = 0 // -1 left, +1 right
+    private var doubleTapLastTimeMs: Long = 0L
 
     private val playerStateListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -216,6 +235,7 @@ class MovieInlinePlayerController(
                 }
                 Player.STATE_READY -> {
                     setBufferingState(false)
+                    playerErrorOverlay.visibility = View.GONE
                     val playing = attachedPlayer?.isPlaying == true
                     updatePlayPauseVectorIcon(playing)
                     if (playing) {
@@ -225,6 +245,9 @@ class MovieInlinePlayerController(
                 Player.STATE_ENDED -> {
                     setBufferingState(false)
                     updatePlayPauseVectorIcon(false)
+                    if (hasNextEpisodeAvailable && !isInPipMode) {
+                        showFloatingNextEpisodePill()
+                    }
                 }
                 Player.STATE_IDLE -> {}
             }
@@ -245,8 +268,56 @@ class MovieInlinePlayerController(
             .start()
     }
 
+    private val hideDoubleTapLeftRunnable = Runnable {
+        doubleTapLeftFeedback.animate()
+            .alpha(0f)
+            .setDuration(180L)
+            .withEndAction {
+                doubleTapLeftFeedback.visibility = View.GONE
+                doubleTapAccumulatedSecs = 0
+                doubleTapLastDirection = 0
+            }
+            .start()
+    }
+
+    private val hideDoubleTapRightRunnable = Runnable {
+        doubleTapRightFeedback.animate()
+            .alpha(0f)
+            .setDuration(180L)
+            .withEndAction {
+                doubleTapRightFeedback.visibility = View.GONE
+                doubleTapAccumulatedSecs = 0
+                doubleTapLastDirection = 0
+            }
+            .start()
+    }
+
     private fun dp(value: Int): Int = (value * activity.resources.displayMetrics.density).toInt()
     private fun dpF(value: Float): Float = value * activity.resources.displayMetrics.density
+
+    private fun computeInline16By9HeightPx(): Int {
+        if (com.primeott.app.presentation.common.DeviceDisplayUtils.isLargeScreen(activity)) {
+            return com.primeott.app.presentation.common.DeviceDisplayUtils.adaptivePlayerHeightPx(activity, 220)
+        }
+        val screenW = min(
+            activity.resources.displayMetrics.widthPixels,
+            activity.resources.displayMetrics.heightPixels
+        )
+        return ((screenW * 9f) / 16f).toInt().coerceIn(dp(205), dp(250))
+    }
+
+    private fun readRealSystemBrightness(): Float {
+        val winBright = activity.window.attributes.screenBrightness
+        if (winBright in 0.01f..1.0f) return winBright
+        return runCatching {
+            val sysVal = Settings.System.getInt(
+                activity.contentResolver,
+                Settings.System.SCREEN_BRIGHTNESS,
+                140
+            )
+            (sysVal / 255f).coerceIn(0.05f, 1.0f)
+        }.getOrDefault(0.55f)
+    }
 
     private fun makeRoundedBg(
         fillColor: Int,
@@ -266,7 +337,7 @@ class MovieInlinePlayerController(
 
     fun bindFromXml(rootPlayerFrame: FrameLayout) {
         val prefs = activity.getSharedPreferences(PREFS_SUB_STYLE, Context.MODE_PRIVATE)
-        subtitleTextSizeSp = prefs.getFloat("sub_size_sp", 16f).coerceIn(12f, 26f)
+        subtitleTextSizeSp = prefs.getFloat("sub_size_sp", 16f).coerceIn(12f, 28f)
         subtitleTextColor = prefs.getInt("sub_text_color", Color.WHITE)
         subtitleBgAlpha = prefs.getInt("sub_bg_alpha", 0)
         subtitleExtraLiftDp = prefs.getInt("sub_extra_lift_dp", 0).coerceIn(-10, 90)
@@ -275,19 +346,23 @@ class MovieInlinePlayerController(
         playerView = rootPlayerFrame.findViewById(R.id.playerView)
         vTopEdgeSoftGradient = rootPlayerFrame.findViewById(R.id.vTopEdgeSoftGradient)
         tvSubtitleOverlay = rootPlayerFrame.findViewById(R.id.tvSubtitleOverlay)
+
+        unobtrusiveBufferingPill = rootPlayerFrame.findViewById(R.id.unobtrusiveBufferingPill)
+        doubleTapLeftFeedback = rootPlayerFrame.findViewById(R.id.doubleTapLeftFeedback)
+        tvDoubleTapLeftLabel = rootPlayerFrame.findViewById(R.id.tvDoubleTapLeftLabel)
+        doubleTapRightFeedback = rootPlayerFrame.findViewById(R.id.doubleTapRightFeedback)
+        tvDoubleTapRightLabel = rootPlayerFrame.findViewById(R.id.tvDoubleTapRightLabel)
+        swipeSeekCard = rootPlayerFrame.findViewById(R.id.swipeSeekCard)
+        tvSwipeSeekTarget = rootPlayerFrame.findViewById(R.id.tvSwipeSeekTarget)
+        tvSwipeSeekDelta = rootPlayerFrame.findViewById(R.id.tvSwipeSeekDelta)
+
         holdSpeed2xPill = rootPlayerFrame.findViewById(R.id.holdSpeed2xPill)
         gestureIndicatorCard = rootPlayerFrame.findViewById(R.id.gestureIndicatorCard)
         ivGestureIcon = rootPlayerFrame.findViewById(R.id.ivGestureIcon)
         pbGestureLevel = rootPlayerFrame.findViewById(R.id.pbGestureLevel)
         tvGesturePercent = rootPlayerFrame.findViewById(R.id.tvGesturePercent)
         btnSkipIntro = rootPlayerFrame.findViewById(R.id.btnSkipIntro)
-
-        fullscreenLeftBrightnessBar = rootPlayerFrame.findViewById(R.id.fullscreenLeftBrightnessBar)
-        pbSideBrightness = rootPlayerFrame.findViewById(R.id.pbSideBrightness)
-        tvSideBrightnessPct = rootPlayerFrame.findViewById(R.id.tvSideBrightnessPct)
-        fullscreenRightVolumeBar = rootPlayerFrame.findViewById(R.id.fullscreenRightVolumeBar)
-        pbSideVolume = rootPlayerFrame.findViewById(R.id.pbSideVolume)
-        tvSideVolumePct = rootPlayerFrame.findViewById(R.id.tvSideVolumePct)
+        btnFloatingNextEpisode = rootPlayerFrame.findViewById(R.id.btnFloatingNextEpisode)
 
         controlsOverlay = rootPlayerFrame.findViewById(R.id.controlsOverlay)
         btnMinimizePlayer = rootPlayerFrame.findViewById(R.id.btnMinimizePlayer)
@@ -322,8 +397,52 @@ class MovieInlinePlayerController(
         tvBottomSpeedLabel = rootPlayerFrame.findViewById(R.id.tvBottomSpeedLabel)
         btnBottomAspect = rootPlayerFrame.findViewById(R.id.btnBottomAspect)
         tvBottomAspectLabel = rootPlayerFrame.findViewById(R.id.tvBottomAspectLabel)
+        btnBottomNextEpisode = rootPlayerFrame.findViewById(R.id.btnBottomNextEpisode)
         vBottomPlayerSeparator = rootPlayerFrame.findViewById(R.id.vBottomPlayerSeparator)
         btnUnlockScreenOnly = rootPlayerFrame.findViewById(R.id.btnUnlockScreenOnly)
+
+        playerErrorOverlay = rootPlayerFrame.findViewById(R.id.playerErrorOverlay)
+        tvPlayerErrorTitle = rootPlayerFrame.findViewById(R.id.tvPlayerErrorTitle)
+        btnPlayerErrorRetry = rootPlayerFrame.findViewById(R.id.btnPlayerErrorRetry)
+        btnPlayerErrorServers = rootPlayerFrame.findViewById(R.id.btnPlayerErrorServers)
+
+        // ضبط ارتفاع 16:9 المثالي للمشغل المصغّر
+        playerContainer.layoutParams = (playerContainer.layoutParams ?: LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            computeInline16By9HeightPx()
+        )).apply {
+            height = computeInline16By9HeightPx()
+        }
+
+        listOf(
+            btnMinimizePlayer,
+            btnTopServerOnly,
+            btnTopQualityOnly,
+            btnTopSubtitles,
+            btnTopPip,
+            btnTopLock,
+            btnRewind15Container,
+            centerActionSlot,
+            btnForward15Container,
+            btnInlineFullscreen,
+            btnBottomSubtitles,
+            btnBottomAudio,
+            btnBottomSpeed,
+            btnBottomAspect,
+            btnBottomNextEpisode,
+            btnSkipIntro,
+            btnFloatingNextEpisode,
+            btnUnlockScreenOnly,
+            btnPlayerErrorRetry,
+            btnPlayerErrorServers
+        ).forEach { ctrl ->
+            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
+                view = ctrl,
+                scaleOnFocus = 1.07f,
+                cornerRadiusDp = 12f,
+                makeFocusable = true
+            )
+        }
 
         vTopEdgeSoftGradient.background = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
@@ -331,7 +450,7 @@ class MovieInlinePlayerController(
         )
         controlsOverlay.background = GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf("#A6000000".toColorInt(), "#33000000".toColorInt(), "#BF000000".toColorInt())
+            intArrayOf("#B8000000".toColorInt(), "#26000000".toColorInt(), "#CC000000".toColorInt())
         )
         vBottomPlayerSeparator.background = GradientDrawable(
             GradientDrawable.Orientation.LEFT_RIGHT,
@@ -343,7 +462,12 @@ class MovieInlinePlayerController(
             )
         )
 
-        holdSpeed2xPill.background = makeRoundedBg("#D910131C".toColorInt(), 20f, "#4DFFFFFF".toColorInt(), 1f)
+        unobtrusiveBufferingPill.background = makeRoundedBg("#B80A0C12".toColorInt(), 27f, "#33FFFFFF".toColorInt(), 1f)
+        doubleTapLeftFeedback.background = makeRoundedBg("#B30A0C12".toColorInt(), 22f, "#4DFFFFFF".toColorInt(), 1f)
+        doubleTapRightFeedback.background = makeRoundedBg("#B30A0C12".toColorInt(), 22f, "#4DFFFFFF".toColorInt(), 1f)
+        swipeSeekCard.background = makeRoundedBg("#E00A0C12".toColorInt(), 18f, "#4DFFFFFF".toColorInt(), 1f)
+
+        holdSpeed2xPill.background = makeRoundedBg("#E010131C".toColorInt(), 20f, "#4DFFFFFF".toColorInt(), 1f)
         rootPlayerFrame.findViewById<ImageView>(R.id.ivHoldFastIcon)
             .setImageDrawable(VectorIcons.createFastForwardDoubleArrowIcon(activity, Color.WHITE))
 
@@ -351,43 +475,51 @@ class MovieInlinePlayerController(
         rootPlayerFrame.findViewById<ImageView>(R.id.ivSkipIntroArrow)
             .setImageDrawable(VectorIcons.createSkipNextIcon(activity, Color.WHITE))
 
+        btnFloatingNextEpisode.background = makeRoundedBg("#E6E50914".toColorInt(), 18f, "#99FFFFFF".toColorInt(), 1f)
+        rootPlayerFrame.findViewById<ImageView>(R.id.ivFloatingNextEpArrow)
+            .setImageDrawable(VectorIcons.createSkipNextIcon(activity, Color.WHITE))
+        btnFloatingNextEpisode.setOnClickListener {
+            btnFloatingNextEpisode.visibility = View.GONE
+            onNextEpisodeRequested?.invoke()
+        }
+
+        btnPlayerErrorRetry.background = makeRoundedBg("#E50914".toColorInt(), 14f)
+        btnPlayerErrorServers.background = makeRoundedBg("#24FFFFFF".toColorInt(), 14f, "#4DFFFFFF".toColorInt(), 1f)
+        btnPlayerErrorRetry.setOnClickListener {
+            playerErrorOverlay.visibility = View.GONE
+            setBufferingState(true)
+            onRetryPlayback()
+        }
+        btnPlayerErrorServers.setOnClickListener {
+            showServersOnlyPopup(currentProvidersProvider(), currentProviderIdxProvider())
+        }
+
         btnMinimizePlayer.background = makeRoundedBg("#2EFFFFFF".toColorInt(), 18f)
         btnMinimizePlayer.setOnClickListener {
             if (isFullscreen) applyFullscreenState(false) else onMinimizeToCover()
         }
 
-        // نفس التصميم الزجاجي الشفاف (Glass) الخاص بأزرار المشغل لمؤشرات الصوت والإضاءة
-        val glassIndicatorBg = { makeRoundedBg("#2EFFFFFF".toColorInt(), 18f, "#4DFFFFFF".toColorInt(), 0.85f) }
-        fullscreenLeftBrightnessBar?.background = glassIndicatorBg()
-        fullscreenRightVolumeBar?.background = glassIndicatorBg()
-        gestureIndicatorCard.background = glassIndicatorBg()
+        gestureIndicatorCard.background = makeRoundedBg("#CC0D1018".toColorInt(), 18f, "#4DFFFFFF".toColorInt(), 0.9f)
 
-        rootPlayerFrame.findViewById<ImageView?>(R.id.ivSideBrightnessIcon)
-            ?.setImageDrawable(VectorIcons.createBrightnessSunIcon(activity, Color.WHITE))
-        rootPlayerFrame.findViewById<ImageView?>(R.id.ivSideVolumeIcon)
-            ?.setImageDrawable(VectorIcons.createAudioSpeakerIcon(activity, Color.WHITE))
-
-        // زر السيرفر: أيقونة فقط بدون أي كتابة وبنفس الخلفية الزجاجية
-        btnTopServerOnly.background = makeRoundedBg("#2EFFFFFF".toColorInt(), 8f, "#4DFFFFFF".toColorInt(), 0.8f)
+        btnTopServerOnly.background = makeRoundedBg("#2EFFFFFF".toColorInt(), 9f, "#4DFFFFFF".toColorInt(), 0.8f)
         btnTopServerOnly.text = ""
         val srvIcon = VectorIcons.createSmallServerStackIcon(activity, Color.WHITE).apply {
             setBounds(0, 0, intrinsicWidth, intrinsicHeight)
         }
         btnTopServerOnly.setCompoundDrawables(srvIcon, null, null, null)
 
-        // زر الجودة: يكتب فقط (HD / FHD / 4K) بتصميم زجاجي نظيف
-        btnTopQualityOnly.background = makeRoundedBg("#2EFFFFFF".toColorInt(), 8f, "#4DFFFFFF".toColorInt(), 0.8f)
+        btnTopQualityOnly.background = makeRoundedBg("#2EFFFFFF".toColorInt(), 9f, "#4DFFFFFF".toColorInt(), 0.8f)
         btnTopQualityOnly.setCompoundDrawables(null, null, null, null)
         btnTopQualityOnly.visibility = View.VISIBLE
 
-        btnTopSubtitles.background = makeRoundedBg("#2EFFFFFF".toColorInt(), 8f, "#4DFFFFFF".toColorInt(), 0.8f)
+        btnTopSubtitles.background = makeRoundedBg("#2EFFFFFF".toColorInt(), 9f, "#4DFFFFFF".toColorInt(), 0.8f)
         btnTopSubtitles.setImageDrawable(VectorIcons.createSubtitlesCcIcon(activity, Color.WHITE))
 
-        btnTopPip.background = makeRoundedBg("#2EFFFFFF".toColorInt(), 8f, "#4DFFFFFF".toColorInt(), 0.8f)
+        btnTopPip.background = makeRoundedBg("#2EFFFFFF".toColorInt(), 9f, "#4DFFFFFF".toColorInt(), 0.8f)
         btnTopPip.setImageDrawable(VectorIcons.createPipMiniPlayerIcon(activity, Color.WHITE))
         btnTopPip.setOnClickListener { enterMiniPipMode() }
 
-        btnTopLock.background = makeRoundedBg("#2EFFFFFF".toColorInt(), 8f, "#4DFFFFFF".toColorInt(), 0.8f)
+        btnTopLock.background = makeRoundedBg("#2EFFFFFF".toColorInt(), 9f, "#4DFFFFFF".toColorInt(), 0.8f)
         btnTopLock.setImageDrawable(VectorIcons.createLockIcon(activity, Color.WHITE, locked = false))
         btnTopLock.setOnClickListener {
             isControlsLocked = true
@@ -409,6 +541,7 @@ class MovieInlinePlayerController(
         btnBottomAudio.background = chipBg()
         btnBottomSpeed.background = chipBg()
         btnBottomAspect.background = chipBg()
+        btnBottomNextEpisode.background = makeRoundedBg("#38E50914".toColorInt(), 16f, "#80FF4D57".toColorInt(), 0.9f)
 
         rootPlayerFrame.findViewById<ImageView>(R.id.ivBottomSubIcon)
             .setImageDrawable(VectorIcons.createSubtitlesCcIcon(activity, Color.WHITE))
@@ -416,11 +549,19 @@ class MovieInlinePlayerController(
             .setImageDrawable(VectorIcons.createAudioSpeakerIcon(activity, Color.WHITE))
         rootPlayerFrame.findViewById<ImageView>(R.id.ivBottomAspectIcon)
             .setImageDrawable(VectorIcons.createAspectRatioIcon(activity, Color.WHITE))
+        rootPlayerFrame.findViewById<ImageView>(R.id.ivBottomNextEpIcon)
+            .setImageDrawable(VectorIcons.createSkipNextIcon(activity, Color.WHITE))
 
         btnBottomAspect.setOnClickListener {
             resizeModeIndex = (resizeModeIndex + 1) % resizeModes.size
             playerView.resizeMode = resizeModes[resizeModeIndex]
-            tvBottomAspectLabel.text = "Scale: ${resizeLabels[resizeModeIndex]}"
+            tvBottomAspectLabel.text = resizeLabels[resizeModeIndex]
+            Toast.makeText(activity, "Scale: ${resizeLabels[resizeModeIndex]}", Toast.LENGTH_SHORT).show()
+        }
+
+        btnBottomNextEpisode.setOnClickListener {
+            btnFloatingNextEpisode.visibility = View.GONE
+            onNextEpisodeRequested?.invoke()
         }
 
         btnUnlockScreenOnly.background = makeRoundedBg("#CC000000".toColorInt(), 20f, "#99FFFFFF".toColorInt(), 1f)
@@ -435,7 +576,6 @@ class MovieInlinePlayerController(
         applySubtitleStyleToOverlay()
         animateSubtitlePositionForControls(controlsVisible = true, animate = false)
 
-        // شاشة سوداء تظهر فوراً عند تغيير السيرفر حتى يشتغل السيرفر الجديد
         vServerBlackShutter = View(activity).apply {
             setBackgroundColor(Color.BLACK)
             visibility = View.GONE
@@ -444,10 +584,8 @@ class MovieInlinePlayerController(
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         }
-        // نضيفوها فوق playerView مباشرة وتحت شريط التحكم والترجمة
         rootPlayerFrame.addView(vServerBlackShutter, 1)
 
-        // شارة سفلية زجاجية تكتب "Switching to [Server]..."
         tvServerSwitchingPill = TextView(activity).apply {
             setTextColor(Color.WHITE)
             textSize = 11.5f
@@ -466,6 +604,23 @@ class MovieInlinePlayerController(
             }
         }
         rootPlayerFrame.addView(tvServerSwitchingPill)
+    }
+
+    fun setHasNextEpisode(hasNext: Boolean) {
+        hasNextEpisodeAvailable = hasNext
+        if (this::btnBottomNextEpisode.isInitialized) {
+            btnBottomNextEpisode.visibility = if (hasNext) View.VISIBLE else View.GONE
+        }
+        if (!hasNext && this::btnFloatingNextEpisode.isInitialized) {
+            btnFloatingNextEpisode.visibility = View.GONE
+        }
+    }
+
+    private fun showFloatingNextEpisodePill() {
+        if (!hasNextEpisodeAvailable || btnFloatingNextEpisode.isVisible) return
+        btnFloatingNextEpisode.alpha = 0f
+        btnFloatingNextEpisode.visibility = View.VISIBLE
+        btnFloatingNextEpisode.animate().alpha(1f).setDuration(220L).start()
     }
 
     fun setDynamicThemeColor(themeColor: Int) {
@@ -489,19 +644,36 @@ class MovieInlinePlayerController(
         btnForward15BgCircle.background = makeCircle()
     }
 
+    /**
+     * التحميل الذكي غير المزعج:
+     * - قبل أول إطار (بداية فتح الفيلم): يُظهر مؤشر التحميل في الوسط بشكل واضح
+     * - أثناء المشاهدة (Micro-Buffer): يُظهر دائرة تحميل زجاجية نظيفة بدون إجبار واجهة الأزرار على الظهور!
+     */
     private fun setBufferingState(buffering: Boolean) {
         isBufferingNow = buffering
         if (buffering) {
-            btnCenterPlayPause.visibility = View.INVISIBLE
-            centerBufferingSpinner.visibility = View.VISIBLE
+            if (controlsOverlay.isVisible) {
+                btnCenterPlayPause.visibility = View.INVISIBLE
+                centerBufferingSpinner.visibility = View.VISIBLE
+                unobtrusiveBufferingPill.visibility = View.GONE
+            } else {
+                btnCenterPlayPause.visibility = View.INVISIBLE
+                centerBufferingSpinner.visibility = View.GONE
+                if (!isInPipMode) {
+                    unobtrusiveBufferingPill.visibility = View.VISIBLE
+                }
+            }
             controlsOverlay.removeCallbacks(autoHideRunnable)
-            if (!controlsOverlay.isVisible && !isInPipMode && !isControlsLocked) {
+            if (!hasRenderedInitialFrameForStream && !controlsOverlay.isVisible && !isInPipMode && !isControlsLocked) {
                 controlsOverlay.alpha = 1f
                 controlsOverlay.visibility = View.VISIBLE
+                centerBufferingSpinner.visibility = View.VISIBLE
+                unobtrusiveBufferingPill.visibility = View.GONE
                 animateSubtitlePositionForControls(controlsVisible = true, animate = true)
             }
         } else {
             centerBufferingSpinner.visibility = View.GONE
+            unobtrusiveBufferingPill.visibility = View.GONE
             btnCenterPlayPause.visibility = View.VISIBLE
         }
     }
@@ -509,10 +681,10 @@ class MovieInlinePlayerController(
     fun onServerSwitchingStarted(serverName: String) {
         currentActiveServerName = serverName
         hasRenderedInitialFrameForStream = false
+        playerErrorOverlay.visibility = View.GONE
 
-        playerView.player = null
         vServerBlackShutter.animate().cancel()
-        vServerBlackShutter.alpha = 1f
+        vServerBlackShutter.alpha = 0.85f
         vServerBlackShutter.visibility = View.VISIBLE
 
         setBufferingState(true)
@@ -526,30 +698,25 @@ class MovieInlinePlayerController(
     }
 
     fun onAllServersExhausted() {
-        // نوقفو اللودر والدوران كي يكمل قاع السيرفرات وما يلقاش الفيلم
         setBufferingState(false)
         updatePlayPauseVectorIcon(false)
-
-        vServerBlackShutter.animate().cancel()
-        vServerBlackShutter.alpha = 1f
-        vServerBlackShutter.visibility = View.VISIBLE
-
-        tvServerSwitchingPill.animate().cancel()
-        tvServerSwitchingPill.background = makeRoundedBg("#E61F1216".toColorInt(), 18f, "#99FF4D4D".toColorInt(), 1f)
-        tvServerSwitchingPill.setTextColor("#FF8080".toColorInt())
-        tvServerSwitchingPill.text = "Stream unavailable on all servers"
-        tvServerSwitchingPill.alpha = 1f
-        tvServerSwitchingPill.visibility = View.VISIBLE
+        tvServerSwitchingPill.visibility = View.GONE
+        vServerBlackShutter.visibility = View.GONE
+        tvPlayerErrorTitle.text = activity.getString(R.string.player_stream_unavailable)
+        btnPlayerErrorRetry.text = activity.getString(R.string.player_retry)
+        btnPlayerErrorServers.text = activity.getString(R.string.player_switch_server)
+        playerErrorOverlay.visibility = View.VISIBLE
     }
 
     fun onFirstFrameRendered() {
         setBufferingState(false)
+        playerErrorOverlay.visibility = View.GONE
         updatePlayPauseVectorIcon(true)
 
         if (vServerBlackShutter.isVisible) {
             vServerBlackShutter.animate()
                 .alpha(0f)
-                .setDuration(200L)
+                .setDuration(180L)
                 .withEndAction { vServerBlackShutter.visibility = View.GONE }
                 .start()
         }
@@ -560,8 +727,8 @@ class MovieInlinePlayerController(
             tvServerSwitchingPill.text = "Playing on $currentActiveServerName"
             tvServerSwitchingPill.animate()
                 .alpha(0f)
-                .setStartDelay(1000L)
-                .setDuration(250L)
+                .setStartDelay(900L)
+                .setDuration(240L)
                 .withEndAction { tvServerSwitchingPill.visibility = View.GONE }
                 .start()
         }
@@ -569,7 +736,7 @@ class MovieInlinePlayerController(
         if (!hasRenderedInitialFrameForStream) {
             hasRenderedInitialFrameForStream = true
             controlsOverlay.removeCallbacks(autoHideRunnable)
-            controlsOverlay.postDelayed(autoHideRunnable, 1400L)
+            controlsOverlay.postDelayed(autoHideRunnable, 1200L)
         }
     }
 
@@ -589,14 +756,49 @@ class MovieInlinePlayerController(
             .scaleX(1.06f)
             .scaleY(1.06f)
             .alpha(0f)
-            .setDuration(320L)
+            .setDuration(300L)
             .setInterpolator(DecelerateInterpolator())
             .start()
     }
 
+    private fun showDoubleTapSeekFeedback(isForward: Boolean) {
+        val now = System.currentTimeMillis()
+        val dir = if (isForward) 1 else -1
+        val stepSecs = (DOUBLE_TAP_SEEK_MS / 1000L).toInt()
+        if (dir == doubleTapLastDirection && (now - doubleTapLastTimeMs) < 900L) {
+            doubleTapAccumulatedSecs += stepSecs
+        } else {
+            doubleTapAccumulatedSecs = stepSecs
+        }
+        doubleTapLastDirection = dir
+        doubleTapLastTimeMs = now
+
+        if (isForward) {
+            doubleTapRightFeedback.removeCallbacks(hideDoubleTapRightRunnable)
+            doubleTapRightFeedback.animate().cancel()
+            tvDoubleTapRightLabel.text = "+${doubleTapAccumulatedSecs}s »"
+            doubleTapRightFeedback.alpha = 1f
+            doubleTapRightFeedback.scaleX = 0.92f
+            doubleTapRightFeedback.scaleY = 0.92f
+            doubleTapRightFeedback.visibility = View.VISIBLE
+            doubleTapRightFeedback.animate().scaleX(1f).scaleY(1f).setDuration(120L).start()
+            doubleTapRightFeedback.postDelayed(hideDoubleTapRightRunnable, 650L)
+        } else {
+            doubleTapLeftFeedback.removeCallbacks(hideDoubleTapLeftRunnable)
+            doubleTapLeftFeedback.animate().cancel()
+            tvDoubleTapLeftLabel.text = "« -${doubleTapAccumulatedSecs}s"
+            doubleTapLeftFeedback.alpha = 1f
+            doubleTapLeftFeedback.scaleX = 0.92f
+            doubleTapLeftFeedback.scaleY = 0.92f
+            doubleTapLeftFeedback.visibility = View.VISIBLE
+            doubleTapLeftFeedback.animate().scaleX(1f).scaleY(1f).setDuration(120L).start()
+            doubleTapLeftFeedback.postDelayed(hideDoubleTapLeftRunnable, 650L)
+        }
+    }
+
     private fun animateSubtitlePositionForControls(controlsVisible: Boolean, animate: Boolean = true) {
         val baseControlsLift = if (controlsVisible) {
-            if (isFullscreen) -dpF(62f) else -dpF(34f)
+            if (isFullscreen) -dpF(64f) else -dpF(36f)
         } else {
             0f
         }
@@ -621,6 +823,9 @@ class MovieInlinePlayerController(
         getProviders: () -> List<StreamSource>,
         getCurrentProviderIdx: () -> Int
     ) {
+        currentProvidersProvider = getProviders
+        currentProviderIdxProvider = getCurrentProviderIdx
+
         centerActionSlot.setOnClickListener {
             pulseCircleFeedback(btnCenterPlayPauseBgCircle)
             val exo = engine.player
@@ -679,9 +884,7 @@ class MovieInlinePlayerController(
             showAudioTracksDialog(engine)
         }
 
-        val openSubsAction = {
-            showSubtitlesDialog()
-        }
+        val openSubsAction = { showSubtitlesDialog() }
         btnTopSubtitles.setOnClickListener { openSubsAction() }
         btnBottomSubtitles.setOnClickListener { openSubsAction() }
 
@@ -696,7 +899,9 @@ class MovieInlinePlayerController(
                     val exo = engine.player ?: return
                     val dur = exo.duration
                     if (dur > 0) {
-                        tvElapsed.text = formatTimeMs((dur * p) / 1000L)
+                        val previewMs = (dur * p) / 1000L
+                        tvElapsed.text = formatTimeMs(previewMs)
+                        renderSubtitleAtPosition(previewMs)
                     }
                 }
             }
@@ -709,7 +914,9 @@ class MovieInlinePlayerController(
                 val exo = engine.player ?: return
                 val dur = exo.duration
                 if (dur > 0) {
-                    exo.seekTo((dur * (s?.progress ?: 0)) / 1000L)
+                    val targetMs = (dur * (s?.progress ?: 0)) / 1000L
+                    exo.seekTo(targetMs)
+                    renderSubtitleAtPosition(targetMs)
                 }
                 resetAutoHide()
             }
@@ -720,7 +927,7 @@ class MovieInlinePlayerController(
                 if (isControlsLocked) {
                     btnUnlockScreenOnly.isVisible = !btnUnlockScreenOnly.isVisible
                 } else {
-                    if (controlsOverlay.isVisible && controlsOverlay.alpha > 0.5f && !isBufferingNow) {
+                    if (controlsOverlay.isVisible && controlsOverlay.alpha > 0.5f) {
                         hideControlsSmoothly()
                     } else {
                         showControlsWithFade()
@@ -733,13 +940,13 @@ class MovieInlinePlayerController(
                 if (!isControlsLocked) {
                     val width = playerContainer.width.coerceAtLeast(1)
                     if (e.x < width * 0.48f) {
-                        resetAutoHide()
-                        pulseCircleFeedback(btnRewind15BgCircle)
-                        seekByDeltaMs(engine, -15_000L)
+                        showDoubleTapSeekFeedback(isForward = false)
+                        if (controlsOverlay.isVisible) pulseCircleFeedback(btnRewind15BgCircle)
+                        seekByDeltaMs(engine, -DOUBLE_TAP_SEEK_MS, keepOverlayHidden = !controlsOverlay.isVisible)
                     } else {
-                        resetAutoHide()
-                        pulseCircleFeedback(btnForward15BgCircle)
-                        seekByDeltaMs(engine, 15_000L)
+                        showDoubleTapSeekFeedback(isForward = true)
+                        if (controlsOverlay.isVisible) pulseCircleFeedback(btnForward15BgCircle)
+                        seekByDeltaMs(engine, DOUBLE_TAP_SEEK_MS, keepOverlayHidden = !controlsOverlay.isVisible)
                     }
                 }
                 return true
@@ -764,31 +971,43 @@ class MovieInlinePlayerController(
                     swipeMode = 0
                     swipeStartX = ev.x
                     swipeStartY = ev.y
-                    val winBright = activity.window.attributes.screenBrightness
-                    initialBrightness = if (winBright in 0.01f..1.0f) winBright else 0.55f
+                    initialBrightness = readRealSystemBrightness()
                     val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                     val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
                     initialVolume = curVol.toFloat() / maxVol.toFloat()
+                    swipeSeekBasePosMs = engine.player?.currentPosition?.coerceAtLeast(0L) ?: 0L
+                    swipeSeekTargetMs = swipeSeekBasePosMs
                 }
 
                 MotionEvent.ACTION_MOVE -> {
                     if (!isControlsLocked && !isHold2xActive) {
                         val dy = swipeStartY - ev.y
-                        val dx = abs(ev.x - swipeStartX)
+                        val dx = ev.x - swipeStartX
                         val touchSlop = dp(16)
 
-                        if (swipeMode == 0 && abs(dy) > touchSlop && abs(dy) > dx * 1.35f) {
-                            v.parent?.requestDisallowInterceptTouchEvent(true)
-                            val width = playerView.width.coerceAtLeast(1)
-                            swipeMode = if (swipeStartX < width * 0.5f) 1 else 2
-                            swipeStartY = ev.y
+                        if (swipeMode == 0 && (abs(dy) > touchSlop || abs(dx) > touchSlop)) {
+                            if (abs(dy) > abs(dx) * 1.25f) {
+                                v.parent?.requestDisallowInterceptTouchEvent(true)
+                                val width = playerView.width.coerceAtLeast(1)
+                                swipeMode = if (swipeStartX < width * 0.5f) 1 else 2
+                                swipeStartY = ev.y
+                            } else if (isFullscreen && abs(dx) > abs(dy) * 1.35f) {
+                                val dur = engine.player?.duration ?: 0L
+                                if (dur > 10_000L) {
+                                    v.parent?.requestDisallowInterceptTouchEvent(true)
+                                    swipeMode = 3
+                                    swipeStartX = ev.x
+                                    swipeSeekBasePosMs = engine.player?.currentPosition?.coerceAtLeast(0L) ?: 0L
+                                    swipeSeekTargetMs = swipeSeekBasePosMs
+                                    isUserSeeking = true
+                                }
+                            }
                         }
 
-                        if (swipeMode != 0) {
-                            val height = playerView.height.coerceAtLeast(dp(180)).toFloat()
-                            val deltaPercent = (swipeStartY - ev.y) / (height * 0.72f)
-
-                            if (swipeMode == 1) {
+                        when (swipeMode) {
+                            1 -> {
+                                val height = playerView.height.coerceAtLeast(dp(180)).toFloat()
+                                val deltaPercent = (swipeStartY - ev.y) / (height * 0.72f)
                                 currentGestureValue = (initialBrightness + deltaPercent).coerceIn(0.05f, 1.0f)
                                 val lp = activity.window.attributes
                                 lp.screenBrightness = currentGestureValue
@@ -797,7 +1016,10 @@ class MovieInlinePlayerController(
                                     isBrightness = true,
                                     percent = (currentGestureValue * 100).toInt()
                                 )
-                            } else if (swipeMode == 2) {
+                            }
+                            2 -> {
+                                val height = playerView.height.coerceAtLeast(dp(180)).toFloat()
+                                val deltaPercent = (swipeStartY - ev.y) / (height * 0.72f)
                                 currentGestureValue = (initialVolume + deltaPercent).coerceIn(0f, 1.0f)
                                 val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                                 val targetVol = (currentGestureValue * maxVol).toInt().coerceIn(0, maxVol)
@@ -807,16 +1029,45 @@ class MovieInlinePlayerController(
                                     percent = (currentGestureValue * 100).toInt()
                                 )
                             }
+                            3 -> {
+                                val dur = engine.player?.duration ?: 0L
+                                if (dur > 0L) {
+                                    val width = playerView.width.coerceAtLeast(dp(240)).toFloat()
+                                    val ratio = (ev.x - swipeStartX) / width
+                                    // سحب الشاشة بالكامل يقدّم/يؤخر دقيقتين بدقة ناعمة
+                                    val deltaMs = (ratio * 120_000L).toLong()
+                                    swipeSeekTargetMs = (swipeSeekBasePosMs + deltaMs).coerceIn(0L, dur)
+                                    val appliedDelta = swipeSeekTargetMs - swipeSeekBasePosMs
+                                    val sign = if (appliedDelta >= 0) "+" else "-"
+                                    tvSwipeSeekTarget.text = formatTimeMs(swipeSeekTargetMs)
+                                    tvSwipeSeekDelta.text = "$sign${formatTimeMs(abs(appliedDelta))}"
+                                    if (!swipeSeekCard.isVisible) {
+                                        swipeSeekCard.alpha = 1f
+                                        swipeSeekCard.visibility = View.VISIBLE
+                                    }
+                                    renderSubtitleAtPosition(swipeSeekTargetMs)
+                                }
+                            }
                         }
                     }
                 }
 
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     v.parent?.requestDisallowInterceptTouchEvent(false)
-                    if (swipeMode != 0) {
+                    if (swipeMode == 1 || swipeMode == 2) {
                         swipeMode = 0
                         playerContainer.removeCallbacks(hideGestureIndicatorRunnable)
                         playerContainer.postDelayed(hideGestureIndicatorRunnable, 450L)
+                    } else if (swipeMode == 3) {
+                        swipeMode = 0
+                        isUserSeeking = false
+                        swipeSeekCard.visibility = View.GONE
+                        val exo = engine.player
+                        if (exo != null && exo.duration > 0L) {
+                            exo.seekTo(swipeSeekTargetMs)
+                            seekBar.progress = ((swipeSeekTargetMs * 1000L) / exo.duration).toInt().coerceIn(0, 1000)
+                            tvElapsed.text = formatTimeMs(swipeSeekTargetMs)
+                        }
                     }
                     if (isHold2xActive) {
                         isHold2xActive = false
@@ -846,25 +1097,24 @@ class MovieInlinePlayerController(
         )
         pbGestureLevel.progress = clamped
         tvGesturePercent.text = "$clamped%"
-        if (isBrightness) {
-            pbSideBrightness?.progress = clamped
-            tvSideBrightnessPct?.text = "$clamped%"
-        } else {
-            pbSideVolume?.progress = clamped
-            tvSideVolumePct?.text = "$clamped%"
-        }
         if (!gestureIndicatorCard.isVisible) {
             gestureIndicatorCard.alpha = 1f
             gestureIndicatorCard.visibility = View.VISIBLE
         }
     }
 
+    /**
+     * تحديث فائق الدقة:
+     * - الترجمة تُفحص كل 70ms عبر بحث ثنائي O(log N) حتى أثناء التوقف المؤقت (Paused)!
+     * - شريط التقدم وحفظ السجل يتحدثان كل 4 دورات (~280ms) لتخفيف استهلاك البطارية
+     */
     fun startProgressAndNetworkLoop(engine: PrimePlayerEngine) {
         progressJob?.cancel()
 
         progressJob = scope.launch {
+            var uiTickCounter = 0
             while (isActive) {
-                delay(300)
+                delay(70)
                 if (!playerContainer.isVisible) continue
 
                 val p = engine.player
@@ -881,8 +1131,15 @@ class MovieInlinePlayerController(
                 }
 
                 val pos = p.currentPosition.coerceAtLeast(0L)
-                val dur = p.duration
+                if (!isUserSeeking) {
+                    renderSubtitleAtPosition(pos)
+                }
 
+                uiTickCounter++
+                if (uiTickCounter < 4) continue
+                uiTickCounter = 0
+
+                val dur = p.duration
                 if (dur > 0) {
                     if (!isUserSeeking && controlsOverlay.isVisible) {
                         seekBar.progress = ((pos * 1000L) / dur).toInt().coerceIn(0, 1000)
@@ -907,29 +1164,46 @@ class MovieInlinePlayerController(
                         btnSkipIntro.visibility = View.GONE
                     }
 
+                    // إظهار زر الحلقة التالية قبل نهاية الحلقة بـ 45 ثانية
+                    val nearEndForNextEp = hasNextEpisodeAvailable &&
+                            !isInPipMode &&
+                            !activity.isInPictureInPictureMode &&
+                            dur > 120_000L &&
+                            (dur - pos) in 1_000L..45_000L
+                    if (nearEndForNextEp) {
+                        showFloatingNextEpisodePill()
+                    } else if (btnFloatingNextEpisode.isVisible && (dur - pos) > 50_000L) {
+                        btnFloatingNextEpisode.visibility = View.GONE
+                    }
+
                     lastSavedTick++
                     if (lastSavedTick >= 15 && pos > 5000L) {
                         lastSavedTick = 0
                         onSaveProgressTick(pos, dur)
                     }
                 }
-
-                if (selectedSubtitleId != "NONE" && activeSubtitleCues.isNotEmpty() && p.isPlaying) {
-                    val syncedPos = (pos - subtitleOffsetMs).coerceAtLeast(0L)
-                    val cue = activeSubtitleCues.firstOrNull { syncedPos in it.startMs..it.endMs }
-                    if (cue != null) {
-                        if (tvSubtitleOverlay.text.toString() != cue.text) {
-                            tvSubtitleOverlay.text = cue.text
-                        }
-                        if (!tvSubtitleOverlay.isVisible) tvSubtitleOverlay.visibility = View.VISIBLE
-                    } else if (tvSubtitleOverlay.isVisible) {
-                        tvSubtitleOverlay.text = ""
-                        tvSubtitleOverlay.visibility = View.GONE
-                    }
-                } else if (selectedSubtitleId == "NONE" && tvSubtitleOverlay.isVisible) {
-                    tvSubtitleOverlay.visibility = View.GONE
-                }
             }
+        }
+    }
+
+    private fun renderSubtitleAtPosition(posMs: Long) {
+        if (selectedSubtitleId == "NONE" || activeSubtitleCues.isEmpty()) {
+            if (tvSubtitleOverlay.isVisible) {
+                tvSubtitleOverlay.text = ""
+                tvSubtitleOverlay.visibility = View.GONE
+            }
+            return
+        }
+        val syncedPos = (posMs - subtitleOffsetMs).coerceAtLeast(0L)
+        val activeText = SubtitleEngine.findActiveSubtitleText(activeSubtitleCues, syncedPos)
+        if (activeText.isNotEmpty()) {
+            if (tvSubtitleOverlay.text.toString() != activeText) {
+                tvSubtitleOverlay.text = activeText
+            }
+            if (!tvSubtitleOverlay.isVisible) tvSubtitleOverlay.visibility = View.VISIBLE
+        } else if (tvSubtitleOverlay.isVisible) {
+            tvSubtitleOverlay.text = ""
+            tvSubtitleOverlay.visibility = View.GONE
         }
     }
 
@@ -938,18 +1212,18 @@ class MovieInlinePlayerController(
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 
-        val widthPx = dp(275)
+        val widthPx = dp(285)
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            background = makeRoundedBg("#EE10131A".toColorInt(), 18f, "#33FFFFFF".toColorInt(), 1f)
+            background = makeRoundedBg("#F210131A".toColorInt(), 18f, "#33FFFFFF".toColorInt(), 1f)
             setPadding(dp(18), dp(16), dp(18), dp(14))
             layoutParams = ViewGroup.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
 
         val header = TextView(activity).apply {
-            text = "Servers"
+            text = activity.getString(R.string.player_servers_title)
             setTextColor(Color.WHITE)
-            textSize = 15f
+            textSize = 15.5f
             typeface = fontBold
             setPadding(dp(4), 0, dp(4), dp(10))
         }
@@ -973,8 +1247,12 @@ class MovieInlinePlayerController(
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = if (isSel) makeRoundedBg("#26FFFFFF".toColorInt(), 10f, "#55FFFFFF".toColorInt(), 1f) else null
-                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = if (isSel) makeRoundedBg("#2EE50914".toColorInt(), 11f, "#80FF4D57".toColorInt(), 1f) else null
+                setPadding(dp(12), dp(11), dp(12), dp(11))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = dp(4) }
                 setOnClickListener {
                     selectedQualityHeight = null
                     onServerSelected(idx, srv)
@@ -982,7 +1260,7 @@ class MovieInlinePlayerController(
                 }
             }
             val nameTv = TextView(activity).apply {
-                text = srv.label
+                text = if (srv.isDirectStream) "${srv.label}  ⚡" else srv.label
                 setTextColor(if (isSel) Color.WHITE else "#CBD5E1".toColorInt())
                 textSize = 13.5f
                 typeface = fontBold
@@ -1009,18 +1287,18 @@ class MovieInlinePlayerController(
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 
-        val widthPx = dp(260)
+        val widthPx = dp(270)
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            background = makeRoundedBg("#EE10131A".toColorInt(), 18f, "#33FFFFFF".toColorInt(), 1f)
+            background = makeRoundedBg("#F210131A".toColorInt(), 18f, "#33FFFFFF".toColorInt(), 1f)
             setPadding(dp(18), dp(16), dp(18), dp(14))
             layoutParams = ViewGroup.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
 
         val header = TextView(activity).apply {
-            text = "Quality"
+            text = activity.getString(R.string.player_quality_title)
             setTextColor(Color.WHITE)
-            textSize = 15f
+            textSize = 15.5f
             typeface = fontBold
             setPadding(dp(4), 0, dp(4), dp(10))
         }
@@ -1043,18 +1321,12 @@ class MovieInlinePlayerController(
             setTextColor(if (isAutoSelected) Color.WHITE else "#CBD5E1".toColorInt())
             textSize = 13.5f
             typeface = fontBold
-            background = if (isAutoSelected) makeRoundedBg("#26FFFFFF".toColorInt(), 10f, "#55FFFFFF".toColorInt(), 1f) else null
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = if (isAutoSelected) makeRoundedBg("#2EE50914".toColorInt(), 11f, "#80FF4D57".toColorInt(), 1f) else null
+            setPadding(dp(12), dp(11), dp(12), dp(11))
             setOnClickListener {
                 selectedQualityHeight = null
-                engine.player?.let { exo ->
-                    exo.trackSelectionParameters = exo.trackSelectionParameters
-                        .buildUpon()
-                        .clearVideoSizeConstraints()
-                        .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
-                        .build()
-                }
-                btnTopQualityOnly.text = formatShortQualityLogo(detectedBadge)
+                engine.selectVideoQualityHeight(null)
+                btnTopQualityOnly.text = formatShortQualityLogo(engine.getCurrentDetectedQualityLabel())
                 dialog.dismiss()
             }
         }
@@ -1068,6 +1340,9 @@ class MovieInlinePlayerController(
                 qTrack.height >= 480 -> "SD (480p)"
                 else -> "${qTrack.height}p"
             }
+            val mbpsSuffix = if (qTrack.bitrate > 0) {
+                String.format(Locale.US, " • %.1fM", qTrack.bitrate / 1_000_000f)
+            } else ""
             val shortBadge = when {
                 qTrack.height >= 2160 -> "4K"
                 qTrack.height >= 1080 -> "FHD"
@@ -1076,12 +1351,12 @@ class MovieInlinePlayerController(
             }
             val isSel = selectedQualityHeight == qTrack.height
             val row = TextView(activity).apply {
-                text = qLabel
+                text = "$qLabel$mbpsSuffix"
                 setTextColor(if (isSel) Color.WHITE else "#CBD5E1".toColorInt())
                 textSize = 13.5f
                 typeface = fontBold
-                background = if (isSel) makeRoundedBg("#26FFFFFF".toColorInt(), 10f, "#55FFFFFF".toColorInt(), 1f) else null
-                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = if (isSel) makeRoundedBg("#2EE50914".toColorInt(), 11f, "#80FF4D57".toColorInt(), 1f) else null
+                setPadding(dp(12), dp(11), dp(12), dp(11))
                 setOnClickListener {
                     selectedQualityHeight = qTrack.height
                     engine.selectVideoQualityHeight(qTrack.height)
@@ -1098,76 +1373,29 @@ class MovieInlinePlayerController(
     }
 
     private fun showAudioTracksDialog(engine: PrimePlayerEngine) {
-        val exo = engine.player
         val dialog = Dialog(activity)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 
-        val widthPx = dp(275)
+        val widthPx = dp(285)
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            background = makeRoundedBg("#EE10131A".toColorInt(), 18f, "#33FFFFFF".toColorInt(), 1f)
+            background = makeRoundedBg("#F210131A".toColorInt(), 18f, "#33FFFFFF".toColorInt(), 1f)
             setPadding(dp(18), dp(16), dp(18), dp(14))
             layoutParams = ViewGroup.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
 
         val header = TextView(activity).apply {
-            text = "Audio Track"
+            text = activity.getString(R.string.player_audio_title)
             setTextColor(Color.WHITE)
-            textSize = 15f
+            textSize = 15.5f
             typeface = fontBold
             setPadding(dp(4), 0, dp(4), dp(10))
         }
         card.addView(header)
 
-        val audioGroups = exo?.currentTracks?.groups?.filter { it.type == C.TRACK_TYPE_AUDIO }.orEmpty()
-        var addedCount = 0
-
-        audioGroups.forEach { group ->
-            for (tIdx in 0 until group.length) {
-                val format = group.getTrackFormat(tIdx)
-                val langCode = format.language.orEmpty()
-                val label = format.label
-                    ?: (if (langCode.isNotEmpty()) Locale(langCode).displayLanguage else "Track ${addedCount + 1}")
-                val isSelected = group.isTrackSelected(tIdx)
-
-                val row = LinearLayout(activity).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    background = if (isSelected) makeRoundedBg("#26FFFFFF".toColorInt(), 10f, "#55FFFFFF".toColorInt(), 1f) else null
-                    setPadding(dp(12), dp(10), dp(12), dp(10))
-                    setOnClickListener {
-                        exo?.let { player ->
-                            player.trackSelectionParameters = player.trackSelectionParameters
-                                .buildUpon()
-                                .setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, tIdx))
-                                .build()
-                        }
-                        Toast.makeText(activity, "Audio: $label", Toast.LENGTH_SHORT).show()
-                        dialog.dismiss()
-                    }
-                }
-                val tv = TextView(activity).apply {
-                    text = label
-                    setTextColor(if (isSelected) Color.WHITE else "#CBD5E1".toColorInt())
-                    textSize = 13.5f
-                    typeface = fontBold
-                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                }
-                row.addView(tv)
-                if (isSelected) {
-                    val ivCheck = ImageView(activity).apply {
-                        setImageDrawable(VectorIcons.createCheckMarkIcon(activity, Color.WHITE))
-                        layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
-                    }
-                    row.addView(ivCheck)
-                }
-                card.addView(row)
-                addedCount++
-            }
-        }
-
-        if (addedCount == 0) {
+        val audioTracks = engine.getAvailableAudioTracks()
+        if (audioTracks.isEmpty()) {
             val defaultRow = TextView(activity).apply {
                 text = "Original Audio Track"
                 setTextColor(Color.WHITE)
@@ -1178,6 +1406,36 @@ class MovieInlinePlayerController(
                 setOnClickListener { dialog.dismiss() }
             }
             card.addView(defaultRow)
+        } else {
+            audioTracks.forEach { track ->
+                val row = LinearLayout(activity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    background = if (track.isSelected) makeRoundedBg("#2EE50914".toColorInt(), 11f, "#80FF4D57".toColorInt(), 1f) else null
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    setOnClickListener {
+                        engine.selectAudioTrack(track)
+                        Toast.makeText(activity, "Audio: ${track.label}", Toast.LENGTH_SHORT).show()
+                        dialog.dismiss()
+                    }
+                }
+                val tv = TextView(activity).apply {
+                    text = track.label
+                    setTextColor(if (track.isSelected) Color.WHITE else "#CBD5E1".toColorInt())
+                    textSize = 13.5f
+                    typeface = fontBold
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                row.addView(tv)
+                if (track.isSelected) {
+                    val ivCheck = ImageView(activity).apply {
+                        setImageDrawable(VectorIcons.createCheckMarkIcon(activity, Color.WHITE))
+                        layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
+                    }
+                    row.addView(ivCheck)
+                }
+                card.addView(row)
+            }
         }
 
         dialog.setContentView(card)
@@ -1191,11 +1449,11 @@ class MovieInlinePlayerController(
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 
         val screenW = activity.resources.displayMetrics.widthPixels
-        val dialogWidthPx = min((screenW * 0.88f).toInt(), dp(360))
+        val dialogWidthPx = min((screenW * 0.90f).toInt(), dp(380))
 
         val root = LayoutInflater.from(activity)
             .inflate(R.layout.dialog_subtitles_sheet, null, false) as LinearLayout
-        root.background = makeRoundedBg("#F0101218".toColorInt(), 20f, "#33FFFFFF".toColorInt(), 1f)
+        root.background = makeRoundedBg("#F4101218".toColorInt(), 20f, "#33FFFFFF".toColorInt(), 1f)
 
         val tabSwitchBox = root.findViewById<LinearLayout>(R.id.tabSwitchBox)
         tabSwitchBox.background = makeRoundedBg("#14FFFFFF".toColorInt(), 12f, "#22FFFFFF".toColorInt(), 1f)
@@ -1212,7 +1470,10 @@ class MovieInlinePlayerController(
         val filterRow = root.findViewById<LinearLayout>(R.id.filterRow)
         val tracksContainer = root.findViewById<LinearLayout>(R.id.tracksContainer)
 
+        val subtitlePreviewBox = root.findViewById<FrameLayout>(R.id.subtitlePreviewBox)
+        val tvSubtitlePreview = root.findViewById<TextView>(R.id.tvSubtitlePreview)
         val sizeOptionsRow = root.findViewById<LinearLayout>(R.id.sizeOptionsRow)
+        val colorOptionsRow = root.findViewById<LinearLayout>(R.id.colorOptionsRow)
         val bgOptionsRow = root.findViewById<LinearLayout>(R.id.bgOptionsRow)
 
         val positionRow = root.findViewById<LinearLayout>(R.id.positionRow)
@@ -1224,13 +1485,33 @@ class MovieInlinePlayerController(
         val syncRow = root.findViewById<LinearLayout>(R.id.syncRow)
         val tvSyncStatus = root.findViewById<TextView>(R.id.tvSyncStatus)
         val btnMinusHalf = root.findViewById<TextView>(R.id.btnMinusHalf)
+        val btnMinusFine = root.findViewById<TextView>(R.id.btnMinusFine)
         val btnResetSync = root.findViewById<TextView>(R.id.btnResetSync)
+        val btnPlusFine = root.findViewById<TextView>(R.id.btnPlusFine)
         val btnPlusHalf = root.findViewById<TextView>(R.id.btnPlusHalf)
+
+        subtitlePreviewBox.background = makeRoundedBg("#FF0A0D14".toColorInt(), 12f, "#28FFFFFF".toColorInt(), 1f)
+
+        fun updateLivePreview() {
+            tvSubtitlePreview.setTextSize(TypedValue.COMPLEX_UNIT_SP, subtitleTextSizeSp.coerceAtMost(21f))
+            tvSubtitlePreview.setTextColor(subtitleTextColor)
+            if (subtitleBgAlpha <= 10) {
+                tvSubtitlePreview.background = null
+                tvSubtitlePreview.setShadowLayer(10f, 0f, 3f, Color.BLACK)
+            } else {
+                tvSubtitlePreview.setShadowLayer(5f, 0f, 2f, Color.BLACK)
+                tvSubtitlePreview.background = makeRoundedBg(
+                    ColorUtils.setAlphaComponent("#0B0D13".toColorInt(), subtitleBgAlpha),
+                    8f
+                )
+            }
+        }
+        updateLivePreview()
 
         fun flashTap(v: TextView, isWhiteRest: Boolean = false, action: () -> Unit) {
             v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-            v.animate().scaleX(0.90f).scaleY(0.90f).setDuration(65L).withEndAction {
-                v.animate().scaleX(1f).scaleY(1f).setDuration(95L).start()
+            v.animate().scaleX(0.90f).scaleY(0.90f).setDuration(60L).withEndAction {
+                v.animate().scaleX(1f).scaleY(1f).setDuration(90L).start()
             }.start()
             v.background = makeRoundedBg(Color.WHITE, 8f)
             v.setTextColor("#0E1015".toColorInt())
@@ -1255,6 +1536,7 @@ class MovieInlinePlayerController(
         )
         btnDisableSubs.setOnClickListener {
             selectedSubtitleId = "NONE"
+            tvSubtitleOverlay.text = ""
             tvSubtitleOverlay.visibility = View.GONE
             dialog.dismiss()
         }
@@ -1268,10 +1550,11 @@ class MovieInlinePlayerController(
         btnRefreshSubs.background = makeRoundedBg("#1AFFFFFF".toColorInt(), 10f, "#33FFFFFF".toColorInt(), 0.8f)
 
         val sizePresets = listOf(
-            13f to "Small",
-            16f to "Normal",
-            20f to "Large",
-            24f to "Max"
+            13f to "S",
+            16f to "M",
+            19.5f to "L",
+            23f to "XL",
+            26f to "Max"
         )
         fun rebuildSizePills() {
             sizeOptionsRow.removeAllViews()
@@ -1279,7 +1562,7 @@ class MovieInlinePlayerController(
                 val isSel = abs(subtitleTextSizeSp - spVal) < 1.5f
                 val pill = TextView(activity).apply {
                     text = label
-                    textSize = 12f
+                    textSize = 11.5f
                     typeface = fontBold
                     gravity = Gravity.CENTER
                     setTextColor(if (isSel) "#0E1015".toColorInt() else Color.WHITE)
@@ -1288,7 +1571,7 @@ class MovieInlinePlayerController(
                         10f,
                         "#33FFFFFF".toColorInt()
                     )
-                    setPadding(dp(6), dp(7), dp(6), dp(7))
+                    setPadding(dp(4), dp(7), dp(4), dp(7))
                     layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
                         marginEnd = dp(5)
                     }
@@ -1296,6 +1579,7 @@ class MovieInlinePlayerController(
                         vibrateTap(this)
                         subtitleTextSizeSp = spVal
                         saveAndApplySubtitleStyle()
+                        updateLivePreview()
                         rebuildSizePills()
                     }
                 }
@@ -1304,10 +1588,49 @@ class MovieInlinePlayerController(
         }
         rebuildSizePills()
 
+        val colorPresets = listOf(
+            Color.WHITE to "White",
+            "#FFE066".toColorInt() to "Yellow",
+            "#67E8F9".toColorInt() to "Cyan",
+            "#86EFAC".toColorInt() to "Green"
+        )
+        fun rebuildColorPills() {
+            colorOptionsRow.removeAllViews()
+            colorPresets.forEach { (colVal, label) ->
+                val isSel = subtitleTextColor == colVal
+                val pill = TextView(activity).apply {
+                    text = label
+                    textSize = 11.5f
+                    typeface = fontBold
+                    gravity = Gravity.CENTER
+                    setTextColor(colVal)
+                    background = makeRoundedBg(
+                        if (isSel) "#33FFFFFF".toColorInt() else "#14FFFFFF".toColorInt(),
+                        10f,
+                        if (isSel) colVal else "#2EFFFFFF".toColorInt(),
+                        if (isSel) 1.5f else 0.9f
+                    )
+                    setPadding(dp(6), dp(7), dp(6), dp(7))
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        marginEnd = dp(5)
+                    }
+                    setOnClickListener {
+                        vibrateTap(this)
+                        subtitleTextColor = colVal
+                        saveAndApplySubtitleStyle()
+                        updateLivePreview()
+                        rebuildColorPills()
+                    }
+                }
+                colorOptionsRow.addView(pill)
+            }
+        }
+        rebuildColorPills()
+
         val bgPresets = listOf(
             0 to "Shadow",
-            130 to "Glass",
-            215 to "Dark Box"
+            135 to "Glass",
+            220 to "Dark Box"
         )
         fun rebuildBgPills() {
             bgOptionsRow.removeAllViews()
@@ -1315,7 +1638,7 @@ class MovieInlinePlayerController(
                 val isSel = abs(subtitleBgAlpha - alphaVal) < 25
                 val pill = TextView(activity).apply {
                     text = label
-                    textSize = 12f
+                    textSize = 11.5f
                     typeface = fontBold
                     gravity = Gravity.CENTER
                     setTextColor(if (isSel) "#0E1015".toColorInt() else Color.WHITE)
@@ -1332,6 +1655,7 @@ class MovieInlinePlayerController(
                         vibrateTap(this)
                         subtitleBgAlpha = alphaVal
                         saveAndApplySubtitleStyle()
+                        updateLivePreview()
                         rebuildBgPills()
                     }
                 }
@@ -1369,27 +1693,46 @@ class MovieInlinePlayerController(
         }
 
         syncRow.background = makeRoundedBg("#14FFFFFF".toColorInt(), 12f, "#28FFFFFF".toColorInt(), 1f)
-        tvSyncStatus.text = String.format(Locale.US, "Offset: %+.1fs", subtitleOffsetMs / 1000.0)
+        fun refreshSyncStatusAndRender() {
+            tvSyncStatus.text = String.format(Locale.US, "Sync Offset: %+.1fs", subtitleOffsetMs / 1000.0)
+            attachedPlayer?.currentPosition?.let { renderSubtitleAtPosition(it) }
+        }
+        refreshSyncStatusAndRender()
+
         btnMinusHalf.background = makeRoundedBg("#24FFFFFF".toColorInt(), 8f)
+        btnMinusFine.background = makeRoundedBg("#24FFFFFF".toColorInt(), 8f)
         btnResetSync.background = makeRoundedBg(Color.WHITE, 8f)
+        btnPlusFine.background = makeRoundedBg("#24FFFFFF".toColorInt(), 8f)
         btnPlusHalf.background = makeRoundedBg("#24FFFFFF".toColorInt(), 8f)
 
         btnMinusHalf.setOnClickListener {
             flashTap(btnMinusHalf) {
                 subtitleOffsetMs -= 500L
-                tvSyncStatus.text = String.format(Locale.US, "Offset: %+.1fs", subtitleOffsetMs / 1000.0)
+                refreshSyncStatusAndRender()
+            }
+        }
+        btnMinusFine.setOnClickListener {
+            flashTap(btnMinusFine) {
+                subtitleOffsetMs -= 100L
+                refreshSyncStatusAndRender()
             }
         }
         btnResetSync.setOnClickListener {
             flashTap(btnResetSync, isWhiteRest = true) {
                 subtitleOffsetMs = 0L
-                tvSyncStatus.text = "Offset: +0.0s"
+                refreshSyncStatusAndRender()
+            }
+        }
+        btnPlusFine.setOnClickListener {
+            flashTap(btnPlusFine) {
+                subtitleOffsetMs += 100L
+                refreshSyncStatusAndRender()
             }
         }
         btnPlusHalf.setOnClickListener {
             flashTap(btnPlusHalf) {
                 subtitleOffsetMs += 500L
-                tvSyncStatus.text = String.format(Locale.US, "Offset: %+.1fs", subtitleOffsetMs / 1000.0)
+                refreshSyncStatusAndRender()
             }
         }
 
@@ -1414,32 +1757,17 @@ class MovieInlinePlayerController(
 
         var selectedLangFilter = "ALL"
 
-        fun getCleanLanguageName(codeRaw: String, fallbackLabel: String): String {
-            return when (codeRaw.take(2).lowercase(Locale.ROOT)) {
-                "ar" -> "Arabic"
-                "en" -> "English"
-                "fr" -> "French"
-                "es" -> "Spanish"
-                "tr" -> "Turkish"
-                "de" -> "German"
-                "it" -> "Italian"
-                "pt" -> "Portuguese"
-                "ru" -> "Russian"
-                else -> fallbackLabel.substringBefore("(").substringBefore("-").trim().ifEmpty { "Subtitle" }
-            }
-        }
-
         fun renderAvailableLanguageChipsAndTracks() {
             filterRow.removeAllViews()
             tracksContainer.removeAllViews()
 
             val groupedLangs = availableSubtitles.groupBy {
-                it.languageCode.take(2).lowercase(Locale.ROOT).ifEmpty { "en" }
+                SubtitleEngine.normalizeLangCode(it.languageCode)
             }
-            val dynamicFilters = mutableListOf("ALL" to "All")
+            val dynamicFilters = mutableListOf("ALL" to "All (${availableSubtitles.size})")
             groupedLangs.forEach { (code, list) ->
-                val cleanName = getCleanLanguageName(code, list.first().languageLabel)
-                dynamicFilters.add(code to cleanName)
+                val cleanName = SubtitleEngine.getCleanShortLangName(code, list.first().languageLabel)
+                dynamicFilters.add(code to "$cleanName (${list.size})")
             }
 
             dynamicFilters.forEach { (code, label) ->
@@ -1469,12 +1797,12 @@ class MovieInlinePlayerController(
             }
 
             val filtered = availableSubtitles.filter {
-                selectedLangFilter == "ALL" || it.languageCode.lowercase(Locale.ROOT).startsWith(selectedLangFilter)
+                selectedLangFilter == "ALL" || SubtitleEngine.normalizeLangCode(it.languageCode) == selectedLangFilter
             }
 
             if (filtered.isEmpty()) {
                 val emptyTv = TextView(activity).apply {
-                    text = "No subtitles available."
+                    text = activity.getString(R.string.player_no_subtitles)
                     setTextColor("#94A3B8".toColorInt())
                     textSize = 12.5f
                     typeface = fontRegular
@@ -1486,25 +1814,37 @@ class MovieInlinePlayerController(
                 val langCounter = mutableMapOf<String, Int>()
                 filtered.forEach { track ->
                     val isSelected = track.id == selectedSubtitleId
-                    val baseLang = getCleanLanguageName(track.languageCode, track.languageLabel)
+                    val normCode = SubtitleEngine.normalizeLangCode(track.languageCode)
+                    val baseLang = SubtitleEngine.getCleanShortLangName(normCode, track.languageLabel)
                     val count = (langCounter[baseLang] ?: 0) + 1
                     langCounter[baseLang] = count
+                    val isStreamSynced = track.id.startsWith("hls_sub_") ||
+                            track.id.startsWith("stream_sync_") ||
+                            track.releaseName.contains("Stream", true)
                     val cleanDisplayTitle = if (count == 1) baseLang else "$baseLang  #$count"
 
                     val itemLayout = LinearLayout(activity).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
-                        background = if (isSelected) makeRoundedBg("#26FFFFFF".toColorInt(), 10f, "#55FFFFFF".toColorInt(), 1f) else null
-                        setPadding(dp(14), dp(10), dp(14), dp(10))
+                        background = if (isSelected) makeRoundedBg("#2EE50914".toColorInt(), 11f, "#80FF4D57".toColorInt(), 1f) else null
+                        setPadding(dp(12), dp(10), dp(12), dp(10))
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { bottomMargin = dp(3) }
                         setOnClickListener {
                             vibrateTap(this)
-                            selectedSubtitleId = track.id
-                            subtitleOffsetMs = 0L
+                            Toast.makeText(activity, "Loading $baseLang...", Toast.LENGTH_SHORT).show()
                             scope.launch {
                                 val parsed = onDownloadSubtitleTrack(track)
                                 if (parsed.isNotEmpty()) {
+                                    selectedSubtitleId = track.id
+                                    subtitleOffsetMs = 0L
                                     activeSubtitleCues = parsed
-                                    tvSubtitleOverlay.visibility = View.VISIBLE
+                                    attachedPlayer?.currentPosition?.let { renderSubtitleAtPosition(it) }
+                                    Toast.makeText(activity, "✓ $baseLang (${parsed.size})", Toast.LENGTH_SHORT).show()
+                                } else {
+                                    Toast.makeText(activity, "Failed to load track — try another", Toast.LENGTH_SHORT).show()
                                 }
                             }
                             dialog.dismiss()
@@ -1519,6 +1859,22 @@ class MovieInlinePlayerController(
                         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                     }
                     itemLayout.addView(langTv)
+
+                    if (isStreamSynced) {
+                        val badge = TextView(activity).apply {
+                            text = "⚡ SYNC"
+                            setTextColor("#FFE066".toColorInt())
+                            textSize = 9.5f
+                            typeface = fontBold
+                            background = makeRoundedBg("#28FFE066".toColorInt(), 8f, "#66FFE066".toColorInt(), 0.8f)
+                            setPadding(dp(7), dp(2), dp(7), dp(2))
+                            layoutParams = LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT
+                            ).apply { marginEnd = dp(8) }
+                        }
+                        itemLayout.addView(badge)
+                    }
 
                     if (isSelected) {
                         val ivCheck = ImageView(activity).apply {
@@ -1588,85 +1944,24 @@ class MovieInlinePlayerController(
 
     fun loadExternalSubtitleFromUri(uri: Uri) {
         scope.launch {
-            val parsedCues = withContext(Dispatchers.IO) {
-                parseLocalSrtOrVttUri(uri)
-            }
+            val parsedCues = SubtitleEngine.parseLocalSubtitleUri(activity, uri)
             if (parsedCues.isNotEmpty()) {
                 val localTrack = SubtitleTrack(
                     id = "local_user_sub_${System.currentTimeMillis()}",
                     languageCode = "custom",
                     languageLabel = "Custom Subtitle",
-                    releaseName = "",
+                    releaseName = "Local File",
                     url = uri.toString()
                 )
                 availableSubtitles = listOf(localTrack) + availableSubtitles
                 selectedSubtitleId = localTrack.id
                 activeSubtitleCues = parsedCues
                 subtitleOffsetMs = 0L
-                tvSubtitleOverlay.visibility = View.VISIBLE
-                Toast.makeText(activity, "Custom Subtitle Loaded", Toast.LENGTH_SHORT).show()
+                attachedPlayer?.currentPosition?.let { renderSubtitleAtPosition(it) }
+                Toast.makeText(activity, "✓ Subtitle Loaded (${parsedCues.size})", Toast.LENGTH_SHORT).show()
             } else {
-                Toast.makeText(activity, "Invalid .SRT / .VTT file", Toast.LENGTH_LONG).show()
+                Toast.makeText(activity, "Invalid .SRT / .VTT / .ASS file", Toast.LENGTH_LONG).show()
             }
-        }
-    }
-
-    private fun parseLocalSrtOrVttUri(uri: Uri): List<SubtitleCue> {
-        val cues = mutableListOf<SubtitleCue>()
-        return try {
-            activity.contentResolver.openInputStream(uri)?.use { input ->
-                val reader = BufferedReader(InputStreamReader(input, Charsets.UTF_8))
-                val lines = reader.readLines()
-                var i = 0
-                val timeRegex = Regex("""(\d{1,2}:\d{2}:\d{2}[,.]\d{3}|\d{2}:\d{2}[,.]\d{3})\s*-->\s*(\d{1,2}:\d{2}:\d{2}[,.]\d{3}|\d{2}:\d{2}[,.]\d{3})""")
-                while (i < lines.size) {
-                    val line = lines[i].trim()
-                    val match = timeRegex.find(line)
-                    if (match != null) {
-                        val startMs = parseTimestampToMs(match.groupValues[1])
-                        val endMs = parseTimestampToMs(match.groupValues[2])
-                        i++
-                        val textBuilder = StringBuilder()
-                        while (i < lines.size && lines[i].trim().isNotEmpty()) {
-                            if (textBuilder.isNotEmpty()) textBuilder.append("\n")
-                            val cleanLine = lines[i].trim().replace(Regex("<[^>]*>"), "")
-                            textBuilder.append(cleanLine)
-                            i++
-                        }
-                        if (textBuilder.isNotEmpty() && endMs > startMs) {
-                            cues.add(SubtitleCue(startMs, endMs, textBuilder.toString()))
-                        }
-                    } else {
-                        i++
-                    }
-                }
-            }
-            cues
-        } catch (_: Exception) {
-            emptyList()
-        }
-    }
-
-    private fun parseTimestampToMs(raw: String): Long {
-        val normalized = raw.trim().replace(',', '.')
-        val parts = normalized.split(":")
-        return try {
-            if (parts.size == 3) {
-                val hrs = parts[0].toLong()
-                val mins = parts[1].toLong()
-                val secParts = parts[2].split(".")
-                val secs = secParts[0].toLong()
-                val millis = secParts.getOrNull(1)?.padEnd(3, '0')?.take(3)?.toLong() ?: 0L
-                (hrs * 3600_000L) + (mins * 60_000L) + (secs * 1000L) + millis
-            } else if (parts.size == 2) {
-                val mins = parts[0].toLong()
-                val secParts = parts[1].split(".")
-                val secs = secParts[0].toLong()
-                val millis = secParts.getOrNull(1)?.padEnd(3, '0')?.take(3)?.toLong() ?: 0L
-                (mins * 60_000L) + (secs * 1000L) + millis
-            } else 0L
-        } catch (_: Exception) {
-            0L
         }
     }
 
@@ -1687,7 +1982,9 @@ class MovieInlinePlayerController(
                 if (allowed) {
                     isInPipMode = true
                     controlsOverlay.visibility = View.GONE
+                    unobtrusiveBufferingPill.visibility = View.GONE
                     btnSkipIntro.visibility = View.GONE
+                    btnFloatingNextEpisode.visibility = View.GONE
                     holdSpeed2xPill.visibility = View.GONE
                     gestureIndicatorCard.visibility = View.GONE
                     animateSubtitlePositionForControls(controlsVisible = false, animate = false)
@@ -1709,7 +2006,9 @@ class MovieInlinePlayerController(
         isInPipMode = isInPictureInPictureMode
         if (isInPictureInPictureMode) {
             controlsOverlay.visibility = View.GONE
+            unobtrusiveBufferingPill.visibility = View.GONE
             btnSkipIntro.visibility = View.GONE
+            btnFloatingNextEpisode.visibility = View.GONE
             holdSpeed2xPill.visibility = View.GONE
             gestureIndicatorCard.visibility = View.GONE
             tvSubtitleOverlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f)
@@ -1721,9 +2020,9 @@ class MovieInlinePlayerController(
             animateSubtitlePositionForControls(controlsVisible = false, animate = false)
         } else {
             tvSubtitleOverlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, subtitleTextSizeSp)
-            tvSubtitleOverlay.setPadding(dp(12), dp(4), dp(12), dp(4))
+            tvSubtitleOverlay.setPadding(dp(12), dp(5), dp(12), dp(5))
             (tvSubtitleOverlay.layoutParams as? FrameLayout.LayoutParams)?.apply {
-                setMargins(dp(20), 0, dp(20), dp(14))
+                setMargins(dp(18), 0, dp(18), dp(14))
                 tvSubtitleOverlay.layoutParams = this
             }
             showControlsWithFade()
@@ -1741,12 +2040,13 @@ class MovieInlinePlayerController(
             1.0f to "1x (Normal)",
             1.25f to "1.25x",
             1.5f to "1.5x",
+            1.75f to "1.75x",
             2.0f to "2x"
         )
 
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            background = makeRoundedBg("#EE10131A".toColorInt(), 16f, "#33FFFFFF".toColorInt(), 1f)
+            background = makeRoundedBg("#F210131A".toColorInt(), 16f, "#33FFFFFF".toColorInt(), 1f)
             setPadding(dp(22), dp(14), dp(22), dp(14))
         }
 
@@ -1757,13 +2057,13 @@ class MovieInlinePlayerController(
                 textSize = 13.5f
                 typeface = fontBold
                 setTextColor(if (isSel) Color.WHITE else "#94A3B8".toColorInt())
-                background = if (isSel) makeRoundedBg("#24FFFFFF".toColorInt(), 8f) else null
+                background = if (isSel) makeRoundedBg("#2EE50914".toColorInt(), 9f, "#80FF4D57".toColorInt(), 1f) else null
                 setPadding(dp(14), dp(9), dp(24), dp(9))
                 setOnClickListener {
                     currentPlaybackSpeed = spd
                     engine.player?.playbackParameters = PlaybackParameters(spd)
                     val shortLbl = if (spd == 1.0f) "1x" else "${spd}x"
-                    tvBottomSpeedLabel.text = "Speed: $shortLbl"
+                    tvBottomSpeedLabel.text = shortLbl
                     dialog.dismiss()
                 }
             }
@@ -1787,8 +2087,7 @@ class MovieInlinePlayerController(
             btnTopQualityOnly.visibility = View.VISIBLE
             btnTopLock.visibility = View.VISIBLE
             fullscreenBottomActionsRow.visibility = View.VISIBLE
-            fullscreenLeftBrightnessBar?.visibility = View.VISIBLE
-            fullscreenRightVolumeBar?.visibility = View.VISIBLE
+            btnBottomNextEpisode.visibility = if (hasNextEpisodeAvailable) View.VISIBLE else View.GONE
             vBottomPlayerSeparator.visibility = View.GONE
 
             playerContainer.layoutParams = LinearLayout.LayoutParams(
@@ -1813,17 +2112,15 @@ class MovieInlinePlayerController(
             btnTopQualityOnly.visibility = View.VISIBLE
             btnTopLock.visibility = View.GONE
             fullscreenBottomActionsRow.visibility = View.GONE
-            fullscreenLeftBrightnessBar?.visibility = View.GONE
-            fullscreenRightVolumeBar?.visibility = View.GONE
             vBottomPlayerSeparator.visibility = View.VISIBLE
 
             resizeModeIndex = 0
             playerView.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-            tvBottomAspectLabel.text = "Scale: Fit"
+            tvBottomAspectLabel.text = "Fit"
 
             playerContainer.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(215)
+                computeInline16By9HeightPx()
             )
         }
         playerContainer.requestLayout()
@@ -1866,6 +2163,8 @@ class MovieInlinePlayerController(
         hasRenderedInitialFrameForStream = false
         selectedQualityHeight = null
         btnSkipIntro.visibility = View.GONE
+        btnFloatingNextEpisode.visibility = View.GONE
+        playerErrorOverlay.visibility = View.GONE
 
         if (isSeries) {
             detectedIntroStartMs = 15_000L
@@ -1906,6 +2205,7 @@ class MovieInlinePlayerController(
             }
         }
         if (selectedId != null) selectedSubtitleId = selectedId
+        attachedPlayer?.currentPosition?.let { renderSubtitleAtPosition(it) }
     }
 
     fun getAvailableSubtitles(): List<SubtitleTrack> = availableSubtitles
@@ -1936,13 +2236,19 @@ class MovieInlinePlayerController(
             }
         }
 
+        if (isBufferingNow) {
+            unobtrusiveBufferingPill.visibility = View.GONE
+            centerBufferingSpinner.visibility = View.VISIBLE
+            btnCenterPlayPause.visibility = View.INVISIBLE
+        }
+
         if (!controlsOverlay.isVisible) {
             controlsOverlay.alpha = 0f
             controlsOverlay.visibility = View.VISIBLE
         }
         controlsOverlay.animate()
             .alpha(1f)
-            .setDuration(220L)
+            .setDuration(200L)
             .setInterpolator(DecelerateInterpolator())
             .start()
 
@@ -1952,17 +2258,20 @@ class MovieInlinePlayerController(
 
     fun hideControlsSmoothly() {
         controlsOverlay.removeCallbacks(autoHideRunnable)
-        if (!controlsOverlay.isVisible || isBufferingNow) return
+        if (!controlsOverlay.isVisible) return
 
         animateSubtitlePositionForControls(controlsVisible = false, animate = true)
         controlsOverlay.animate().cancel()
         controlsOverlay.animate()
             .alpha(0f)
-            .setDuration(220L)
+            .setDuration(200L)
             .setInterpolator(DecelerateInterpolator())
             .withEndAction {
                 controlsOverlay.visibility = View.GONE
                 controlsOverlay.alpha = 1f
+                if (isBufferingNow && !isInPipMode) {
+                    unobtrusiveBufferingPill.visibility = View.VISIBLE
+                }
             }
             .start()
     }
@@ -1977,7 +2286,11 @@ class MovieInlinePlayerController(
         }
     }
 
-    private fun seekByDeltaMs(engine: PrimePlayerEngine, deltaMs: Long) {
+    private fun seekByDeltaMs(
+        engine: PrimePlayerEngine,
+        deltaMs: Long,
+        keepOverlayHidden: Boolean = false
+    ) {
         val exo = engine.player ?: return
         val dur = exo.duration
         val target = (exo.currentPosition + deltaMs).coerceAtLeast(0L)
@@ -1987,7 +2300,10 @@ class MovieInlinePlayerController(
             seekBar.progress = ((newPos * 1000L) / dur).toInt().coerceIn(0, 1000)
             tvElapsed.text = formatTimeMs(newPos)
         }
-        resetAutoHide()
+        renderSubtitleAtPosition(newPos)
+        if (!keepOverlayHidden) {
+            resetAutoHide()
+        }
     }
 
     private fun formatTimeMs(ms: Long): String {
@@ -2008,5 +2324,7 @@ class MovieInlinePlayerController(
         progressJob?.cancel()
         controlsOverlay.removeCallbacks(autoHideRunnable)
         playerContainer.removeCallbacks(hideGestureIndicatorRunnable)
+        doubleTapLeftFeedback.removeCallbacks(hideDoubleTapLeftRunnable)
+        doubleTapRightFeedback.removeCallbacks(hideDoubleTapRightRunnable)
     }
 }

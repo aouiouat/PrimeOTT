@@ -2,39 +2,70 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/categoryRoot"
     android:layout_width="match_parent"
-    android:layout_height="52dp"
-    android:layout_marginVertical="2dp"
+    android:layout_height="44dp"
+    android:layout_marginHorizontal="4dp"
+    android:layout_marginVertical="3dp"
+    android:background="@drawable/live_bg_cat_rail_normal"
+    android:clickable="true"
+    android:focusable="true"
     android:gravity="center_vertical"
     android:layoutDirection="ltr"
     android:orientation="horizontal"
-    android:paddingEnd="8dp">
+    android:paddingStart="8dp"
+    android:paddingEnd="10dp">
 
+    <!-- محتفظ به مخفياً لتوافق Binding؛ التمييز الآن عبر الكبسولة الحمراء الكاملة مثل التصميم المعتمد -->
     <View
-        android:id="@+id/selectedIndicatorBar"
-        android:layout_width="3dp"
-        android:layout_height="24dp"
-        android:layout_marginStart="6dp"
-        android:background="#E50914"
-        android:visibility="invisible" />
+        android:id="@+id/viewCategoryAccentBar"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:visibility="gone" />
 
-    <ImageView
-        android:id="@+id/ivCategoryIcon"
-        android:layout_width="30dp"
-        android:layout_height="30dp"
-        android:layout_marginStart="8dp"
-        android:background="@drawable/bg_search_box_dark"
-        android:scaleType="centerCrop"
-        android:src="@drawable/ic_header_packages" />
+    <!-- دائرة شعار الباقة من البانل فقط (دائرية 100% دائماً حتى لو كانت الصورة مربعة؛ وتختفي تماماً عند عدم وجود شعار) -->
+    <FrameLayout
+        android:id="@+id/flCategoryLogoContainer"
+        android:layout_width="27dp"
+        android:layout_height="27dp"
+        android:layout_marginEnd="7dp"
+        android:background="@drawable/live_bg_logo_circle"
+        android:clipToOutline="true"
+        android:padding="1.5dp"
+        android:visibility="gone">
 
+        <ImageView
+            android:id="@+id/ivCategoryIcon"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:scaleType="centerCrop" />
+    </FrameLayout>
+
+    <!-- اسم الباقة بخط صغير أنيق مع حركة Marquee تلقائية للأسماء الطويلة -->
     <TextView
         android:id="@+id/tvCategoryName"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
-        android:ellipsize="end"
-        android:maxLines="1"
+        android:layout_weight="1"
+        android:ellipsize="marquee"
+        android:focusable="false"
+        android:focusableInTouchMode="false"
+        android:fontFamily="@font/product_sans_bold"
+        android:gravity="start"
+        android:marqueeRepeatLimit="marquee_forever"
+        android:scrollHorizontally="true"
+        android:singleLine="true"
         android:text="beIN SPORTS"
         android:textColor="#F1F5F9"
-        android:textSize="14sp" />
+        android:textSize="11.5sp" />
 
+    <!-- عدد قنوات الباقة المصغّر -->
+    <TextView
+        android:id="@+id/tvCategoryCount"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="5dp"
+        android:fontFamily="@font/product_sans_bold"
+        android:text="9"
+        android:textColor="#94A3B8"
+        android:textSize="10sp"
+        android:visibility="gone" />
 </LinearLayout>

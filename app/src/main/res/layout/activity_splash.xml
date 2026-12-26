@@ -1,202 +1,151 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/splashRoot"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#0B0D13"
-    android:padding="24dp">
+    android:background="#040509"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:layoutDirection="ltr">
 
+    <!-- Radial Crimson Cinema Ambient Spotlight -->
+    <View
+        android:id="@+id/splashAmbientGlow"
+        android:layout_width="340dp"
+        android:layout_height="340dp"
+        android:layout_gravity="center"
+        android:alpha="0" />
+
+    <!-- Main Centered Cinema Brand Stage -->
     <LinearLayout
         android:id="@+id/splashBrandContainer"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:gravity="center"
-        android:orientation="vertical">
+        android:orientation="vertical"
+        android:padding="24dp">
 
-        <TextView
-            android:id="@+id/tvSplashLogoIcon"
-            android:layout_width="86dp"
-            android:layout_height="86dp"
-            android:background="#E50914"
+        <!-- Emblem Stage: Expanding Pulse Rings + Sculpted Crimson R + Light Sweep -->
+        <FrameLayout
+            android:id="@+id/splashEmblemStage"
+            android:layout_width="164dp"
+            android:layout_height="164dp"
+            android:clipChildren="false"
+            android:clipToPadding="false">
+
+            <View
+                android:id="@+id/splashPulseRingOuter"
+                android:layout_width="136dp"
+                android:layout_height="136dp"
+                android:layout_gravity="center"
+                android:alpha="0" />
+
+            <View
+                android:id="@+id/splashPulseRingInner"
+                android:layout_width="136dp"
+                android:layout_height="136dp"
+                android:layout_gravity="center"
+                android:alpha="0" />
+
+            <FrameLayout
+                android:id="@+id/splashLogoCard"
+                android:layout_width="132dp"
+                android:layout_height="132dp"
+                android:layout_gravity="center"
+                android:alpha="0"
+                android:clipToOutline="true"
+                android:elevation="18dp">
+
+                <ImageView
+                    android:id="@+id/tvSplashLogoIcon"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="REYZO"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/reyzo_app_logo" />
+
+                <!-- Specular Metallic Light Sweep Bar -->
+                <View
+                    android:id="@+id/splashLightSweep"
+                    android:layout_width="46dp"
+                    android:layout_height="220dp"
+                    android:layout_gravity="center_vertical|start"
+                    android:alpha="0"
+                    android:rotation="22"
+                    android:translationX="-120dp" />
+            </FrameLayout>
+        </FrameLayout>
+
+        <!-- Kinetic REYZO Wordmark -->
+        <LinearLayout
+            android:id="@+id/splashWordmarkRow"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:alpha="0"
             android:gravity="center"
-            android:text="▶"
-            android:textColor="#FFFFFF"
-            android:textSize="40sp"
-            android:textStyle="bold" />
+            android:layoutDirection="ltr"
+            android:orientation="horizontal">
 
+            <TextView
+                android:id="@+id/tvSplashBrandRey"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/product_sans_bold"
+                android:letterSpacing="0.34"
+                android:text="REY"
+                android:textColor="#FFFFFF"
+                android:textSize="36sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvSplashBrandZo"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/product_sans_bold"
+                android:letterSpacing="0.34"
+                android:text="ZO"
+                android:textColor="#FF2432"
+                android:textSize="36sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Glowing Laser-Red Horizon Beam -->
+        <View
+            android:id="@+id/splashLaserBeam"
+            android:layout_width="172dp"
+            android:layout_height="3dp"
+            android:layout_marginTop="10dp"
+            android:alpha="0"
+            android:scaleX="0" />
+
+        <!-- Sleek Cinema Tagline -->
         <TextView
+            android:id="@+id/tvSplashTagline"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="REYZO TV"
-            android:textColor="#FFFFFF"
-            android:textSize="28sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:text="LIVE TV • MATCH CENTER • WATCH TOGETHER"
+            android:layout_marginTop="12dp"
+            android:alpha="0"
+            android:fontFamily="@font/product_sans_bold"
+            android:letterSpacing="0.16"
+            android:text="CINEMA  •  LIVE TV  •  WATCH TOGETHER"
             android:textColor="#94A3B8"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:textSize="10.5sp" />
     </LinearLayout>
 
-    <ScrollView
-        android:id="@+id/onboardingScroll"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:visibility="gone">
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_horizontal"
-            android:orientation="vertical"
-            android:paddingVertical="20dp">
-
-            <TextView
-                android:id="@+id/tvOnboardTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="مرحباً بك في Prime OTT"
-                android:textColor="#FFFFFF"
-                android:textSize="22sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvOnboardSub"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:layout_marginBottom="20dp"
-                android:gravity="center"
-                android:text="اختر لغتك المفضلة وأكمل الإعداد السريع للبدء"
-                android:textColor="#94A3B8"
-                android:textSize="13sp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:weightSum="3"
-                android:layout_marginBottom="18dp">
-
-                <Button
-                    android:id="@+id/btnLangAr"
-                    android:layout_width="0dp"
-                    android:layout_height="46dp"
-                    android:layout_weight="1"
-                    android:layout_marginEnd="6dp"
-                    android:backgroundTint="#E50914"
-                    android:text="العربية"
-                    android:textColor="#FFFFFF" />
-
-                <Button
-                    android:id="@+id/btnLangFr"
-                    android:layout_width="0dp"
-                    android:layout_height="46dp"
-                    android:layout_weight="1"
-                    android:layout_marginEnd="6dp"
-                    android:backgroundTint="#181C26"
-                    android:text="Français"
-                    android:textColor="#FFFFFF" />
-
-                <Button
-                    android:id="@+id/btnLangEn"
-                    android:layout_width="0dp"
-                    android:layout_height="46dp"
-                    android:layout_weight="1"
-                    android:backgroundTint="#181C26"
-                    android:text="English"
-                    android:textColor="#FFFFFF" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="#151A26"
-                android:orientation="vertical"
-                android:padding="16dp"
-                android:layout_marginBottom="14dp">
-
-                <TextView
-                    android:id="@+id/tvNameLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="👤 اسمك في غرف المشاهدة الجماعية (Watch Together)"
-                    android:textColor="#FFFFFF"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
-
-                <EditText
-                    android:id="@+id/etUserDisplayName"
-                    android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:layout_marginTop="8dp"
-                    android:background="#0B0D13"
-                    android:hint="مثال: عادل / Adel"
-                    android:paddingHorizontal="12dp"
-                    android:singleLine="true"
-                    android:textColor="#FFFFFF"
-                    android:textColorHint="#64748B" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="#151A26"
-                android:orientation="vertical"
-                android:padding="16dp"
-                android:layout_marginBottom="18dp">
-
-                <TextView
-                    android:id="@+id/tvCodeLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="🔑 كود تفعيل الاشتراك VIP (اختياري)"
-                    android:textColor="#FFFFFF"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
-
-                <EditText
-                    android:id="@+id/etOnboardCode"
-                    android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:layout_marginTop="8dp"
-                    android:background="#0B0D13"
-                    android:hint="PRIME-2026-VIP"
-                    android:paddingHorizontal="12dp"
-                    android:singleLine="true"
-                    android:textColor="#FFFFFF"
-                    android:textColorHint="#64748B" />
-
-                <TextView
-                    android:id="@+id/tvAuthStatusMsg"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:textColor="#10B981"
-                    android:visibility="gone" />
-            </LinearLayout>
-
-            <Button
-                android:id="@+id/btnFinishSetup"
-                android:layout_width="match_parent"
-                android:layout_height="50dp"
-                android:backgroundTint="#E50914"
-                android:text="🚀 حفظ والانتقال إلى الصفحة الرئيسية"
-                android:textColor="#FFFFFF"
-                android:textStyle="bold" />
-
-            <Button
-                android:id="@+id/btnSkipGuest"
-                android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:layout_marginTop="8dp"
-                android:backgroundTint="#1E2433"
-                android:text="المتابعة مباشرة بدون كود"
-                android:textColor="#CBD5E1" />
-        </LinearLayout>
-    </ScrollView>
+    <!-- Minimal Bottom Version Watermark -->
+    <TextView
+        android:id="@+id/tvSplashVersion"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="28dp"
+        android:alpha="0"
+        android:fontFamily="@font/product_sans_egular"
+        android:letterSpacing="0.12"
+        android:textColor="#475569"
+        android:textSize="11sp" />
 </FrameLayout>

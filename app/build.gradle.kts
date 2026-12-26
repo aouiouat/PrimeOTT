@@ -1,8 +1,18 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("kotlin-parcelize")
 }
+
+// الأسرار تُقرأ من secrets.properties (غير مرفوع على Git). إذا لم يوجد الملف تُستعمل القيم الافتراضية الحالية.
+val secrets = Properties().apply {
+    val f = rootProject.file("secrets.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+fun secret(key: String, fallback: String): String =
+    (secrets.getProperty(key) ?: System.getenv(key) ?: fallback).trim()
 
 android {
     namespace = "com.primeott.app"
@@ -12,14 +22,50 @@ android {
         applicationId = "com.primeott.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 45
+        versionName = "3.5.0"
+
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+
+        buildConfigField("String", "API_BASE_URL", "\"${secret("API_BASE_URL", "https://reyzo-api.reyzo-app.workers.dev")}\"")
+        buildConfigField("String", "SOCIAL_API_URL", "\"${secret("SOCIAL_API_URL", "https://reyzo-api.reyzo-app.workers.dev")}\"")
+        buildConfigField("String", "TMDB_API_KEY", "\"${secret("TMDB_API_KEY", "8265bd1679663a7ea12ac168da84d2e8")}\"")
+        buildConfigField("String", "TMDB_API_KEY_ALT", "\"${secret("TMDB_API_KEY_ALT", "8476a7ab80ad76f0936744df0430e67c")}\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${secret("GOOGLE_WEB_CLIENT_ID", "")}\"")
+    }
+
+    // Build Native C++ streaming bspatch (libreyzopatch.so) automatically whenever Android NDK is available (always true in GitHub Actions)
+    val sdkRootPath = System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT") ?: ""
+    val hasInstalledNdk = (System.getenv("ANDROID_NDK_HOME")?.let { file(it).exists() } == true) ||
+        (sdkRootPath.isNotBlank() && file("$sdkRootPath/ndk").listFiles()?.any { it.isDirectory } == true)
+    if (hasInstalledNdk) {
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                version = "3.22.1"
+            }
+        }
+    }
+
+    signingConfigs {
+        // توقيع release حقيقي إذا تم تعريف RELEASE_STORE_FILE في secrets.properties، وإلا نرجع لمفتاح debug
+        val storePath = secret("RELEASE_STORE_FILE", "")
+        if (storePath.isNotEmpty() && rootProject.file(storePath).exists()) {
+            create("release") {
+                storeFile = rootProject.file(storePath)
+                storePassword = secret("RELEASE_STORE_PASSWORD", "")
+                keyAlias = secret("RELEASE_KEY_ALIAS", "")
+                keyPassword = secret("RELEASE_KEY_PASSWORD", "")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
@@ -30,6 +76,7 @@ android {
 
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 
     compileOptions {
@@ -39,6 +86,12 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
     }
 }
 
@@ -61,15 +114,30 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:$media3Version")
     implementation("androidx.media3:media3-exoplayer-dash:$media3Version")
     implementation("androidx.media3:media3-datasource-okhttp:$media3Version")
+    implementation("androidx.media3:media3-database:$media3Version")
     implementation("androidx.media3:media3-ui:$media3Version")
     implementation("androidx.media3:media3-common:$media3Version")
+
+    // Dedicated Native Live TV IPTV Engine (LibVLC + FFmpeg — eliminates .ts / interlaced / 4K freezes)
+    implementation("org.videolan.android:libvlc-all:3.6.5")
 
     // OkHttp & Gson
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.code.gson:gson:2.11.0")
 
+    // Pure-JVM BZip2 fallback for BSDIFF40 Delta Patching (primary engine is Native C++ NDK libreyzopatch.so)
+    implementation("org.apache.commons:commons-compress:1.26.2")
+
     // Glide
     implementation("com.github.bumptech.glide:glide:4.16.0")
+
+    // Android Credential Manager + Sign in with Google (official modern Google Sign-In bottom sheet)
+    implementation("androidx.credentials:credentials:1.3.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
+
+    // WorkManager for reliable external notifications outside the app
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
 }
 
 // فرض إصدارات مستقرة ومتوافقة لمنع أي مكتبة حديثة من رفع المتطلبات

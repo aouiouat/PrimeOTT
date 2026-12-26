@@ -18,7 +18,9 @@ import android.view.View
 import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import com.primeott.app.R
+import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -39,7 +41,7 @@ class RegisterActivity : AppCompatActivity() {
     private lateinit var tvRegMessageBanner: TextView
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val workerUrl = "https://prime-ott-panel.prime-ott-stream.workers.dev"
+    private val workerUrl = com.primeott.app.core.AppConfig.REYZO_API_URL
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(7, TimeUnit.SECONDS)
         .readTimeout(7, TimeUnit.SECONDS)
@@ -60,9 +62,23 @@ class RegisterActivity : AppCompatActivity() {
         }
     }
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.primeott.app.presentation.common.LocaleHelper.applyLocale(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_register_royal)
+        val registerScrollContent = findViewById<View>(R.id.registerScrollContent)
+        AuthUiHelper.applyResponsiveAuthLayout(
+            activity = this,
+            scrollContent = registerScrollContent,
+            cardView = findViewById(R.id.registerMainCard)
+        )
+        com.primeott.app.presentation.common.KeyboardInsetsHelper.attachScrollableImeSupport(
+            scrollContainer = registerScrollContent?.parent as? View,
+            scrollContent = registerScrollContent
+        )
 
         ivProfileAvatar = findViewById(R.id.ivProfileAvatar)
         tvEmojiAvatarOverlay = findViewById(R.id.tvEmojiAvatarOverlay)
@@ -84,15 +100,51 @@ class RegisterActivity : AppCompatActivity() {
         val btnRegGoogleSignIn = findViewById<Button>(R.id.btnRegGoogleSignIn)
         val tvAlreadyHaveAccountLogin = findViewById<TextView>(R.id.tvAlreadyHaveAccountLogin)
         val btnTopBackToLogin = findViewById<TextView>(R.id.btnTopBackToLogin)
+        val tvContactSupport = findViewById<TextView>(R.id.tvContactSupport)
+        val tvPrivacyPolicy = findViewById<TextView>(R.id.tvPrivacyPolicy)
+
+        listOf(
+            btnCreateAccountSubmit,
+            btnRegGoogleSignIn,
+            btnUploadProfilePic,
+            tvAlreadyHaveAccountLogin,
+            btnTopBackToLogin,
+            tvContactSupport,
+            tvPrivacyPolicy
+        ).forEach { v ->
+            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(v, scaleOnFocus = 1.03f, cornerRadiusDp = 14f)
+        }
+
+        com.primeott.app.presentation.common.LocaleHelper.applyLayoutDirection(this)
+        val curLang = com.primeott.app.data.remote.SessionManager.getLanguage(this)
+        listOf(
+            "ar" to findViewById<TextView>(R.id.btnLangAr),
+            "fr" to findViewById<TextView>(R.id.btnLangFr),
+            "en" to findViewById<TextView>(R.id.btnLangEn)
+        ).forEach { (code, tv) ->
+            val isSelected = curLang.equals(code, ignoreCase = true)
+            tv?.setBackgroundResource(if (isSelected) R.drawable.wt_bg_lang_pill_active else 0)
+            tv?.setTextColor(if (isSelected) Color.WHITE else Color.parseColor("#94A3B8"))
+            tv?.setOnClickListener {
+                if (!curLang.equals(code, ignoreCase = true)) {
+                    com.primeott.app.presentation.common.LocaleHelper.setAppLanguage(
+                        this@RegisterActivity,
+                        code,
+                        restartToMain = false,
+                        hostActivity = this@RegisterActivity
+                    )
+                }
+            }
+        }
 
         val openAvatarMenu = View.OnClickListener {
             val options = arrayOf(
-                "🖼️ اختيار صورة من المعرض (Choose from Gallery)",
+                getString(R.string.profile_avatar_pick),
                 "👑 اختيار أفاتار افتراضي (Choose Default Avatar)",
-                "🗑️ إزالة الصورة (Remove Picture)"
+                getString(R.string.profile_avatar_remove)
             )
             AlertDialog.Builder(this)
-                .setTitle("الصورة الشخصية • Profile Picture")
+                .setTitle(getString(R.string.profile_avatar_title))
                 .setItems(options) { _, which ->
                     when (which) {
                         0 -> {
@@ -103,7 +155,7 @@ class RegisterActivity : AppCompatActivity() {
                         2 -> removeProfilePicture()
                     }
                 }
-                .setNegativeButton("إغلاق", null)
+                .setNegativeButton(getString(R.string.common_close), null)
                 .show()
         }
         flProfilePictureContainer.setOnClickListener(openAvatarMenu)
@@ -119,13 +171,13 @@ class RegisterActivity : AppCompatActivity() {
             }
             etPassword.inputType = type
             etConfirmPassword.inputType = type
-            btnToggleRegPassword.text = if (isPasswordVisible) "إخفاء 🙈" else "إظهار 👁️"
+            btnToggleRegPassword.text = if (isPasswordVisible) getString(R.string.common_hide) else getString(R.string.common_show)
             etPassword.setSelection(etPassword.text.length)
         }
 
         btnCreateAccountSubmit.setOnClickListener {
             if (!isInternetAvailable()) {
-                showSystemMessage("No Internet Connection • لا يوجد اتصال بالإنترنت", isError = true)
+                showSystemMessage(getString(R.string.common_no_internet), isError = true)
                 return@setOnClickListener
             }
 
@@ -136,32 +188,32 @@ class RegisterActivity : AppCompatActivity() {
             val confirmPassword = etConfirmPassword.text.toString()
 
             if (fullName.isEmpty() || username.isEmpty() || email.isEmpty()) {
-                showSystemMessage("Something Went Wrong • يرجى ملء الاسم، اسم المستخدم، والبريد الإلكتروني", isError = true)
+                showSystemMessage(getString(R.string.auth_reg_fill_fields), isError = true)
                 return@setOnClickListener
             }
 
             if (username.length < 3) {
-                showSystemMessage("يرجى اختيار اسم مستخدم لا يقل عن 3 أحرف", isError = true)
+                showSystemMessage(getString(R.string.auth_reg_user_short), isError = true)
                 return@setOnClickListener
             }
 
             if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-                showSystemMessage("يرجى إدخال بريد إلكتروني صحيح (example@mail.com)", isError = true)
+                showSystemMessage(getString(R.string.auth_reg_email_invalid), isError = true)
                 return@setOnClickListener
             }
 
             if (password.isEmpty()) {
-                showSystemMessage("Password Is Required • كلمة المرور مطلوبة", isError = true)
+                showSystemMessage(getString(R.string.auth_err_enter_pass), isError = true)
                 return@setOnClickListener
             }
 
             if (password != confirmPassword) {
-                showSystemMessage("Passwords Do Not Match • كلمتا المرور غير متطابقتين", isError = true)
+                showSystemMessage(getString(R.string.auth_forgot_pass_mismatch), isError = true)
                 return@setOnClickListener
             }
 
             if (!cbAgreeTerms.isChecked) {
-                showSystemMessage("Please Accept Terms & Conditions • يرجى الموافقة على الشروط والأحكام", isError = true)
+                showSystemMessage(getString(R.string.auth_reg_accept_terms), isError = true)
                 return@setOnClickListener
             }
 
@@ -171,17 +223,17 @@ class RegisterActivity : AppCompatActivity() {
             for (i in 0 until usersArr.length()) {
                 val u = usersArr.getJSONObject(i)
                 if (u.optString("username").equals(username, ignoreCase = true)) {
-                    showSystemMessage("Username Already Exists • اسم المستخدم مسجل مسبقاً", isError = true)
+                    showSystemMessage(getString(R.string.auth_reg_user_exists), isError = true)
                     return@setOnClickListener
                 }
                 if (u.optString("email").equals(email, ignoreCase = true)) {
-                    showSystemMessage("Email Already Registered • البريد الإلكتروني مسجل مسبقاً", isError = true)
+                    showSystemMessage(getString(R.string.auth_reg_email_exists), isError = true)
                     return@setOnClickListener
                 }
             }
 
             btnCreateAccountSubmit.isEnabled = false
-            btnCreateAccountSubmit.text = "⏳ جاري إنشاء الحساب..."
+            btnCreateAccountSubmit.text = getString(R.string.auth_reg_creating)
 
             val avatarVal = selectedDefaultAvatar ?: "👑"
             val photoUriVal = selectedImageUri?.toString() ?: ""
@@ -206,12 +258,20 @@ class RegisterActivity : AppCompatActivity() {
                         .url("$workerUrl/auth/register")
                         .post(newUser.toString().toRequestBody("application/json".toMediaTypeOrNull()))
                         .build()
-                    httpClient.newCall(req).execute().close()
+                    httpClient.newCall(req).execute().use { resp ->
+                        val bodyStr = resp.body?.string() ?: ""
+                        if (resp.isSuccessful && bodyStr.contains("\"success\":true")) {
+                            val jwt = runCatching { JSONObject(bodyStr).optString("token", "") }.getOrDefault("")
+                            if (jwt.isNotEmpty()) {
+                                prefs.edit().putString("auth_jwt_token", jwt).apply()
+                            }
+                        }
+                    }
                 } catch (_: Exception) {}
 
                 mainHandler.post {
                     btnCreateAccountSubmit.isEnabled = true
-                    btnCreateAccountSubmit.text = "إنشاء الحساب • Create Account"
+                    btnCreateAccountSubmit.text = getString(R.string.auth_register_cta)
 
                     usersArr.put(newUser)
                     prefs.edit().apply {
@@ -221,15 +281,60 @@ class RegisterActivity : AppCompatActivity() {
                         apply()
                     }
 
-                    showSystemMessage("✅ Account Created Successfully • تم إنشاء الحساب بنجاح!", isError = false)
-                    mainHandler.postDelayed({ finish() }, 800L)
+                    finish()
                 }
             }.start()
         }
 
-        btnRegGoogleSignIn.setOnClickListener { finish() }
+        btnRegGoogleSignIn.setOnClickListener {
+            if (!isInternetAvailable()) {
+                showSystemMessage(getString(R.string.common_no_internet), isError = true)
+                return@setOnClickListener
+            }
+            lifecycleScope.launch {
+                when (val res = GoogleCredentialAuthHelper.signInWithGoogle(this@RegisterActivity)) {
+                    is GoogleAuthResult.Success -> {
+                        startActivity(Intent(this@RegisterActivity, LoginActivity::class.java).apply {
+                            putExtra("google_email", res.email)
+                            putExtra("google_id_token", res.idToken)
+                            putExtra("google_display_name", res.displayName)
+                            putExtra("google_photo_url", res.profilePictureUrl)
+                            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        })
+                        finish()
+                    }
+                    GoogleAuthResult.Cancelled -> {
+                        showSystemMessage(getString(R.string.auth_google_cancelled), isError = false)
+                    }
+                    GoogleAuthResult.NoAccount -> {
+                        showSystemMessage(getString(R.string.auth_google_no_account), isError = true)
+                    }
+                    GoogleAuthResult.MissingClientId -> {
+                        showSystemMessage(getString(R.string.auth_google_missing_client_id), isError = true)
+                    }
+                    is GoogleAuthResult.Error -> {
+                        showSystemMessage(getString(R.string.auth_google_error, res.message), isError = true)
+                    }
+                }
+            }
+        }
         tvAlreadyHaveAccountLogin.setOnClickListener { finish() }
         btnTopBackToLogin.setOnClickListener { finish() }
+        tvContactSupport.setOnClickListener {
+            AuthUiHelper.showSupportBottomSheet(this)
+        }
+        tvPrivacyPolicy.setOnClickListener {
+            AuthUiHelper.showPrivacyBottomSheet(this)
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        AuthUiHelper.applyResponsiveAuthLayout(
+            activity = this,
+            scrollContent = findViewById(R.id.registerScrollContent),
+            cardView = findViewById(R.id.registerMainCard)
+        )
     }
 
     private fun showDefaultAvatarPicker() {

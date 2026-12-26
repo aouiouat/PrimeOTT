@@ -89,6 +89,10 @@ class PlayerActivity : AppCompatActivity() {
         binding.fullControlsOverlay.postDelayed(autoHideRunnable, 3000)
     }
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.primeott.app.presentation.common.LocaleHelper.applyLocale(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -124,6 +128,11 @@ class PlayerActivity : AppCompatActivity() {
             }
         }
 
+        val reconnectOverlay = PlayerReconnectOverlay(this) {
+            playerEngine.retryCurrentSource()
+        }
+        reconnectOverlay.attachTo(binding.root)
+
         playerEngine = PrimePlayerEngine(
             context = this,
             scope = lifecycleScope,
@@ -133,7 +142,10 @@ class PlayerActivity : AppCompatActivity() {
                 binding.btnPlayPause.text = "⏸"
             },
             onPlaybackExhausted = {
-                Toast.makeText(this, "⚠️ تعذر تشغيل المصدر، جرب سيرفراً آخر من القائمة", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, getString(R.string.player_source_failed), Toast.LENGTH_SHORT).show()
+            },
+            onReconnectStateChanged = { attempt, maxAttempts, failed ->
+                reconnectOverlay.updateState(attempt, maxAttempts, failed)
             }
         )
 
@@ -194,7 +206,7 @@ class PlayerActivity : AppCompatActivity() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
                 val target = request?.url?.toString() ?: return true
                 // السماح فقط بنطاقات مشغلات الفيديو الرسمية وحظر أي نافذة إعلانية منبثقة
-                val allowed = listOf("vidsrc", "vidlink", "multiembed", "autoembed", " cloudnestra", "tmstr", "rabbitstream", "megacloud")
+                val allowed = listOf("vidsrc", "vidlink", "multiembed", "autoembed", "cloudnestra", "tmstr", "rabbitstream", "megacloud")
                 return !allowed.any { target.contains(it, ignoreCase = true) }
             }
 
@@ -233,8 +245,7 @@ class PlayerActivity : AppCompatActivity() {
         }
 
         binding.btnBack.setOnClickListener {
-            resetAutoHideTimer()
-            showServersQualityDialog()
+            finish()
         }
 
         binding.btnExitFullscreen.setOnClickListener { finish() }
@@ -250,6 +261,24 @@ class PlayerActivity : AppCompatActivity() {
             }
         }
 
+        listOf(
+            binding.btnBack,
+            binding.btnExitFullscreen,
+            binding.btnPlayPause,
+            binding.btnSwitchServer,
+            binding.btnQualityBadge,
+            binding.btnAudioTrack,
+            binding.btnAspectRatio,
+            binding.btnWatchPartyFull
+        ).forEach { ctrl ->
+            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
+                view = ctrl,
+                scaleOnFocus = 1.1f,
+                cornerRadiusDp = 10f,
+                makeFocusable = true
+            )
+        }
+
         binding.btnSwitchServer.setOnClickListener {
             resetAutoHideTimer()
             showServersQualityDialog()
@@ -262,7 +291,7 @@ class PlayerActivity : AppCompatActivity() {
 
         binding.btnAudioTrack.setOnClickListener {
             resetAutoHideTimer()
-            Toast.makeText(this, "🔊 المسار الصوتي الافتراضي نشط", Toast.LENGTH_SHORT).show()
+            showAudioTracksDialog()
         }
 
         binding.btnWatchPartyFull.setOnClickListener {
@@ -338,14 +367,22 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun createWatchTogetherForCurrentChannel() {
+        if (com.primeott.app.presentation.watch.WatchRoomUtils.isGuestUser(this)) {
+            startActivity(Intent(this, WatchRoomActivity::class.java))
+            return
+        }
         val ch = channel ?: return
         val currentUrl = sourcesList.getOrNull(currentSourceIndex)?.url ?: return
-        Toast.makeText(this, "⏳ جاري إنشاء غرفة Watch Together...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, getString(R.string.player_creating_room), Toast.LENGTH_SHORT).show()
+        val displayName = com.primeott.app.presentation.friends.FriendsManager.getCurrentDisplayName(this)
+            .ifBlank { SessionManager.getUserName(this) }
+        val userHandle = com.primeott.app.presentation.friends.FriendsManager.getCurrentUserKey(this)
+        val userRoomName = getString(R.string.wt_default_room_name, displayName)
         lifecycleScope.launch {
             val (ok, codeOrMsg) = OttRepository.createWatchRoom(
                 deviceId = SessionManager.getDeviceId(this@PlayerActivity),
-                userName = SessionManager.getUserName(this@PlayerActivity),
-                roomName = ch.name.take(25),
+                userName = displayName,
+                roomName = userRoomName,
                 roomIcon = "🎬",
                 isPrivate = false,
                 password = "",
@@ -354,7 +391,8 @@ class PlayerActivity : AppCompatActivity() {
                 streamId = ch.id,
                 contentTitle = ch.name,
                 contentPoster = PrimePlayerEngine.sanitizeImageUrl(ch.logoUrl),
-                streamUrl = currentUrl
+                streamUrl = currentUrl,
+                userHandle = userHandle
             )
             if (ok) {
                 startActivity(Intent(this@PlayerActivity, WatchRoomActivity::class.java).apply {
@@ -431,12 +469,141 @@ class PlayerActivity : AppCompatActivity() {
         dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
+    private fun showAudioTracksDialog() {
+        val dialog = Dialog(this)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+
+        val widthPx = (310 * resources.displayMetrics.density).toInt()
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_servers_dialog_card)
+            setPadding(48, 36, 48, 28)
+            layoutParams = ViewGroup.LayoutParams(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+
+        val titleView = TextView(this).apply {
+            text = getString(R.string.player_audio_title)
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            setPadding(0, 0, 0, 24)
+        }
+        root.addView(titleView)
+
+        val tracks = playerEngine.getAvailableAudioTracks()
+        if (tracks.isEmpty()) {
+            root.addView(TextView(this).apply {
+                text = "✓  Default Audio"
+                textSize = 15.5f
+                setTextColor(Color.parseColor("#FF2A2A"))
+                setPadding(12, 20, 12, 20)
+                setOnClickListener { dialog.dismiss() }
+            })
+        } else {
+            tracks.forEach { tr ->
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(12, 22, 12, 22)
+                    setOnClickListener {
+                        playerEngine.selectAudioTrack(tr)
+                        dialog.dismiss()
+                    }
+                }
+                row.addView(TextView(this).apply {
+                    text = tr.label
+                    textSize = 15.5f
+                    setTextColor(if (tr.isSelected) Color.parseColor("#FF2A2A") else Color.WHITE)
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                if (tr.isSelected) {
+                    row.addView(TextView(this).apply {
+                        text = "✓"
+                        textSize = 17f
+                        setTextColor(Color.parseColor("#FF2A2A"))
+                    })
+                }
+                root.addView(row)
+            }
+        }
+
+        dialog.setContentView(root)
+        dialog.show()
+        dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
     private fun hideSystemUI() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, binding.root).let { controller ->
             controller.hide(WindowInsetsCompat.Type.systemBars())
             controller.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+        if (isWebEmbedMode) return super.onKeyDown(keyCode, event)
+        return when (keyCode) {
+            android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            android.view.KeyEvent.KEYCODE_MEDIA_PLAY,
+            android.view.KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                binding.btnPlayPause.performClick()
+                true
+            }
+            android.view.KeyEvent.KEYCODE_DPAD_CENTER,
+            android.view.KeyEvent.KEYCODE_ENTER -> {
+                if (binding.fullControlsOverlay.visibility != View.VISIBLE) {
+                    toggleOverlay()
+                    binding.btnPlayPause.requestFocus()
+                    true
+                } else {
+                    super.onKeyDown(keyCode, event)
+                }
+            }
+            android.view.KeyEvent.KEYCODE_DPAD_LEFT,
+            android.view.KeyEvent.KEYCODE_MEDIA_REWIND -> {
+                if (binding.fullControlsOverlay.visibility != View.VISIBLE) {
+                    playerEngine.player?.let { p ->
+                        if (p.isCurrentMediaItemSeekable) {
+                            p.seekTo((p.currentPosition - 10_000L).coerceAtLeast(0L))
+                        }
+                    }
+                    toggleOverlay()
+                    true
+                } else {
+                    super.onKeyDown(keyCode, event)
+                }
+            }
+            android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+            android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> {
+                if (binding.fullControlsOverlay.visibility != View.VISIBLE) {
+                    playerEngine.player?.let { p ->
+                        if (p.isCurrentMediaItemSeekable) {
+                            val dur = p.duration.takeIf { it > 0L } ?: Long.MAX_VALUE
+                            p.seekTo((p.currentPosition + 10_000L).coerceAtMost(dur))
+                        }
+                    }
+                    toggleOverlay()
+                    true
+                } else {
+                    super.onKeyDown(keyCode, event)
+                }
+            }
+            android.view.KeyEvent.KEYCODE_DPAD_UP,
+            android.view.KeyEvent.KEYCODE_DPAD_DOWN -> {
+                if (binding.fullControlsOverlay.visibility != View.VISIBLE) {
+                    toggleOverlay()
+                    binding.btnPlayPause.requestFocus()
+                    true
+                } else {
+                    super.onKeyDown(keyCode, event)
+                }
+            }
+            android.view.KeyEvent.KEYCODE_MENU -> {
+                showServersQualityDialog()
+                true
+            }
+            else -> super.onKeyDown(keyCode, event)
         }
     }
 

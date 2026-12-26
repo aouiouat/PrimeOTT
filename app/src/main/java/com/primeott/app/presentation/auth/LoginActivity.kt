@@ -1,27 +1,23 @@
 package com.primeott.app.presentation.auth
 
-import android.accounts.Account
-import android.accounts.AccountManager
-import android.app.Activity
-import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
-import android.util.Patterns
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.*
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import com.primeott.app.R
+import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -36,7 +32,7 @@ class LoginActivity : AppCompatActivity() {
     private var isPasswordVisible = false
     private lateinit var tvAuthMessageBanner: TextView
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val workerUrl = "https://prime-ott-panel.prime-ott-stream.workers.dev"
+    private val workerUrl = com.primeott.app.core.AppConfig.REYZO_API_URL
 
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(7, TimeUnit.SECONDS)
@@ -44,31 +40,8 @@ class LoginActivity : AppCompatActivity() {
         .writeTimeout(7, TimeUnit.SECONDS)
         .build()
 
-    // 1. اختيار حساب Google من النظام ثم طلب تصريح التفويض الرسمي (Authorization)
-    private val googleAccountChooserLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            val selectedEmail = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
-            if (!selectedEmail.isNullOrEmpty()) {
-                requestGoogleOAuthConsent(selectedEmail)
-                return@registerForActivityResult
-            }
-        }
-        showAccountChooserDialogFallback()
-    }
-
-    // 2. استقبال نتيجة شاشة تفويض أندرويد الرسمية إن طُلبت من Google Play Services
-    private val googleAuthConsentLauncher = registerForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val pendingEmail = getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
-            .getString("pending_google_email", "") ?: ""
-        if (result.resultCode == Activity.RESULT_OK && pendingEmail.isNotEmpty()) {
-            completeAuthorizedGoogleLogin(pendingEmail, "OAUTH_TOKEN_GRANTED")
-        } else if (pendingEmail.isNotEmpty()) {
-            showSystemMessage("⚠️ تم إلغاء تفويض الدخول عبر Google", isError = true)
-        }
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(com.primeott.app.presentation.common.LocaleHelper.applyLocale(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -84,6 +57,16 @@ class LoginActivity : AppCompatActivity() {
         }
 
         setContentView(R.layout.activity_login_royal)
+        val loginScrollContent = findViewById<View>(R.id.loginScrollContent)
+        AuthUiHelper.applyResponsiveAuthLayout(
+            activity = this,
+            scrollContent = loginScrollContent,
+            cardView = findViewById(R.id.authMainCard)
+        )
+        com.primeott.app.presentation.common.KeyboardInsetsHelper.attachScrollableImeSupport(
+            scrollContainer = loginScrollContent?.parent as? View,
+            scrollContent = loginScrollContent
+        )
 
         tvAuthMessageBanner = findViewById(R.id.tvAuthMessageBanner)
         val etUsername = findViewById<EditText>(R.id.etLoginUsername)
@@ -95,11 +78,51 @@ class LoginActivity : AppCompatActivity() {
         val btnLoginSubmit = findViewById<Button>(R.id.btnLoginSubmit)
         val btnGoogleSignIn = findViewById<Button>(R.id.btnGoogleSignIn)
         val btnContinueAsGuest = findViewById<Button>(R.id.btnContinueAsGuest)
-        val btnTopSkipGuest = findViewById<TextView>(R.id.btnTopSkipGuest)
         val btnOpenCreateAccount = findViewById<TextView>(R.id.btnOpenCreateAccount)
 
         val tvContactSupport = findViewById<TextView>(R.id.tvContactSupport)
         val tvPrivacyPolicy = findViewById<TextView>(R.id.tvPrivacyPolicy)
+
+        listOf(
+            btnLoginSubmit,
+            btnGoogleSignIn,
+            btnContinueAsGuest,
+            btnOpenCreateAccount,
+            tvForgotPassword,
+            tvContactSupport,
+            tvPrivacyPolicy
+        ).forEach { v ->
+            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(v, scaleOnFocus = 1.03f, cornerRadiusDp = 14f)
+        }
+
+        com.primeott.app.presentation.common.LocaleHelper.applyLayoutDirection(this)
+        val curLang = com.primeott.app.data.remote.SessionManager.getLanguage(this)
+        val langBtns = listOf(
+            "ar" to findViewById<TextView>(R.id.btnLangAr),
+            "fr" to findViewById<TextView>(R.id.btnLangFr),
+            "en" to findViewById<TextView>(R.id.btnLangEn)
+        )
+        langBtns.forEach { (code, tv) ->
+            val isSelected = curLang.equals(code, ignoreCase = true)
+            tv?.setBackgroundResource(if (isSelected) R.drawable.wt_bg_lang_pill_active else 0)
+            tv?.setTextColor(if (isSelected) Color.WHITE else Color.parseColor("#94A3B8"))
+            tv?.setOnClickListener {
+                if (!curLang.equals(code, ignoreCase = true)) {
+                    com.primeott.app.presentation.common.LocaleHelper.setAppLanguage(
+                        this@LoginActivity,
+                        code,
+                        restartToMain = false,
+                        hostActivity = this@LoginActivity
+                    )
+                }
+            }
+        }
+
+        findViewById<View>(R.id.authMainCard)?.let { card ->
+            card.alpha = 0f
+            card.translationY = 42f
+            card.animate().alpha(1f).translationY(0f).setDuration(380L).start()
+        }
 
         if (prefs.getBoolean("remember_me", true)) {
             etUsername.setText(prefs.getString("saved_username", ""))
@@ -111,18 +134,33 @@ class LoginActivity : AppCompatActivity() {
             isPasswordVisible = !isPasswordVisible
             if (isPasswordVisible) {
                 etPassword.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-                btnTogglePass.text = "إخفاء 🙈"
+                btnTogglePass.text = getString(R.string.common_hide)
             } else {
                 etPassword.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-                btnTogglePass.text = "إظهار 👁️"
+                btnTogglePass.text = getString(R.string.common_show)
             }
             etPassword.setSelection(etPassword.text.length)
+        }
+
+        // مزامنة إعدادات التطبيق عن بُعد لتطبيق Feature Flags (الزائر / Google / التسجيل)
+        lifecycleScope.launch {
+            com.primeott.app.data.repository.OttRepository.syncWithCloudflare(
+                com.primeott.app.data.remote.SessionManager.getLanguage(this@LoginActivity)
+            )
+            if (!isFinishing && !isDestroyed) {
+                btnContinueAsGuest.visibility =
+                    if (com.primeott.app.data.remote.SessionManager.GUEST_MODE_ENABLED) View.VISIBLE else View.GONE
+                btnGoogleSignIn.visibility =
+                    if (com.primeott.app.data.remote.SessionManager.GOOGLE_SIGNIN_ENABLED) View.VISIBLE else View.GONE
+                btnOpenCreateAccount.visibility =
+                    if (com.primeott.app.data.remote.SessionManager.REGISTRATION_ENABLED) View.VISIBLE else View.GONE
+            }
         }
 
         // تسجيل الدخول بواسطة (اسم المستخدم + كلمة المرور) أو (الإيميل + كلمة المرور)
         btnLoginSubmit.setOnClickListener {
             if (!isInternetAvailable()) {
-                showSystemMessage("لا يوجد اتصال بالإنترنت", isError = true)
+                showSystemMessage(getString(R.string.common_no_internet), isError = true)
                 return@setOnClickListener
             }
 
@@ -130,17 +168,17 @@ class LoginActivity : AppCompatActivity() {
             val passwordInput = etPassword.text.toString()
 
             if (loginInput.isEmpty()) {
-                showSystemMessage("يرجى إدخال اسم المستخدم أو البريد الإلكتروني", isError = true)
+                showSystemMessage(getString(R.string.auth_err_enter_user), isError = true)
                 return@setOnClickListener
             }
 
             if (passwordInput.isEmpty()) {
-                showSystemMessage("يرجى إدخال كلمة المرور", isError = true)
+                showSystemMessage(getString(R.string.auth_err_enter_pass), isError = true)
                 return@setOnClickListener
             }
 
             btnLoginSubmit.isEnabled = false
-            btnLoginSubmit.text = "⏳ جاري التحقق من الحساب..."
+            btnLoginSubmit.text = getString(R.string.auth_checking)
 
             Thread {
                 val usersArr = JSONArray(prefs.getString("registered_users", "[]"))
@@ -168,8 +206,9 @@ class LoginActivity : AppCompatActivity() {
 
                 var cloudVerified = false
                 var cloudUserObj: JSONObject? = null
+                var bannedErrorMsg: String? = null
 
-                if (matchedAccount == null && !googleOnlyNoPass) {
+                if (!googleOnlyNoPass) {
                     try {
                         val payload = JSONObject().apply {
                             put("username", loginInput)
@@ -182,10 +221,23 @@ class LoginActivity : AppCompatActivity() {
 
                         httpClient.newCall(req).execute().use { resp ->
                             val bodyStr = resp.body?.string() ?: ""
-                            if (resp.isSuccessful && bodyStr.contains("\"success\":true")) {
-                                val json = JSONObject(bodyStr)
+                            val json = runCatching { JSONObject(bodyStr) }.getOrNull()
+                            if (resp.code == 403 && json != null && (json.optBoolean("banned", false) || json.optString("errorType") == "BANNED")) {
+                                val reason = json.optString("banReason", "")
+                                bannedErrorMsg = if (reason.isNotBlank()) getString(R.string.gate_banned_reason_msg, reason) else getString(R.string.gate_banned_default_msg)
+                            } else if (resp.isSuccessful && json != null && json.optBoolean("success", false)) {
                                 cloudVerified = true
                                 cloudUserObj = json.optJSONObject("user")
+                                val jwt = json.optString("token", "")
+                                val role = cloudUserObj?.optString("role", "USER") ?: "USER"
+                                com.primeott.app.data.remote.SessionManager.CURRENT_USER_ROLE = role
+                                com.primeott.app.data.remote.SessionManager.ACCOUNT_BANNED = false
+                                com.primeott.app.data.remote.SessionManager.ACCOUNT_BAN_REASON = ""
+                                prefs.edit().apply {
+                                    if (jwt.isNotEmpty()) putString("auth_jwt_token", jwt)
+                                    putString("current_role", role)
+                                    apply()
+                                }
                             }
                         }
                     } catch (_: Exception) {}
@@ -193,27 +245,32 @@ class LoginActivity : AppCompatActivity() {
 
                 mainHandler.post {
                     btnLoginSubmit.isEnabled = true
-                    btnLoginSubmit.text = "تسجيل الدخول • Login"
+                    btnLoginSubmit.text = getString(R.string.auth_login_cta)
+
+                    if (bannedErrorMsg != null) {
+                        showSystemMessage(bannedErrorMsg!!, isError = true)
+                        return@post
+                    }
 
                     if (googleOnlyNoPass) {
-                        showSystemMessage("ℹ️ هذا الحساب مسجل عبر Google ولم تُعيّن له كلمة مرور بعد. ادخل عبر زر Google ثم أنشئ كلمة مرور من البروفايل.", isError = true)
+                        showSystemMessage(getString(R.string.auth_err_google_no_pass), isError = true)
                         return@post
                     }
 
                     if (matchedAccount == null && !cloudVerified) {
                         if (accountFound) {
-                            showSystemMessage("❌ كلمة المرور غير صحيحة!", isError = true)
+                            showSystemMessage(getString(R.string.auth_err_wrong_pass), isError = true)
                         } else {
-                            showSystemMessage("❌ هذا الحساب غير مسجل! أنشئ حساباً جديداً أو سجل عبر Google.", isError = true)
+                            showSystemMessage(getString(R.string.auth_err_not_found), isError = true)
                         }
                         return@post
                     }
 
-                    val finalUsername = matchedAccount?.optString("username")
-                        ?: cloudUserObj?.optString("username")
+                    val finalUsername = cloudUserObj?.optString("username")?.takeIf { it.isNotBlank() }
+                        ?: matchedAccount?.optString("username")
                         ?: loginInput.substringBefore("@")
-                    val finalEmail = (matchedAccount?.optString("email")
-                        ?: cloudUserObj?.optString("email")
+                    val finalEmail = (cloudUserObj?.optString("email")?.takeIf { it.isNotBlank() }
+                        ?: matchedAccount?.optString("email")
                         ?: if (loginInput.contains("@")) loginInput else "$finalUsername@royaltv.local").lowercase(Locale.US)
 
                     // إذا جاء من السحابة ولم يكن مخزناً محلياً، نحفظه في قائمة الحسابات المعزولة
@@ -221,11 +278,11 @@ class LoginActivity : AppCompatActivity() {
                         val newAcc = JSONObject().apply {
                             put("email", finalEmail)
                             put("username", finalUsername)
-                            put("fullName", finalUsername)
+                            put("fullName", cloudUserObj?.optString("fullName", finalUsername) ?: finalUsername)
                             put("password", passwordInput)
                             put("hasPassword", true)
-                            put("avatar", "👑")
-                            put("photoUri", "")
+                            put("avatar", cloudUserObj?.optString("avatar", "👑") ?: "👑")
+                            put("photoUri", cloudUserObj?.optString("photoUri", "") ?: "")
                         }
                         usersArr.put(newAcc)
                         prefs.edit().putString("registered_users", usersArr.toString()).apply()
@@ -246,268 +303,525 @@ class LoginActivity : AppCompatActivity() {
                     }
 
                     activateAccountSession(finalEmail)
-                    showSystemMessage("✅ تم تسجيل الدخول بنجاح!", isError = false)
-                    mainHandler.postDelayed({
-                        navigateToMainHome(finalUsername, isGuest = false)
-                    }, 350L)
+                    navigateToMainHome(finalUsername, isGuest = false)
                 }
             }.start()
         }
 
-        // زر المتابعة باستخدام Google (يفتح اختيار الإيميل ثم يطلب التفويض الرسمي)
+        // زر المتابعة باستخدام Google عبر Android Credential Manager الحديث
         btnGoogleSignIn.setOnClickListener {
-            if (!isInternetAvailable()) {
-                showSystemMessage("لا يوجد اتصال بالإنترنت", isError = true)
+            if (!com.primeott.app.data.remote.SessionManager.GOOGLE_SIGNIN_ENABLED) {
+                showSystemMessage(getString(R.string.flag_google_disabled), isError = true)
                 return@setOnClickListener
             }
-            try {
-                @Suppress("DEPRECATION")
-                val intent = AccountManager.newChooseAccountIntent(
-                    null, null, arrayOf("com.google"), false, null, null, null, null
-                )
-                googleAccountChooserLauncher.launch(intent)
-            } catch (_: Exception) {
-                showAccountChooserDialogFallback()
-            }
+            launchGoogleCredentialManagerSignIn()
         }
 
-        val guestClickListener = View.OnClickListener {
+        btnContinueAsGuest.setOnClickListener {
+            if (!com.primeott.app.data.remote.SessionManager.GUEST_MODE_ENABLED) {
+                showSystemMessage(getString(R.string.flag_guest_disabled), isError = true)
+                return@setOnClickListener
+            }
+            com.primeott.app.data.remote.SessionManager.CURRENT_USER_ROLE = "USER"
+            com.primeott.app.data.remote.SessionManager.ACCOUNT_BANNED = false
             prefs.edit()
                 .putBoolean("is_guest", true)
                 .putString("current_account_email", "guest@royaltv.local")
                 .putString("current_user", "زائر")
                 .putString("current_email", "")
+                .putString("current_role", "USER")
                 .putBoolean("session_active", true)
                 .apply()
             navigateToMainHome("زائر", isGuest = true)
         }
-        btnContinueAsGuest.setOnClickListener(guestClickListener)
-        btnTopSkipGuest.setOnClickListener(guestClickListener)
+
+        handleGoogleIntentExtras(intent)
 
         btnOpenCreateAccount.setOnClickListener {
+            if (!com.primeott.app.data.remote.SessionManager.REGISTRATION_ENABLED) {
+                showSystemMessage(getString(R.string.flag_registration_disabled), isError = true)
+                return@setOnClickListener
+            }
             startActivity(Intent(this, RegisterActivity::class.java))
         }
 
         tvForgotPassword.setOnClickListener {
-            val input = EditText(this).apply {
-                hint = "أدخل بريدك الإلكتروني أو اسم المستخدم..."
-                setTextColor(Color.WHITE)
-                setHintTextColor(Color.GRAY)
-            }
-            AlertDialog.Builder(this)
-                .setTitle("🔑 استعادة كلمة المرور")
-                .setView(input)
-                .setPositiveButton("تحقق") { _, _ ->
-                    val target = input.text.toString().trim()
-                    val usersArr = JSONArray(prefs.getString("registered_users", "[]"))
-                    var foundPass: String? = null
-                    var hasPass = true
-                    for (i in 0 until usersArr.length()) {
-                        val u = usersArr.getJSONObject(i)
-                        if (u.optString("username").equals(target, ignoreCase = true) ||
-                            u.optString("email").equals(target, ignoreCase = true)) {
-                            hasPass = u.optBoolean("hasPassword", true)
-                            foundPass = u.optString("password")
-                            break
-                        }
-                    }
-                    if (!hasPass || foundPass == "GOOGLE_OAUTH_ONLY") {
-                        showSystemMessage("ℹ️ هذا الحساب مرتبط بـ Google، يمكنك الدخول عبر Google وإنشاء كلمة مرور من البروفايل", isError = false)
-                    } else if (foundPass != null) {
-                        showSystemMessage("✅ كلمة المرور الخاصة بحسابك هي: $foundPass", isError = false)
-                    } else {
-                        showSystemMessage("❌ لم يتم العثور على هذا الحساب", isError = true)
-                    }
-                }
-                .setNegativeButton("إلغاء", null)
-                .show()
+            showForgotPasswordBottomSheet()
         }
 
         tvContactSupport.setOnClickListener {
-            AlertDialog.Builder(this)
-                .setTitle("📞 الدعم الفني")
-                .setMessage("تواصل معنا عبر تيليجرام: @RoyalTV_Support\nأو البريد: support@royaltv.app")
-                .setPositiveButton("حسناً", null)
-                .show()
+            AuthUiHelper.showSupportBottomSheet(this)
         }
 
         tvPrivacyPolicy.setOnClickListener {
-            AlertDialog.Builder(this)
-                .setTitle("🛡️ سياسة الخصوصية")
-                .setMessage("جميع بيانات حسابك ومشاهداتك مشفرة ومحمية بالكامل.")
-                .setPositiveButton("موافق", null)
-                .show()
+            AuthUiHelper.showPrivacyBottomSheet(this)
         }
     }
 
-    // نافذة اختيار حساب Google في حال عدم توفر حسابات نظام على المحاكي
-    private fun showAccountChooserDialogFallback() {
-        val prefs = getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
-        val usersArr = JSONArray(prefs.getString("registered_users", "[]"))
-        val existingGoogleEmails = mutableListOf<String>()
-        for (i in 0 until usersArr.length()) {
-            val em = usersArr.getJSONObject(i).optString("email", "")
-            if (em.contains("@") && !em.endsWith("@royaltv.local") && !existingGoogleEmails.contains(em)) {
-                existingGoogleEmails.add(em)
-            }
-        }
-
-        if (existingGoogleEmails.isNotEmpty()) {
-            val options = (existingGoogleEmails + "➕ استخدام حساب Google آخر").toTypedArray()
-            AlertDialog.Builder(this)
-                .setTitle("🌐 اختر حساب Google")
-                .setItems(options) { _, which ->
-                    if (which < existingGoogleEmails.size) {
-                        requestGoogleOAuthConsent(existingGoogleEmails[which])
-                    } else {
-                        promptGoogleEmailInput()
-                    }
-                }
-                .setNegativeButton("إلغاء", null)
-                .show()
-        } else {
-            promptGoogleEmailInput()
-        }
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        AuthUiHelper.applyResponsiveAuthLayout(
+            activity = this,
+            scrollContent = findViewById(R.id.loginScrollContent),
+            cardView = findViewById(R.id.authMainCard)
+        )
     }
 
-    private fun promptGoogleEmailInput() {
-        val input = EditText(this).apply {
-            hint = "example@gmail.com"
-            inputType = InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-            setPadding(44, 30, 44, 30)
-        }
-        AlertDialog.Builder(this)
-            .setTitle("🌐 تسجيل الدخول بحساب Google")
-            .setMessage("أدخل بريد حساب Google للمتابعة إلى طلب التفويض:")
-            .setView(input)
-            .setPositiveButton("متابعة") { _, _ ->
-                val email = input.text.toString().trim().lowercase(Locale.US)
-                if (!Patterns.EMAIL_ADDRESS.matcher(email).matches() || !email.contains("@")) {
-                    showSystemMessage("❌ يرجى إدخال بريد Google صحيح", isError = true)
-                } else {
-                    requestGoogleOAuthConsent(email)
-                }
-            }
-            .setNegativeButton("إلغاء", null)
-            .show()
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleGoogleIntentExtras(intent)
     }
 
-    // طلب التفويض الرسمي (Google OAuth Authorization Consent) بعد اختيار الإيميل
-    private fun requestGoogleOAuthConsent(selectedEmail: String) {
-        val cleanEmail = selectedEmail.trim().lowercase(Locale.US)
-        getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
-            .edit().putString("pending_google_email", cleanEmail).apply()
-
-        // محاولة استدعاء OAuth Token الحقيقي من نظام أندرويد إن كان الحساب مسجلاً في النظام
-        try {
-            val am = AccountManager.get(this)
-            val sysAccounts = am.getAccountsByType("com.google")
-            val matchedSysAccount = sysAccounts.firstOrNull { it.name.equals(cleanEmail, ignoreCase = true) }
-            if (matchedSysAccount != null) {
-                am.getAuthToken(
-                    matchedSysAccount,
-                    "oauth2:https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email",
-                    null,
-                    this,
-                    { future ->
-                        try {
-                            val bundle = future.result
-                            val keyIntent = bundle.getParcelable<Intent>(AccountManager.KEY_INTENT)
-                            val token = bundle.getString(AccountManager.KEY_AUTHTOKEN)
-                            if (keyIntent != null) {
-                                // فتح نافذة تفويض Google الرسمية في أندرويد
-                                googleAuthConsentLauncher.launch(keyIntent)
-                            } else if (!token.isNullOrEmpty()) {
-                                mainHandler.post { showGoogleAuthorizationSheet(cleanEmail, token) }
-                            } else {
-                                mainHandler.post { showGoogleAuthorizationSheet(cleanEmail, "OAUTH_CONSENT_TOKEN") }
-                            }
-                        } catch (_: Exception) {
-                            mainHandler.post { showGoogleAuthorizationSheet(cleanEmail, "OAUTH_CONSENT_TOKEN") }
-                        }
-                    },
-                    mainHandler
+    private fun handleGoogleIntentExtras(incoming: Intent?) {
+        if (incoming == null) return
+        val preVerifiedEmail = incoming.getStringExtra("google_email") ?: ""
+        val preVerifiedToken = incoming.getStringExtra("google_id_token") ?: ""
+        if (preVerifiedEmail.isNotEmpty() && preVerifiedToken.isNotEmpty()) {
+            val preName = incoming.getStringExtra("google_display_name") ?: ""
+            val prePhoto = incoming.getStringExtra("google_photo_url") ?: ""
+            incoming.removeExtra("google_email")
+            incoming.removeExtra("google_id_token")
+            incoming.removeExtra("google_display_name")
+            incoming.removeExtra("google_photo_url")
+            mainHandler.post {
+                completeAuthorizedGoogleLogin(
+                    email = preVerifiedEmail,
+                    idToken = preVerifiedToken,
+                    googleDisplayName = preName,
+                    googlePhotoUrl = prePhoto
                 )
+            }
+            return
+        }
+        if (incoming.getBooleanExtra("trigger_google_signin", false)) {
+            incoming.removeExtra("trigger_google_signin")
+            mainHandler.post { launchGoogleCredentialManagerSignIn() }
+        }
+    }
+
+    private fun launchGoogleCredentialManagerSignIn() {
+        if (!isInternetAvailable()) {
+            showSystemMessage(getString(R.string.common_no_internet), isError = true)
+            return
+        }
+        lifecycleScope.launch {
+            when (val res = GoogleCredentialAuthHelper.signInWithGoogle(this@LoginActivity)) {
+                is GoogleAuthResult.Success -> {
+                    completeAuthorizedGoogleLogin(
+                        email = res.email,
+                        idToken = res.idToken,
+                        googleDisplayName = res.displayName,
+                        googlePhotoUrl = res.profilePictureUrl
+                    )
+                }
+                GoogleAuthResult.Cancelled -> {
+                    showSystemMessage(getString(R.string.auth_google_cancelled), isError = false)
+                }
+                GoogleAuthResult.NoAccount -> {
+                    showSystemMessage(getString(R.string.auth_google_no_account), isError = true)
+                }
+                GoogleAuthResult.MissingClientId -> {
+                    showSystemMessage(getString(R.string.auth_google_missing_client_id), isError = true)
+                }
+                is GoogleAuthResult.Error -> {
+                    showSystemMessage(getString(R.string.auth_google_error, res.message), isError = true)
+                }
+            }
+        }
+    }
+
+    private fun showForgotPasswordBottomSheet() {
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        val screenW = resources.displayMetrics.widthPixels
+        val dir = com.primeott.app.presentation.common.LocaleHelper.layoutDirection(this)
+        val sheet = com.google.android.material.bottomsheet.BottomSheetDialog(this)
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = dir
+            setBackgroundResource(R.drawable.wt_bg_sheet)
+            setPadding(dp(22), dp(14), dp(22), dp(26))
+            minimumWidth = screenW
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+
+        // Drag handle
+        root.addView(View(this).apply {
+            setBackgroundResource(R.drawable.wt_bg_chat_system)
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(16)
+            }
+        })
+
+        // Key Icon Badge
+        val iconWrap = FrameLayout(this).apply {
+            setBackgroundResource(R.drawable.wt_bg_live_pill)
+            layoutParams = LinearLayout.LayoutParams(dp(54), dp(54)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(12)
+            }
+        }
+        iconWrap.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_wt_key)
+            setColorFilter(Color.parseColor("#FF4D57"))
+            layoutParams = FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER)
+        })
+        root.addView(iconWrap)
+
+        root.addView(TextView(this).apply {
+            text = getString(R.string.auth_forgot_title)
+            setTextColor(Color.WHITE)
+            textSize = 19f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        })
+
+        val tvSubtitle = TextView(this).apply {
+            text = getString(R.string.auth_forgot_sub)
+            setTextColor(Color.parseColor("#9AA5B8"))
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setPadding(dp(6), dp(6), dp(6), dp(16))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        root.addView(tvSubtitle)
+
+        val tvSheetStatus = TextView(this).apply {
+            textSize = 12.5f
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(12)
+            }
+        }
+        root.addView(tvSheetStatus)
+
+        fun showSheetError(msg: String) {
+            tvSheetStatus.visibility = View.VISIBLE
+            tvSheetStatus.text = msg
+            tvSheetStatus.setTextColor(Color.parseColor("#FCA5A5"))
+            tvSheetStatus.setBackgroundResource(R.drawable.wt_bg_feature_crimson)
+        }
+
+        fun showSheetInfo(msg: String) {
+            tvSheetStatus.visibility = View.VISIBLE
+            tvSheetStatus.text = msg
+            tvSheetStatus.setTextColor(Color.parseColor("#86EFAC"))
+            tvSheetStatus.setBackgroundResource(R.drawable.wt_bg_btn_glass)
+        }
+
+        fun makeStyledInput(hintText: String, inputTypeVal: Int): EditText = EditText(this).apply {
+            hint = hintText
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.parseColor("#6E7B91"))
+            textSize = 14f
+            isSingleLine = true
+            inputType = inputTypeVal
+            setBackgroundResource(R.drawable.wt_bg_pill_input)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)).apply {
+                bottomMargin = dp(10)
+            }
+        }
+
+        // STEP 1 CONTAINER: Identifier -> Request Email OTP
+        val step1Container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        val etIdentifier = makeStyledInput(
+            getString(R.string.auth_forgot_identifier_hint),
+            android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        )
+        val btnSendCode = TextView(this).apply {
+            text = getString(R.string.auth_forgot_send_code)
+            setTextColor(Color.WHITE)
+            textSize = 14.5f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_btn_crimson)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(10)
+            }
+        }
+        step1Container.addView(etIdentifier)
+        step1Container.addView(btnSendCode)
+        root.addView(step1Container)
+
+        // STEP 2 CONTAINER: 6-digit OTP + New Password + Confirm Password
+        val step2Container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        val etOtpCode = makeStyledInput(
+            getString(R.string.auth_forgot_code_hint),
+            android.text.InputType.TYPE_CLASS_NUMBER
+        ).apply {
+            filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+            gravity = Gravity.CENTER
+            letterSpacing = 0.25f
+            textSize = 17f
+            setTypeface(typeface, Typeface.BOLD)
+        }
+        val etNewPass = makeStyledInput(
+            getString(R.string.auth_forgot_new_pass_hint),
+            android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        )
+        val etConfirmPass = makeStyledInput(
+            getString(R.string.auth_forgot_confirm_pass_hint),
+            android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        )
+        val btnResetPass = TextView(this).apply {
+            text = getString(R.string.auth_forgot_reset_cta)
+            setTextColor(Color.WHITE)
+            textSize = 14.5f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_btn_crimson)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(50)).apply {
+                topMargin = dp(4)
+                bottomMargin = dp(8)
+            }
+        }
+        val btnResendCode = TextView(this).apply {
+            text = getString(R.string.auth_forgot_resend)
+            setTextColor(Color.parseColor("#93C5FD"))
+            textSize = 13f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        step2Container.addView(etOtpCode)
+        step2Container.addView(etNewPass)
+        step2Container.addView(etConfirmPass)
+        step2Container.addView(btnResetPass)
+        step2Container.addView(btnResendCode)
+        root.addView(step2Container)
+
+        val btnClose = TextView(this).apply {
+            text = getString(R.string.common_cancel)
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 14f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_glass_card)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply {
+                topMargin = dp(4)
+            }
+            setOnClickListener { sheet.dismiss() }
+        }
+        root.addView(btnClose)
+
+        var activeIdentifier = ""
+        var activeResetEndpointBase = com.primeott.app.core.AppConfig.SOCIAL_API_URL.trimEnd('/')
+
+        fun postWithFallback(path: String, payload: JSONObject, onDone: (Int, JSONObject) -> Unit) {
+            Thread {
+                val bases = listOf(
+                    workerUrl.trimEnd('/'),
+                    com.primeott.app.core.AppConfig.SOCIAL_API_URL.trimEnd('/')
+                ).distinct()
+                var lastCode = 0
+                var lastJson = JSONObject()
+                for (base in bases) {
+                    try {
+                        val req = Request.Builder()
+                            .url("$base$path")
+                            .post(payload.toString().toRequestBody("application/json".toMediaTypeOrNull()))
+                            .build()
+                        httpClient.newCall(req).execute().use { resp ->
+                            val raw = resp.body?.string() ?: "{}"
+                            val parsed = runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+                            if (resp.code != 404 || parsed.has("errorType")) {
+                                activeResetEndpointBase = base
+                                mainHandler.post { onDone(resp.code, parsed) }
+                                return@Thread
+                            }
+                            lastCode = resp.code
+                            lastJson = parsed
+                        }
+                    } catch (_: Exception) {}
+                }
+                mainHandler.post { onDone(lastCode, lastJson) }
+            }.start()
+        }
+
+        fun requestOtp(targetInput: String) {
+            if (targetInput.isEmpty()) {
+                showSheetError(getString(R.string.auth_forgot_identifier_hint))
                 return
             }
-        } catch (_: Exception) {}
+            if (!isInternetAvailable()) {
+                showSheetError(getString(R.string.common_no_internet))
+                return
+            }
+            activeIdentifier = targetInput
+            btnSendCode.isEnabled = false
+            btnResendCode.isEnabled = false
+            btnSendCode.text = getString(R.string.auth_forgot_sending)
+            tvSheetStatus.visibility = View.GONE
 
-        // عرض شاشة تفويض Google OAuth الواضحة للمستخدم للموافقة على الصلاحيات قبل الدخول
-        showGoogleAuthorizationSheet(cleanEmail, "OAUTH_CONSENT_TOKEN")
+            val payload = JSONObject().apply {
+                put("identifier", targetInput)
+                put("lang", com.primeott.app.data.remote.SessionManager.getLanguage(this@LoginActivity))
+            }
+            postWithFallback("/auth/forgot-password", payload) { code, json ->
+                btnSendCode.isEnabled = true
+                btnResendCode.isEnabled = true
+                btnSendCode.text = getString(R.string.auth_forgot_send_code)
+                if (code == 200 && json.optBoolean("success", false)) {
+                    val maskedEmail = json.optString("maskedEmail", targetInput)
+                    tvSubtitle.text = getString(R.string.auth_forgot_code_sent, maskedEmail)
+                    showSheetInfo(getString(R.string.auth_forgot_code_sent, maskedEmail))
+                    step1Container.visibility = View.GONE
+                    step2Container.visibility = View.VISIBLE
+                    etOtpCode.requestFocus()
+                } else {
+                    val errType = json.optString("errorType", "")
+                    val errMsg = when (errType) {
+                        "GOOGLE_NO_PASS" -> getString(R.string.auth_forgot_google_only)
+                        "EMAIL_NOT_CONFIGURED" -> getString(R.string.auth_forgot_service_unavailable)
+                        else -> json.optString("message").ifBlank { getString(R.string.auth_forgot_service_unavailable) }
+                    }
+                    showSheetError(errMsg)
+                }
+            }
+        }
+
+        btnSendCode.setOnClickListener { requestOtp(etIdentifier.text.toString().trim()) }
+        btnResendCode.setOnClickListener { requestOtp(activeIdentifier) }
+
+        btnResetPass.setOnClickListener {
+            val otp = etOtpCode.text.toString().trim()
+            val newPass = etNewPass.text.toString()
+            val confirmPass = etConfirmPass.text.toString()
+
+            if (otp.length != 6) {
+                showSheetError(getString(R.string.auth_forgot_code_invalid))
+                return@setOnClickListener
+            }
+            if (newPass.length < 6) {
+                showSheetError(getString(R.string.auth_forgot_pass_short))
+                return@setOnClickListener
+            }
+            if (newPass != confirmPass) {
+                showSheetError(getString(R.string.auth_forgot_pass_mismatch))
+                return@setOnClickListener
+            }
+
+            btnResetPass.isEnabled = false
+            tvSheetStatus.visibility = View.GONE
+            val payload = JSONObject().apply {
+                put("identifier", activeIdentifier)
+                put("code", otp)
+                put("newPassword", newPass)
+            }
+            Thread {
+                try {
+                    val req = Request.Builder()
+                        .url("$activeResetEndpointBase/auth/reset-password")
+                        .post(payload.toString().toRequestBody("application/json".toMediaTypeOrNull()))
+                        .build()
+                    httpClient.newCall(req).execute().use { resp ->
+                        val raw = resp.body?.string() ?: "{}"
+                        val json = runCatching { JSONObject(raw) }.getOrDefault(JSONObject())
+                        mainHandler.post {
+                            btnResetPass.isEnabled = true
+                            if (resp.isSuccessful && json.optBoolean("success", false)) {
+                                // Sync local account cache if user already exists locally
+                                val prefs = getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
+                                val usersArr = JSONArray(prefs.getString("registered_users", "[]"))
+                                val updatedEmail = json.optString("email", "").lowercase(Locale.US)
+                                for (i in 0 until usersArr.length()) {
+                                    val u = usersArr.getJSONObject(i)
+                                    val matchEmail = updatedEmail.isNotEmpty() && u.optString("email").equals(updatedEmail, ignoreCase = true)
+                                    val matchId = u.optString("username").equals(activeIdentifier, ignoreCase = true) ||
+                                        u.optString("email").equals(activeIdentifier, ignoreCase = true)
+                                    if (matchEmail || matchId) {
+                                        u.put("password", newPass)
+                                        u.put("hasPassword", true)
+                                        prefs.edit().putString("registered_users", usersArr.toString()).apply()
+                                        break
+                                    }
+                                }
+                                sheet.dismiss()
+                                showSystemMessage(getString(R.string.auth_forgot_success), isError = false)
+                            } else {
+                                showSheetError(json.optString("message").ifBlank { getString(R.string.auth_forgot_code_invalid) })
+                            }
+                        }
+                    }
+                } catch (_: Exception) {
+                    mainHandler.post {
+                        btnResetPass.isEnabled = true
+                        showSheetError(getString(R.string.common_no_internet))
+                    }
+                }
+            }.start()
+        }
+
+        sheet.setContentView(root)
+        com.primeott.app.presentation.common.KeyboardInsetsHelper.configureBottomSheetForKeyboard(sheet, root)
+        sheet.behavior.apply {
+            skipCollapsed = true
+            state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+        }
+        sheet.setOnShowListener {
+            val bs = sheet.findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)
+            if (bs != null) {
+                bs.setBackgroundColor(Color.TRANSPARENT)
+                bs.layoutParams = bs.layoutParams.apply { width = ViewGroup.LayoutParams.MATCH_PARENT }
+                bs.requestLayout()
+                com.google.android.material.bottomsheet.BottomSheetBehavior.from(bs).apply {
+                    skipCollapsed = true
+                    state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+                }
+            }
+        }
+        sheet.show()
     }
 
-    private fun showGoogleAuthorizationSheet(email: String, oauthToken: String) {
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 36, 48, 24)
-            setBackgroundColor(Color.parseColor("#101622"))
-        }
-
-        val tvBadge = TextView(this).apply {
-            text = "🌐 Google Sign-In Authorization"
-            setTextColor(Color.parseColor("#80D8FF"))
-            textSize = 13f
-            setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.CENTER
-        }
-        container.addView(tvBadge)
-
-        val tvTitle = TextView(this).apply {
-            text = "يريد تطبيق Royal TV الوصول إلى حسابك على Google"
-            setTextColor(Color.WHITE)
-            textSize = 16f
-            setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            setPadding(0, 14, 0, 8)
-        }
-        container.addView(tvTitle)
-
-        val tvEmailChip = TextView(this).apply {
-            text = "📧 $email"
-            setTextColor(Color.parseColor("#00E676"))
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 18)
-        }
-        container.addView(tvEmailChip)
-
-        val tvPermissions = TextView(this).apply {
-            text = "سيسمح هذا التفويض لتطبيق Royal TV بما يلي:\n\n" +
-                "• التحقق من هويتك وعنوان بريدك الإلكتروني الأساسي.\n" +
-                "• إنشاء وربط ملفك الشخصي المستقل (الاسم والصورة الشخصية) بهذا البريد.\n" +
-                "• حفظ إعداداتك الخاصة ومزامنة غرف المشاهدة الجماعية."
-            setTextColor(Color.parseColor("#CBD5E1"))
-            textSize = 12f
-            setLineSpacing(6f, 1.1f)
-        }
-        container.addView(tvPermissions)
-
-        AlertDialog.Builder(this)
-            .setView(container)
-            .setCancelable(false)
-            .setPositiveButton("السماح والمتابعة (Allow) ✓") { _, _ ->
-                completeAuthorizedGoogleLogin(email, oauthToken)
+    private fun showGoogleLoadingOverlay(email: String) {
+        findViewById<View>(R.id.layoutGoogleLoadingOverlay)?.let { overlay ->
+            findViewById<TextView>(R.id.tvGoogleLoadingEmail)?.apply {
+                text = email
+                visibility = View.VISIBLE
             }
-            .setNegativeButton("رفض / إلغاء") { dialog, _ ->
-                dialog.dismiss()
-                showSystemMessage("⚠️ تم رفض منح صلاحية الدخول من Google", isError = true)
-            }
-            .show()
+            overlay.alpha = 0f
+            overlay.visibility = View.VISIBLE
+            overlay.animate().alpha(1f).setDuration(220L).start()
+        }
     }
 
-    private fun completeAuthorizedGoogleLogin(email: String, oauthToken: String) {
+    private fun completeAuthorizedGoogleLogin(
+        email: String,
+        idToken: String,
+        googleDisplayName: String = "",
+        googlePhotoUrl: String = ""
+    ) {
         val cleanEmail = email.trim().lowercase(Locale.US)
         val prefs = getSharedPreferences("royal_auth_prefs", Context.MODE_PRIVATE)
-        showSystemMessage("⏳ جاري مزامنة حساب Google مع سيرفر Cloudflare...", isError = false)
+        val startedAt = System.currentTimeMillis()
+        showGoogleLoadingOverlay(cleanEmail)
 
         Thread {
             var cloudUserObj: JSONObject? = null
+            var bannedErrorMsg: String? = null
             try {
                 val payload = JSONObject().apply {
                     put("email", cleanEmail)
-                    put("oauthToken", oauthToken)
+                    put("idToken", idToken)
+                    put("oauthToken", idToken)
+                    if (googleDisplayName.isNotBlank()) put("fullName", googleDisplayName)
+                    if (googlePhotoUrl.isNotBlank()) put("photoUri", googlePhotoUrl)
                 }
                 val req = Request.Builder()
                     .url("$workerUrl/auth/google")
@@ -515,13 +829,35 @@ class LoginActivity : AppCompatActivity() {
                     .build()
                 httpClient.newCall(req).execute().use { resp ->
                     val bodyStr = resp.body?.string() ?: ""
-                    if (resp.isSuccessful && bodyStr.contains("\"success\":true")) {
-                        cloudUserObj = JSONObject(bodyStr).optJSONObject("user")
+                    val json = runCatching { JSONObject(bodyStr) }.getOrNull()
+                    if (resp.code == 403 && json != null && (json.optBoolean("banned", false) || json.optString("errorType") == "BANNED")) {
+                        val reason = json.optString("banReason", "")
+                        bannedErrorMsg = if (reason.isNotBlank()) getString(R.string.gate_banned_reason_msg, reason) else getString(R.string.gate_banned_default_msg)
+                    } else if (resp.isSuccessful && json != null && json.optBoolean("success", false)) {
+                        cloudUserObj = json.optJSONObject("user")
+                        val jwt = json.optString("token", "")
+                        val role = cloudUserObj?.optString("role", "USER") ?: "USER"
+                        com.primeott.app.data.remote.SessionManager.CURRENT_USER_ROLE = role
+                        com.primeott.app.data.remote.SessionManager.ACCOUNT_BANNED = false
+                        com.primeott.app.data.remote.SessionManager.ACCOUNT_BAN_REASON = ""
+                        prefs.edit().apply {
+                            if (jwt.isNotEmpty()) putString("auth_jwt_token", jwt)
+                            putString("current_role", role)
+                            apply()
+                        }
                     }
                 }
             } catch (_: Exception) {}
 
-            mainHandler.post {
+            val elapsed = System.currentTimeMillis() - startedAt
+            val remainDelay = (650L - elapsed).coerceAtLeast(0L)
+
+            mainHandler.postDelayed({
+                if (bannedErrorMsg != null) {
+                    findViewById<View>(R.id.layoutGoogleLoadingOverlay)?.visibility = View.GONE
+                    showSystemMessage(bannedErrorMsg!!, isError = true)
+                    return@postDelayed
+                }
                 val usersArr = JSONArray(prefs.getString("registered_users", "[]"))
                 var existingAccount: JSONObject? = null
                 for (i in 0 until usersArr.length()) {
@@ -552,12 +888,12 @@ class LoginActivity : AppCompatActivity() {
                     val newGoogleAccount = JSONObject().apply {
                         put("email", cleanEmail)
                         put("username", uniqueUsername)
-                        put("fullName", uniqueUsername)
+                        put("fullName", googleDisplayName.ifBlank { uniqueUsername })
                         put("password", "GOOGLE_OAUTH_ONLY")
                         put("hasPassword", false)
-                        put("oauthToken", oauthToken)
+                        put("oauthToken", idToken)
                         put("avatar", "👑")
-                        put("photoUri", "")
+                        put("photoUri", googlePhotoUrl)
                         put("prefQualityIdx", 0)
                         put("notifEnabled", true)
                         put("voiceClear", true)
@@ -571,9 +907,8 @@ class LoginActivity : AppCompatActivity() {
 
                 val finalUsername = existingAccount?.optString("username") ?: cleanEmail.substringBefore("@")
                 activateAccountSession(cleanEmail)
-                Toast.makeText(this, "✅ تم تفويض ومزامنة الحساب عبر Cloudflare", Toast.LENGTH_SHORT).show()
                 navigateToMainHome(finalUsername, isGuest = false)
-            }
+            }, remainDelay)
         }.start()
     }
 
@@ -604,7 +939,8 @@ class LoginActivity : AppCompatActivity() {
             }
         }
 
-        val username = targetAccount?.optString("username") ?: cleanEmail.substringBefore("@")
+        val username = targetAccount?.optString("username")?.takeIf { it.isNotEmpty() } ?: cleanEmail.substringBefore("@")
+        val displayName = targetAccount?.optString("fullName")?.takeIf { it.isNotEmpty() } ?: username
         val avatar = targetAccount?.optString("avatar", "👑") ?: "👑"
         val photoUri = targetAccount?.optString("photoUri", "") ?: ""
         val hasPass = targetAccount?.optBoolean("hasPassword", true) ?: true
@@ -613,6 +949,7 @@ class LoginActivity : AppCompatActivity() {
             putString("current_account_email", cleanEmail)
             putString("current_email", cleanEmail)
             putString("current_user", username)
+            putString("current_display_name", displayName)
             putString("current_avatar", avatar)
             putString("current_photo_uri", photoUri)
             putBoolean("current_has_password", hasPass)
@@ -621,11 +958,12 @@ class LoginActivity : AppCompatActivity() {
             apply()
         }
 
+        com.primeott.app.data.remote.SessionManager.setUserName(this, displayName)
         getSharedPreferences("prime_ott_prefs", Context.MODE_PRIVATE).edit()
             .putString("username", username)
             .apply()
         getSharedPreferences("watch_together_prefs", Context.MODE_PRIVATE).edit()
-            .putString("display_name", username)
+            .putString("display_name", displayName)
             .apply()
     }
 

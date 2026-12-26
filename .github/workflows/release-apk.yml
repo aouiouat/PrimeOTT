@@ -1,0 +1,337 @@
+name: Build & Publish Signed REYZO APK (+ Delta Patch)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v3.5.0 — leave empty to auto-read versionName from app/build.gradle.kts)'
+        required: false
+        default: ''
+      release_notes:
+        description: 'Optional custom release notes / changelog'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Build, Sign (Original Key), Generate Delta Patch & Publish
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Set up Android SDK & NDK (for Native bspatch)
+        run: |
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=${SDK_DIR}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_DIR}" >> "$GITHUB_ENV"
+          SDKMANAGER=$(find "${SDK_DIR}/cmdline-tools" -name sdkmanager 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER" --install "platforms;android-34" "build-tools;34.0.0" "platform-tools" "ndk;26.3.11579264" "cmake;3.22.1"
+          fi
+
+      - name: Install bsdiff for Delta Patch generation
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bsdiff jq unzip
+
+      - name: Resolve version metadata & tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          VERSION_NAME=$(grep -E 'versionName\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+          VERSION_CODE=$(grep -E 'versionCode\s*=' app/build.gradle.kts | head -n 1 | sed -E 's/[^0-9]*([0-9]+).*/\1/')
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            TAG="v${VERSION_NAME#v}"
+          fi
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=REYZO-${TAG}.apk" >> "$GITHUB_OUTPUT"
+          echo "Resolved: tag=${TAG}, versionName=${VERSION_NAME}, versionCode=${VERSION_CODE}"
+
+      - name: Decode original signing keystore from GitHub Secrets
+        env:
+          REYZO_KEYSTORE_B64: ${{ secrets.REYZO_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$REYZO_KEYSTORE_B64" ]; then
+            echo "::error::Missing REYZO_KEYSTORE_B64 secret!"
+            exit 1
+          fi
+          printf '%s' "$REYZO_KEYSTORE_B64" | base64 --decode > reyzo-signing.keystore
+          test -s reyzo-signing.keystore
+
+      - name: Build Signed Release APK (with Native NDK libreyzopatch.so)
+        env:
+          RELEASE_STORE_FILE: reyzo-signing.keystore
+          RELEASE_STORE_PASSWORD: ${{ secrets.REYZO_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.REYZO_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.REYZO_KEY_PASSWORD }}
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          API_BASE_URL: https://reyzo-api.reyzo-app.workers.dev
+          SOCIAL_API_URL: https://reyzo-api.reyzo-app.workers.dev
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Verify APK signature SHA-1 & Native Delta Patch library
+        id: verify
+        run: |
+          APK="app/build/outputs/apk/release/app-release.apk"
+          EXPECTED_SHA1="7ea894fd45b801c2e51b1c0069a39feb8c237173"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found in ANDROID_HOME"
+            exit 1
+          fi
+          CERT_OUT=$("$APKSIGNER" verify --print-certs "$APK")
+          echo "$CERT_OUT"
+          ACTUAL_SHA1=$(echo "$CERT_OUT" | grep -i "certificate SHA-1 digest:" | head -n 1 | awk '{print tolower($NF)}' | tr -d ':')
+          if [ "$ACTUAL_SHA1" != "$EXPECTED_SHA1" ]; then
+            echo "::error::APK SHA-1 mismatch! Expected ${EXPECTED_SHA1}, got ${ACTUAL_SHA1}"
+            exit 1
+          fi
+
+          # Verify Native C++ bspatch libraries are packaged
+          unzip -l "$APK" | grep -q "lib/arm64-v8a/libreyzopatch.so" || { echo "::error::Missing arm64-v8a/libreyzopatch.so"; exit 1; }
+          unzip -l "$APK" | grep -q "lib/armeabi-v7a/libreyzopatch.so" || { echo "::error::Missing armeabi-v7a/libreyzopatch.so"; exit 1; }
+
+          OUT_APK="${{ steps.meta.outputs.apk_name }}"
+          cp "$APK" "$OUT_APK"
+          SIZE_BYTES=$(stat -c "%s" "$OUT_APK")
+          SIZE_MB=$(awk "BEGIN {printf \"%.1f\", ${SIZE_BYTES}/1048576}")
+          SHA256=$(sha256sum "$OUT_APK" | awk '{print $1}')
+          echo "size_bytes=${SIZE_BYTES}" >> "$GITHUB_OUTPUT"
+          echo "size_mb=${SIZE_MB}" >> "$GITHUB_OUTPUT"
+          echo "sha256=${SHA256}" >> "$GITHUB_OUTPUT"
+          echo "✅ Verified Original Key SHA-1 + Native libreyzopatch.so (arm64-v8a & armeabi-v7a)"
+
+      - name: Generate & Self-Verify Binary Delta Patch from Previous Official Release
+        id: delta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          CURRENT_TAG="${{ steps.meta.outputs.tag }}"
+          NEW_CODE="${{ steps.meta.outputs.version_code }}"
+          NEW_APK="${{ steps.meta.outputs.apk_name }}"
+          NEW_SHA256="${{ steps.verify.outputs.sha256 }}"
+          NEW_SIZE="${{ steps.verify.outputs.size_bytes }}"
+          REPO="${{ github.repository }}"
+
+          echo "has_patch=false" >> "$GITHUB_OUTPUT"
+          echo "patch_name=" >> "$GITHUB_OUTPUT"
+          echo "patch_url=" >> "$GITHUB_OUTPUT"
+          echo "patch_from_code=0" >> "$GITHUB_OUTPUT"
+          echo "patch_sha256=" >> "$GITHUB_OUTPUT"
+          echo "base_sha256=" >> "$GITHUB_OUTPUT"
+          echo "patch_size_bytes=0" >> "$GITHUB_OUTPUT"
+          echo "patch_size_mb=0.0" >> "$GITHUB_OUTPUT"
+          echo "prev_tag=" >> "$GITHUB_OUTPUT"
+
+          # Find latest previous published release (excluding CURRENT_TAG) that has a .apk asset
+          PREV_TAG=$(gh api "repos/${REPO}/releases?per_page=15" --jq \
+            "[.[] | select(.draft == false and .prerelease == false and .tag_name != \"${CURRENT_TAG}\" and any(.assets[]?; (.name | endswith(\".apk\"))))] | .[0].tag_name // empty")
+
+          if [ -z "$PREV_TAG" ]; then
+            echo "No previous official release found — skipping delta patch generation."
+            exit 0
+          fi
+
+          echo "Found previous release: ${PREV_TAG}"
+          mkdir -p prev_release
+          gh release download "$PREV_TAG" --pattern "*.apk" -D prev_release --clobber || exit 0
+          PREV_APK=$(find prev_release -maxdepth 1 -name "*.apk" | head -n 1)
+          if [ -z "$PREV_APK" ] || [ ! -s "$PREV_APK" ]; then
+            echo "Previous APK download empty — skipping delta patch."
+            exit 0
+          fi
+
+          # Resolve previous versionCode (from build.gradle.kts at PREV_TAG, or release body)
+          OLD_CODE=$(curl -fsSL "https://raw.githubusercontent.com/${REPO}/${PREV_TAG}/app/build.gradle.kts" 2>/dev/null \
+            | grep -E 'versionCode\s*=' | head -n 1 | sed -E 's/[^0-9]*([0-9]+).*/\1/' || true)
+          if [ -z "$OLD_CODE" ]; then
+            OLD_CODE=$(gh release view "$PREV_TAG" --json body --jq '.body' 2>/dev/null \
+              | grep -oE 'versionCode\s*[:=]?\s*[0-9]+' | head -n 1 | grep -oE '[0-9]+' || true)
+          fi
+
+          if [ -z "$OLD_CODE" ] || [ "$OLD_CODE" -ge "$NEW_CODE" ]; then
+            echo "Previous versionCode (${OLD_CODE:-unknown}) is invalid or >= new (${NEW_CODE}) — skipping delta patch."
+            exit 0
+          fi
+
+          BASE_SHA256=$(sha256sum "$PREV_APK" | awk '{print $1}')
+          PATCH_NAME="REYZO-patch-from-${OLD_CODE}-to-${NEW_CODE}.patch"
+          echo "Generating bsdiff patch: ${PREV_TAG} (#${OLD_CODE}) -> ${CURRENT_TAG} (#${NEW_CODE})..."
+          bsdiff "$PREV_APK" "$NEW_APK" "$PATCH_NAME"
+
+          if [ ! -s "$PATCH_NAME" ]; then
+            echo "Generated patch is empty — skipping."
+            exit 0
+          fi
+
+          # Self-verify patch bit-for-bit before publishing!
+          echo "Self-verifying patch with bspatch..."
+          bspatch "$PREV_APK" prev_release/rebuilt.apk "$PATCH_NAME"
+          REBUILT_SHA256=$(sha256sum prev_release/rebuilt.apk | awk '{print $1}')
+          if [ "$REBUILT_SHA256" != "$NEW_SHA256" ]; then
+            echo "::warning::Patch self-verification SHA-256 mismatch! Skipping patch upload."
+            rm -f "$PATCH_NAME"
+            exit 0
+          fi
+
+          PATCH_SIZE=$(stat -c "%s" "$PATCH_NAME")
+          PATCH_MB=$(awk "BEGIN {printf \"%.2f\", ${PATCH_SIZE}/1048576}")
+          SAVED_PCT=$(awk "BEGIN {printf \"%.1f\", (1 - (${PATCH_SIZE}/${NEW_SIZE})) * 100}")
+          PATCH_SHA256=$(sha256sum "$PATCH_NAME" | awk '{print $1}')
+          PATCH_URL="https://github.com/${REPO}/releases/download/${CURRENT_TAG}/${PATCH_NAME}"
+
+          # Only publish patch if it meaningfully saves bandwidth (< 85% of full APK)
+          MAX_USEFUL=$(( NEW_SIZE * 85 / 100 ))
+          if [ "$PATCH_SIZE" -ge "$MAX_USEFUL" ]; then
+            echo "Patch size (${PATCH_SIZE}) >= 85% of full APK (${NEW_SIZE}) — skipping patch upload."
+            rm -f "$PATCH_NAME"
+            exit 0
+          fi
+
+          echo "✅ Verified Delta Patch: ${PATCH_NAME} (${PATCH_MB} MB, saved ${SAVED_PCT}%)"
+          echo "has_patch=true" >> "$GITHUB_OUTPUT"
+          echo "patch_name=${PATCH_NAME}" >> "$GITHUB_OUTPUT"
+          echo "patch_url=${PATCH_URL}" >> "$GITHUB_OUTPUT"
+          echo "patch_from_code=${OLD_CODE}" >> "$GITHUB_OUTPUT"
+          echo "patch_sha256=${PATCH_SHA256}" >> "$GITHUB_OUTPUT"
+          echo "base_sha256=${BASE_SHA256}" >> "$GITHUB_OUTPUT"
+          echo "patch_size_bytes=${PATCH_SIZE}" >> "$GITHUB_OUTPUT"
+          echo "patch_size_mb=${PATCH_MB}" >> "$GITHUB_OUTPUT"
+          echo "saved_pct=${SAVED_PCT}" >> "$GITHUB_OUTPUT"
+          echo "prev_tag=${PREV_TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Build update-manifest.json & Publish Full APK + Delta Patch to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CUSTOM_NOTES: ${{ inputs.release_notes }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          VER_NAME="${{ steps.meta.outputs.version_name }}"
+          VER_CODE="${{ steps.meta.outputs.version_code }}"
+          APK_NAME="${{ steps.meta.outputs.apk_name }}"
+          SIZE_MB="${{ steps.verify.outputs.size_mb }}"
+          SIZE_BYTES="${{ steps.verify.outputs.size_bytes }}"
+          SHA256="${{ steps.verify.outputs.sha256 }}"
+          DIRECT_URL="https://github.com/${{ github.repository }}/releases/download/${TAG}/${APK_NAME}"
+
+          HAS_PATCH="${{ steps.delta.outputs.has_patch }}"
+          PATCH_NAME="${{ steps.delta.outputs.patch_name }}"
+          PATCH_URL="${{ steps.delta.outputs.patch_url }}"
+          PATCH_FROM="${{ steps.delta.outputs.patch_from_code }}"
+          PATCH_SHA256="${{ steps.delta.outputs.patch_sha256 }}"
+          BASE_SHA256="${{ steps.delta.outputs.base_sha256 }}"
+          PATCH_SIZE="${{ steps.delta.outputs.patch_size_bytes }}"
+          PATCH_MB="${{ steps.delta.outputs.patch_size_mb }}"
+          SAVED_PCT="${{ steps.delta.outputs.saved_pct }}"
+          PREV_TAG="${{ steps.delta.outputs.prev_tag }}"
+
+          jq -n \
+            --argjson version_code "$VER_CODE" \
+            --arg version_name "$VER_NAME" \
+            --arg full_apk_url "$DIRECT_URL" \
+            --arg full_apk_sha256 "$SHA256" \
+            --argjson full_apk_size_bytes "$SIZE_BYTES" \
+            --arg patch_url "$PATCH_URL" \
+            --argjson patch_from_version_code "${PATCH_FROM:-0}" \
+            --arg patch_sha256 "$PATCH_SHA256" \
+            --arg patch_base_sha256 "$BASE_SHA256" \
+            --argjson patch_size_bytes "${PATCH_SIZE:-0}" \
+            '{
+              version_code: $version_code,
+              version_name: $version_name,
+              full_apk_url: $full_apk_url,
+              full_apk_sha256: $full_apk_sha256,
+              full_apk_size_bytes: $full_apk_size_bytes,
+              patch_url: $patch_url,
+              patch_from_version_code: $patch_from_version_code,
+              patch_sha256: $patch_sha256,
+              patch_base_sha256: $patch_base_sha256,
+              patch_size_bytes: $patch_size_bytes
+            }' > update-manifest.json
+          cat update-manifest.json
+
+          cat <<EOF > release_notes.md
+          ## REYZO ${TAG} (\`versionCode = ${VER_CODE}\`) — Official Signed Release
+
+          ### Direct Full APK Download (\`update_url\`)
+          - **[${APK_NAME} (${SIZE_MB} MB)](${DIRECT_URL})**
+          - **Size:** \`${SIZE_BYTES} bytes\` (${SIZE_MB} MB)
+          - **full_apk_sha256:** \`${SHA256}\`
+          - **Signing SHA-1 (Verified Original Key):** \`7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73\`
+          - **Built automatically via GitHub Actions** from commit \`${GITHUB_SHA::7}\`
+          EOF
+
+          if [ "$HAS_PATCH" = "true" ] && [ -f "$PATCH_NAME" ]; then
+            cat <<EOF >> release_notes.md
+
+          ### ⚡ Smart Delta Patch (from ${PREV_TAG} / \`versionCode = ${PATCH_FROM}\`)
+          - **[${PATCH_NAME} (${PATCH_MB} MB — ${SAVED_PCT}% smaller!)](${PATCH_URL})**
+          - **patch_from_version_code:** \`${PATCH_FROM}\`
+          - **patch_size_bytes:** \`${PATCH_SIZE}\`
+          - **patch_sha256:** \`${PATCH_SHA256}\`
+          - **patch_base_sha256:** \`${BASE_SHA256}\`
+          EOF
+          fi
+
+          if [ -n "$CUSTOM_NOTES" ]; then
+            printf "\n### What's New\n%s\n" "$CUSTOM_NOTES" >> release_notes.md
+          fi
+
+          ASSETS=("$APK_NAME" "update-manifest.json")
+          if [ "$HAS_PATCH" = "true" ] && [ -f "$PATCH_NAME" ]; then
+            ASSETS+=("$PATCH_NAME")
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+            gh release edit "$TAG" --title "REYZO ${TAG} (Official Signed Build)" --notes-file release_notes.md
+          else
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --target "${GITHUB_SHA}" \
+              --title "REYZO ${TAG} (Official Signed Build)" \
+              --notes-file release_notes.md
+          fi
+
+      - name: Upload Release Assets as Workflow Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: REYZO-${{ steps.meta.outputs.tag }}-assets
+          path: |
+            ${{ steps.meta.outputs.apk_name }}
+            update-manifest.json
+            REYZO-patch-*.patch
+          retention-days: 30
+
+      - name: Clean up temporary files
+        if: always()
+        run: rm -rf reyzo-signing.keystore release_notes.md prev_release

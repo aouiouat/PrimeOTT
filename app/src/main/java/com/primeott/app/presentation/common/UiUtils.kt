@@ -3,13 +3,18 @@ package com.primeott.app.presentation.common
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.provider.Settings
 import android.view.MotionEvent
 import android.view.View
 import android.view.animation.DecelerateInterpolator
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
+import com.primeott.app.MainActivity
 import com.primeott.app.R
 import com.primeott.app.data.remote.SessionManager
+import com.primeott.app.data.repository.OttRepository
 import java.util.Locale
 
 object AppStrings {
@@ -23,6 +28,18 @@ object AppStrings {
 }
 
 object LocaleHelper {
+
+    fun isRtl(context: Context): Boolean = SessionManager.getLanguage(context) == "ar"
+
+    fun layoutDirection(context: Context): Int =
+        if (isRtl(context)) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+
+    fun getTmdbLanguageTag(context: Context): String = when (SessionManager.getLanguage(context)) {
+        "fr" -> "fr-FR"
+        "en" -> "en-US"
+        else -> "ar-SA"
+    }
+
     fun applyLocale(context: Context): Context {
         val lang = SessionManager.getLanguage(context)
         val locale = Locale(lang)
@@ -34,9 +51,33 @@ object LocaleHelper {
     }
 
     fun applyLayoutDirection(activity: Activity) {
-        val lang = SessionManager.getLanguage(activity)
-        activity.window.decorView.layoutDirection =
-            if (lang == "ar") View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+        activity.window.decorView.layoutDirection = layoutDirection(activity)
+    }
+
+    /**
+     * يغيّر لغة التطبيق بالكامل (AR / FR / EN) ويحفظها ويضبط اتجاه الواجهة RTL/LTR.
+     */
+    fun setAppLanguage(context: Context, langCode: String, restartToMain: Boolean = false, hostActivity: Activity? = null) {
+        val normalized = when (langCode.lowercase(Locale.US)) {
+            "fr" -> "fr"
+            "en" -> "en"
+            else -> "ar"
+        }
+        SessionManager.setLanguage(context, normalized)
+        val locale = Locale(normalized)
+        Locale.setDefault(locale)
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(normalized))
+        OttRepository.clearHomeCache()
+
+        if (restartToMain) {
+            val intent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            }
+            context.startActivity(intent)
+            hostActivity?.finish()
+        } else {
+            hostActivity?.recreate()
+        }
     }
 }
 

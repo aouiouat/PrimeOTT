@@ -27,13 +27,15 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- WebView مخفي لاستخراج الروابط -->
+    <!-- WebView مخفي بأبعاد حقيقية INVISIBLE حتى لا يبطّئ Chromium تنفيذ JavaScript و IntersectionObserver -->
     <WebView
         android:id="@+id/headlessSnifferWebView"
-        android:layout_width="1dp"
-        android:layout_height="1dp"
+        android:layout_width="360dp"
+        android:layout_height="200dp"
         android:alpha="0"
-        android:visibility="gone" />
+        android:clickable="false"
+        android:focusable="false"
+        android:visibility="invisible" />
 
     <!-- 3. العمود الرئيسي (المشغل + تفاصيل الفيلم) -->
     <LinearLayout
@@ -232,7 +234,7 @@
                                 android:textSize="13.5sp" />
                         </LinearLayout>
 
-                        <!-- 4. Download (أيقونة مكبرة وواضحة) -->
+                        <!-- 4. Download (أيقونة واضحة + مؤشر نسبة التحميل الحية) -->
                         <FrameLayout
                             android:id="@+id/btnDownloadBox"
                             android:layout_width="48dp"
@@ -241,11 +243,23 @@
                             android:elevation="3dp">
 
                             <ImageView
+                                android:id="@+id/ivDownloadIcon"
                                 android:layout_width="23dp"
                                 android:layout_height="23dp"
                                 android:layout_gravity="center"
                                 android:src="@drawable/ic_download_cloud"
                                 app:tint="#16181E" />
+
+                            <TextView
+                                android:id="@+id/tvDownloadProgressPct"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="center"
+                                android:fontFamily="@font/product_sans_bold"
+                                android:text="0%"
+                                android:textColor="#E50914"
+                                android:textSize="11sp"
+                                android:visibility="gone" />
                         </FrameLayout>
                     </LinearLayout>
 
@@ -435,13 +449,59 @@
             android:padding="10dp"
             android:src="@drawable/ic_back_chevron" />
 
-        <ImageView
-            android:id="@+id/btnFavBox"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:layout_gravity="end|center_vertical"
-            android:padding="9dp"
-            android:src="@drawable/ic_heart_outline" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <!-- ✦ REYZO AI Compact Auto-Peek Button -->
+            <LinearLayout
+                android:id="@+id/btnAiDetailSummary"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/bg_ai_pill_glow"
+                android:clickable="true"
+                android:elevation="4dp"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:minWidth="40dp"
+                android:orientation="horizontal"
+                android:paddingHorizontal="10dp">
+
+                <TextView
+                    android:id="@+id/tvAiPeekIcon"
+                    android:layout_width="20dp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:gravity="center"
+                    android:text="✦"
+                    android:textColor="#FFFFFF"
+                    android:textSize="17sp" />
+
+                <TextView
+                    android:id="@+id/tvAiPeekLabel"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:alpha="0"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:text="@string/ai_peek_label"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <ImageView
+                android:id="@+id/btnFavBox"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:padding="9dp"
+                android:src="@drawable/ic_heart_outline" />
+        </LinearLayout>
     </FrameLayout>
 
     <!-- 5. واجهة صفحة الممثل الكاملة (100% Full Screen) -->

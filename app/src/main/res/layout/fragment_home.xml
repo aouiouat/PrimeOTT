@@ -18,36 +18,37 @@
         android:orientation="vertical"
         android:paddingBottom="90dp">
 
-        <!-- 1. Top Header: REYZO [Play] TV + Search Icon -->
+        <!-- 1. Top Header: Clean REYZO ▶ TV Brand Wordmark + Search Icon -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="56dp"
             android:layout_marginTop="6dp"
             android:gravity="center_vertical"
+            android:layoutDirection="ltr"
             android:orientation="horizontal"
-            android:paddingHorizontal="16dp">
+            android:paddingHorizontal="18dp">
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="@font/product_sans_bold"
-                android:letterSpacing="0.03"
+                android:letterSpacing="0.06"
                 android:text="REYZO"
                 android:textColor="#E50914"
-                android:textSize="22sp" />
+                android:textSize="23sp" />
 
             <FrameLayout
                 android:layout_width="28dp"
                 android:layout_height="22dp"
-                android:layout_marginHorizontal="6dp"
-                android:background="@drawable/bg_btn_play_white_luxury">
+                android:layout_marginHorizontal="7dp"
+                android:background="@drawable/bg_hero_play_badge_red">
 
                 <ImageView
                     android:layout_width="11dp"
                     android:layout_height="11dp"
                     android:layout_gravity="center"
                     android:src="@drawable/ic_play_watch_now"
-                    app:tint="#16181E" />
+                    app:tint="#FFFFFF" />
             </FrameLayout>
 
             <TextView
@@ -55,10 +56,26 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:fontFamily="@font/product_sans_bold"
-                android:letterSpacing="0.03"
+                android:letterSpacing="0.04"
                 android:text="TV"
                 android:textColor="#FFFFFF"
-                android:textSize="22sp" />
+                android:textSize="23sp" />
+
+            <TextView
+                android:id="@+id/btnHomeAi"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_ai_pill_glow"
+                android:clickable="true"
+                android:elevation="3dp"
+                android:focusable="true"
+                android:fontFamily="@font/product_sans_bold"
+                android:gravity="center"
+                android:paddingHorizontal="13dp"
+                android:text="@string/ai_btn_short"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp" />
 
             <ImageView
                 android:id="@+id/btnHomeSearch"
@@ -69,19 +86,66 @@
                 android:src="@drawable/ic_search" />
         </LinearLayout>
 
-        <!-- 2. Smooth Hero Banner Carousel (مطابق لأبعاد وسلاسة الفيديو: أطول شوية 382dp وأرق 62dp) -->
+        <!-- 1b. Optional Remote Announcement Banner (controlled from reyzo-admin) -->
+        <LinearLayout
+            android:id="@+id/homeAnnouncementBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="4dp"
+            android:background="@drawable/wt_bg_btn_glass"
+            android:gravity="center_vertical"
+            android:layoutDirection="locale"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="8dp"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:text="📢"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/tvHomeAnnouncementText"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFamily="@font/product_sans_bold"
+                android:maxLines="2"
+                android:textColor="#F8FAFC"
+                android:textSize="12.5sp" />
+
+            <TextView
+                android:id="@+id/btnDismissAnnouncement"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
+                android:layout_marginStart="6dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="✕"
+                android:textColor="#94A3B8"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <!-- 2. Smooth 3D Tilted Hero Banner Carousel (واحد في الوسط وواحد يمين ويسار مائل بسحب ناعم بالإصبع) -->
         <androidx.viewpager2.widget.ViewPager2
             android:id="@+id/heroViewPager"
             android:layout_width="match_parent"
-            android:layout_height="382dp"
+            android:layout_height="384dp"
             android:layout_marginTop="4dp"
             android:clipChildren="false"
             android:clipToPadding="false"
-            android:paddingHorizontal="62dp"
-            android:paddingTop="4dp"
-            android:paddingBottom="6dp" />
+            android:paddingHorizontal="64dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="10dp" />
 
-        <!-- 3. Watch Now Button + Glass Favorite Button -->
+        <!-- 3. Watch Now Button + Glass Favorite Button (نفس تصميمك الأصلي بالضبط) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -113,7 +177,7 @@
                     android:layout_marginStart="8dp"
                     android:fontFamily="@font/product_sans_bold"
                     android:letterSpacing="0.02"
-                    android:text="Watch Now"
+                    android:text="@string/home_watch_now"
                     android:textColor="#16181E"
                     android:textSize="14.5sp" />
             </LinearLayout>
@@ -129,6 +193,17 @@
                 android:padding="12dp"
                 android:src="@drawable/ic_heart_outline" />
         </LinearLayout>
+
+        <!-- 3b. Streaming Platforms Hub (NETFLIX / HBO Max / Disney+ / Prime / Apple TV+ / ...) -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvStreamingPlatforms"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:overScrollMode="never"
+            android:paddingHorizontal="14dp" />
 
         <!-- 4. Continue Watching Section -->
         <LinearLayout
@@ -171,6 +246,105 @@
             android:layout_marginTop="10dp"
             android:clipToPadding="false"
             android:paddingHorizontal="12dp"
+            android:visibility="gone" />
+
+        <!-- 4b. My Favorites Section -->
+        <LinearLayout
+            android:id="@+id/favHeaderRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="4dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvFavoritesHeader"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-condensed"
+                android:letterSpacing="0.04"
+                android:text="@string/home_my_favorites"
+                android:textColor="#F8FAFC"
+                android:textSize="19sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnSeeAllFavorites"
+                android:layout_width="wrap_content"
+                android:layout_height="28dp"
+                android:background="@drawable/bg_btn_see_all_pill"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/product_sans_bold"
+                android:gravity="center"
+                android:letterSpacing="0.02"
+                android:paddingHorizontal="12dp"
+                android:text="@string/home_see_all"
+                android:textColor="#FF2E3B"
+                android:textSize="12.5sp" />
+        </LinearLayout>
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvHomeFavorites"
+            android:layout_width="match_parent"
+            android:layout_height="205dp"
+            android:layout_marginTop="10dp"
+            android:clipToPadding="false"
+            android:paddingHorizontal="10dp"
+            android:visibility="gone" />
+
+        <!-- 4c. REYZO AI Personalized Picks ("AI Picked For You") -->
+        <LinearLayout
+            android:id="@+id/aiForYouHeaderRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:gravity="center_vertical"
+            android:layoutDirection="locale"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="4dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvAiForYouHeader"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-condensed"
+                android:letterSpacing="0.04"
+                android:text="@string/ai_for_you_header"
+                android:textColor="#F5D0FE"
+                android:textSize="18.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnRefreshAiForYou"
+                android:layout_width="32dp"
+                android:layout_height="28dp"
+                android:background="@drawable/wt_bg_btn_glass"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/product_sans_bold"
+                android:gravity="center"
+                android:text="↻"
+                android:textColor="#F8FAFC"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvHomeAiForYou"
+            android:layout_width="match_parent"
+            android:layout_height="205dp"
+            android:layout_marginTop="10dp"
+            android:clipToPadding="false"
+            android:paddingHorizontal="10dp"
             android:visibility="gone" />
 
         <!-- 5. Trending Today Section -->

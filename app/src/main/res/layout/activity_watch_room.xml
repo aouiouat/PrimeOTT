@@ -4,365 +4,840 @@
     android:id="@+id/rootWatchTogether"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#090D16"
-    android:layoutDirection="rtl">
+    android:background="@drawable/wt_bg_screen"
+    android:layoutDirection="locale">
 
-    <!-- ================= VIEW 1: CLEAN HARMONIOUS LOBBY ================= -->
-    <LinearLayout
+    <!-- ================================================================ -->
+    <!--  VIEW 1: LUXURY OLED WATCH TOGETHER LOBBY (v3.3.6 10/10 POLISH)  -->
+    <!-- ================================================================ -->
+    <FrameLayout
         android:id="@+id/layoutLobbyContainer"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical"
-        android:paddingHorizontal="16dp"
-        android:paddingTop="14dp"
-        android:paddingBottom="82dp"
         android:visibility="visible">
 
-        <!-- ترويسة منسقة في سطر واحد -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="42dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/btnLobbyBack"
-                android:layout_width="wrap_content"
-                android:layout_height="34dp"
-                android:layout_marginEnd="8dp"
-                android:background="@drawable/wt_bg_badge_dark"
-                android:gravity="center"
-                android:paddingHorizontal="12dp"
-                android:text="رجوع ↩"
-                android:textColor="#FFFFFF"
-                android:textSize="12sp"
-                android:textStyle="bold"
-                android:visibility="gone" />
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:singleLine="true"
-                android:text="🎬 Watch Together"
-                android:textColor="#FFFFFF"
-                android:textSize="18sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/btnRefreshRooms"
-                android:layout_width="wrap_content"
-                android:layout_height="34dp"
-                android:layout_marginEnd="8dp"
-                android:background="@drawable/wt_bg_badge_dark"
-                android:gravity="center"
-                android:paddingHorizontal="12dp"
-                android:text="🔄 تحديث"
-                android:textColor="#D0D7E2"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/btnCreateRoomOpen"
-                android:layout_width="wrap_content"
-                android:layout_height="34dp"
-                android:background="@drawable/wt_bg_btn_primary"
-                android:paddingHorizontal="14dp"
-                android:text="➕ إنشاء غرفة"
-                android:textAllCaps="false"
-                android:textColor="#FFFFFF"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <TextView android:id="@+id/tvBackendHealthLobby" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
-            <TextView android:id="@+id/btnBlockedUsersLobby" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
-        </LinearLayout>
-
-        <!-- بطاقة مدمجة للدخول بالرمز والبحث -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:background="@drawable/wt_bg_card"
+            android:layout_height="match_parent"
             android:orientation="vertical"
-            android:padding="12dp">
+            android:paddingTop="12dp">
 
+            <!-- Luxury Header: Title + Live Pulse | Code Key + Always-Ready Create -->
             <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <EditText
-                    android:id="@+id/etJoinByCodeInput"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:background="@drawable/wt_bg_input"
-                    android:hint="🔑 أدخل كود الغرفة للانضمام المباشر..."
-                    android:imeOptions="actionDone"
-                    android:inputType="text"
-                    android:paddingHorizontal="12dp"
-                    android:singleLine="true"
-                    android:textColor="#FFFFFF"
-                    android:textColorHint="#7C889B"
-                    android:textSize="12sp" />
-
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnJoinByCodeSubmit"
-                    android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
-                    android:layout_marginStart="8dp"
-                    android:background="@drawable/wt_bg_btn_green"
-                    android:paddingHorizontal="16dp"
-                    android:text="دخول"
-                    android:textAllCaps="false"
-                    android:textColor="#FFFFFF"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <EditText
-                android:id="@+id/etRoomSearch"
-                android:layout_width="match_parent"
-                android:layout_height="38dp"
-                android:layout_marginTop="8dp"
-                android:background="@drawable/wt_bg_input"
-                android:hint="🔍 ابحث عن غرفة مفتوحة أو فيلم..."
-                android:paddingHorizontal="12dp"
-                android:singleLine="true"
-                android:textColor="#FFFFFF"
-                android:textColorHint="#6E7B91"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:layout_marginBottom="6dp"
-            android:text="🌐 الغرف العامة النشطة الآن"
-            android:textColor="#9AA5B8"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <!-- عناصر مخفية لعدم إزعاج المستخدم -->
-        <TextView android:id="@+id/chipFilterAll" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
-        <TextView android:id="@+id/chipFilterPublic" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
-        <TextView android:id="@+id/chipFilterPrivate" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
-        <TextView android:id="@+id/chipFilterChannels" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
-        <TextView android:id="@+id/chipFilterMatches" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
-        <TextView android:id="@+id/tvLobbyStatsSummary" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
-
-        <!-- قائمة الغرف العامة -->
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1">
-
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rvActiveRooms"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:clipToPadding="false"
-                android:paddingBottom="16dp" />
-
-            <LinearLayout
-                android:id="@+id/tvEmptyRoomsHint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:background="@drawable/wt_bg_card"
-                android:gravity="center"
-                android:orientation="vertical"
-                android:padding="24dp"
-                android:visibility="visible">
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="16dp"
+                android:paddingBottom="8dp">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="🍿"
-                    android:textSize="34sp" />
+                <ImageButton
+                    android:id="@+id/btnLobbyBack"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="10dp"
+                    android:background="@drawable/wt_bg_circle_glass"
+                    android:contentDescription="@string/common_back"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_back_chevron"
+                    android:visibility="gone"
+                    app:tint="#FFFFFF" />
 
-                <TextView
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:gravity="center"
-                    android:text="لا توجد غرف عامة مفتوحة حالياً"
-                    android:textColor="#FFFFFF"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
+                    android:layout_weight="1"
+                    android:orientation="vertical">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:gravity="center"
-                    android:text="اضغط على «➕ إنشاء غرفة» لاختيار فيلم من مكتبة الأفلام ومشاهدته مع أصدقائك!"
-                    android:textColor="#8A96A8"
-                    android:textSize="12sp" />
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:letterSpacing="-0.01"
+                        android:maxLines="1"
+                        android:text="@string/wt_title"
+                        android:textColor="#FFFFFF"
+                        android:textSize="22sp"
+                        android:textStyle="bold" />
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <View
+                            android:id="@+id/lobbyPulseDot"
+                            android:layout_width="7dp"
+                            android:layout_height="7dp"
+                            android:layout_marginEnd="6dp"
+                            android:background="@drawable/wt_bg_online_dot"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/tvLobbyStatsSummary"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:fontFamily="@font/product_sans_egular"
+                            android:maxLines="1"
+                            android:text="@string/wt_subtitle"
+                            android:textColor="#9AA4B5"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Join by 6-char Code Button -->
+                <ImageButton
+                    android:id="@+id/btnOpenJoinCode"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/wt_bg_circle_glass"
+                    android:contentDescription="@string/wt_join_code_title"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_wt_key"
+                    app:tint="#FBBF24" />
+
+                <!-- Crisp 40dp Crimson + Create Circle (matches Key circle, zero title truncation!) -->
+                <ImageButton
+                    android:id="@+id/btnCreateRoomOpen"
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:background="@drawable/wt_bg_circle_crimson"
+                    android:contentDescription="@string/wt_create_room"
+                    android:padding="10dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_wt_plus"
+                    app:tint="#FFFFFF" />
             </LinearLayout>
-        </FrameLayout>
-    </LinearLayout>
 
-    <!-- ================= VIEW 2: COORDINATED ACTIVE WATCH ROOM ================= -->
+            <!-- Smooth Scrollable Body -->
+            <androidx.core.widget.NestedScrollView
+                android:id="@+id/lobbyScrollView"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:clipToPadding="false"
+                android:fillViewport="true"
+                android:overScrollMode="never"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingBottom="118dp">
+
+                    <!-- 1. Smart Clipboard Auto-Detection Banner -->
+                    <LinearLayout
+                        android:id="@+id/cardClipboardBanner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="16dp"
+                        android:layout_marginTop="2dp"
+                        android:layout_marginBottom="8dp"
+                        android:background="@drawable/wt_bg_clipboard_banner"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="12dp"
+                        android:paddingVertical="9dp"
+                        android:visibility="gone">
+
+                        <ImageView
+                            android:layout_width="17dp"
+                            android:layout_height="17dp"
+                            android:layout_marginEnd="9dp"
+                            android:src="@drawable/ic_wt_key"
+                            app:tint="#FBBF24" />
+
+                        <TextView
+                            android:id="@+id/tvClipboardDetectedCode"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:fontFamily="@font/product_sans_bold"
+                            android:maxLines="1"
+                            android:textColor="#FFFFFF"
+                            android:textSize="12.5sp" />
+
+                        <TextView
+                            android:id="@+id/btnClipboardJoinNow"
+                            android:layout_width="wrap_content"
+                            android:layout_height="30dp"
+                            android:layout_marginStart="8dp"
+                            android:background="@drawable/wt_bg_btn_crimson"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:fontFamily="@font/product_sans_bold"
+                            android:gravity="center"
+                            android:paddingHorizontal="12dp"
+                            android:text="@string/common_join"
+                            android:textColor="#FFFFFF"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
+
+                        <ImageView
+                            android:id="@+id/btnClipboardDismiss"
+                            android:layout_width="26dp"
+                            android:layout_height="26dp"
+                            android:layout_marginStart="6dp"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:padding="5dp"
+                            android:src="@drawable/ic_wt_close"
+                            app:tint="#9AA4B5" />
+                    </LinearLayout>
+
+                    <!-- 2. Online Friends Stories-Style Strip (Single Home for +Amis & Online Friends) -->
+                    <HorizontalScrollView
+                        android:id="@+id/friendsStripScroll"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:clipToPadding="false"
+                        android:overScrollMode="never"
+                        android:paddingHorizontal="16dp"
+                        android:paddingVertical="3dp"
+                        android:scrollbars="none">
+
+                        <LinearLayout
+                            android:id="@+id/friendsStripRow"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal" />
+                    </HorizontalScrollView>
+
+                    <!-- 3. Universal Smart Search Bar (Rooms + Movies + Live TV Channels) -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:layout_marginHorizontal="16dp"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/wt_bg_pill_input"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingStart="14dp"
+                        android:paddingEnd="6dp">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:layout_marginEnd="9dp"
+                            android:src="@drawable/ic_wt_search"
+                            app:tint="#7A8499" />
+
+                        <EditText
+                            android:id="@+id/etRoomSearch"
+                            android:layout_width="0dp"
+                            android:layout_height="match_parent"
+                            android:layout_weight="1"
+                            android:background="@null"
+                            android:fontFamily="@font/product_sans_egular"
+                            android:hint="@string/wt_hint_search_rooms"
+                            android:imeOptions="actionSearch"
+                            android:singleLine="true"
+                            android:textColor="#FFFFFF"
+                            android:textColorHint="#687285"
+                            android:textSize="13sp" />
+
+                        <ImageView
+                            android:id="@+id/btnClearRoomSearch"
+                            android:layout_width="28dp"
+                            android:layout_height="28dp"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:padding="6dp"
+                            android:src="@drawable/ic_wt_close"
+                            android:visibility="gone"
+                            app:tint="#9AA4B5" />
+
+                        <ImageButton
+                            android:id="@+id/btnRefreshRooms"
+                            android:layout_width="34dp"
+                            android:layout_height="34dp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="@string/wt_refreshing_rooms"
+                            android:padding="8dp"
+                            android:scaleType="centerInside"
+                            android:src="@drawable/ic_wt_refresh"
+                            app:tint="#8E98AB" />
+                    </LinearLayout>
+
+                    <!-- 3b. Universal Instant Search Results (Movies & Live Channels matching search query) -->
+                    <LinearLayout
+                        android:id="@+id/layoutLobbyMediaSearch"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="12dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/tvLobbyMediaSearchHeader"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/product_sans_bold"
+                            android:paddingHorizontal="16dp"
+                            android:paddingBottom="8dp"
+                            android:text="@string/wt_search_instant_launch"
+                            android:textColor="#E2E8F0"
+                            android:textSize="13.5sp"
+                            android:textStyle="bold" />
+
+                        <androidx.recyclerview.widget.RecyclerView
+                            android:id="@+id/rvLobbyMediaSearch"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:clipToPadding="false"
+                            android:nestedScrollingEnabled="false"
+                            android:paddingHorizontal="16dp" />
+                    </LinearLayout>
+
+                    <!-- 4. Public Rooms Filter Chips (Always visible for browsing Public / Movies / Live TV rooms) -->
+                    <HorizontalScrollView
+                        android:id="@+id/layoutFilterChipsRow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:clipToPadding="false"
+                        android:overScrollMode="never"
+                        android:paddingHorizontal="16dp"
+                        android:scrollbars="none"
+                        android:visibility="visible">
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/chipFilterAll"
+                                android:layout_width="wrap_content"
+                                android:layout_height="32dp"
+                                android:layout_marginEnd="8dp"
+                                android:background="@drawable/wt_bg_chip_active"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:fontFamily="@font/product_sans_bold"
+                                android:gravity="center"
+                                android:paddingHorizontal="15dp"
+                                android:text="@string/wt_filter_all"
+                                android:textColor="#FFFFFF"
+                                android:textSize="11.5sp" />
+
+                            <TextView
+                                android:id="@+id/chipFilterPublic"
+                                android:layout_width="wrap_content"
+                                android:layout_height="32dp"
+                                android:layout_marginEnd="8dp"
+                                android:background="@drawable/wt_bg_chip_inactive"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:fontFamily="@font/product_sans_bold"
+                                android:gravity="center"
+                                android:paddingHorizontal="15dp"
+                                android:text="@string/wt_filter_public"
+                                android:textColor="#C2CCDC"
+                                android:textSize="11.5sp" />
+
+                            <TextView
+                                android:id="@+id/chipFilterPrivate"
+                                android:layout_width="wrap_content"
+                                android:layout_height="32dp"
+                                android:layout_marginEnd="8dp"
+                                android:background="@drawable/wt_bg_chip_inactive"
+                                android:fontFamily="@font/product_sans_bold"
+                                android:gravity="center"
+                                android:paddingHorizontal="15dp"
+                                android:text="@string/wt_filter_private"
+                                android:textColor="#C2CCDC"
+                                android:textSize="11.5sp"
+                                android:visibility="gone" />
+
+                            <TextView
+                                android:id="@+id/chipFilterMovies"
+                                android:layout_width="wrap_content"
+                                android:layout_height="32dp"
+                                android:layout_marginEnd="8dp"
+                                android:background="@drawable/wt_bg_chip_inactive"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:fontFamily="@font/product_sans_bold"
+                                android:gravity="center"
+                                android:paddingHorizontal="15dp"
+                                android:text="@string/wt_filter_movies"
+                                android:textColor="#C2CCDC"
+                                android:textSize="11.5sp" />
+
+                            <TextView
+                                android:id="@+id/chipFilterChannels"
+                                android:layout_width="wrap_content"
+                                android:layout_height="32dp"
+                                android:background="@drawable/wt_bg_chip_inactive"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:fontFamily="@font/product_sans_bold"
+                                android:gravity="center"
+                                android:paddingHorizontal="15dp"
+                                android:text="@string/wt_filter_channels"
+                                android:textColor="#C2CCDC"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+                    </HorizontalScrollView>
+
+                    <!-- 5. Public Open Live Rooms Section (Always visible with live count & content cards) -->
+                    <LinearLayout
+                        android:id="@+id/layoutActiveRoomsHeader"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="16dp"
+                        android:layout_marginTop="12dp"
+                        android:layout_marginBottom="6dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:visibility="visible">
+
+                        <View
+                            android:layout_width="8dp"
+                            android:layout_height="8dp"
+                            android:layout_marginEnd="7dp"
+                            android:background="@drawable/wt_bg_live_dot" />
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:fontFamily="@font/product_sans_bold"
+                            android:gravity="start|center_vertical"
+                            android:textAlignment="viewStart"
+                            android:text="@string/wt_public_rooms_section"
+                            android:textColor="#FFFFFF"
+                            android:textSize="14.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvActiveRoomsCount"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/wt_bg_live_pill"
+                            android:fontFamily="@font/product_sans_bold"
+                            android:paddingHorizontal="9dp"
+                            android:paddingVertical="2dp"
+                            android:text="0"
+                            android:textColor="#FF6B74"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/rvActiveRooms"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:clipToPadding="false"
+                        android:nestedScrollingEnabled="false"
+                        android:paddingHorizontal="16dp" />
+
+                    <!-- 6. Sleek Compact VIP Cinema Hero Card (Keeps Tonight's Picks visible above the fold!) -->
+                    <LinearLayout
+                        android:id="@+id/tvEmptyRoomsHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="16dp"
+                        android:layout_marginTop="12dp"
+                        android:background="@drawable/wt_bg_lobby_hero_card"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="16dp"
+                        android:paddingTop="16dp"
+                        android:paddingBottom="14dp"
+                        android:visibility="visible">
+
+                        <!-- Compact Horizontal Emblem + Copy -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <FrameLayout
+                                android:layout_width="46dp"
+                                android:layout_height="46dp"
+                                android:layout_marginEnd="12dp"
+                                android:background="@drawable/wt_bg_live_pill">
+
+                                <ImageView
+                                    android:layout_width="22dp"
+                                    android:layout_height="22dp"
+                                    android:layout_gravity="center"
+                                    android:src="@drawable/ic_wt_movie"
+                                    app:tint="#FF2A36" />
+                            </FrameLayout>
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="@font/product_sans_bold"
+                                    android:text="@string/wt_hero_title"
+                                    android:textColor="#FFFFFF"
+                                    android:textSize="16sp"
+                                    android:textStyle="bold" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:fontFamily="@font/product_sans_egular"
+                                    android:maxLines="2"
+                                    android:text="@string/wt_hero_subtitle"
+                                    android:textColor="#94A0B5"
+                                    android:textSize="11.5sp" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <!-- Dual Quick-Launch Cinema Actions: Film/Series + Live TV -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="14dp"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:id="@+id/btnHeroStartMovie"
+                                android:layout_width="0dp"
+                                android:layout_height="44dp"
+                                android:layout_marginEnd="6dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/wt_bg_btn_crimson"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:orientation="horizontal"
+                                android:paddingHorizontal="10dp">
+
+                                <ImageView
+                                    android:layout_width="15dp"
+                                    android:layout_height="15dp"
+                                    android:layout_marginEnd="6dp"
+                                    android:src="@drawable/ic_wt_movie"
+                                    app:tint="#FFFFFF" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:fontFamily="@font/product_sans_bold"
+                                    android:maxLines="1"
+                                    android:text="@string/wt_hero_btn_movie"
+                                    android:textColor="#FFFFFF"
+                                    android:textSize="12.5sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+
+                            <LinearLayout
+                                android:id="@+id/btnHeroStartLive"
+                                android:layout_width="0dp"
+                                android:layout_height="44dp"
+                                android:layout_marginStart="6dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/wt_bg_btn_outlined_crimson"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:orientation="horizontal"
+                                android:paddingHorizontal="10dp">
+
+                                <ImageView
+                                    android:layout_width="15dp"
+                                    android:layout_height="15dp"
+                                    android:layout_marginEnd="6dp"
+                                    android:src="@drawable/ic_wt_tv"
+                                    app:tint="#FF4D57" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:ellipsize="end"
+                                    android:fontFamily="@font/product_sans_bold"
+                                    android:maxLines="1"
+                                    android:text="@string/wt_hero_btn_live"
+                                    android:textColor="#FFFFFF"
+                                    android:textSize="12.5sp"
+                                    android:textStyle="bold" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <!-- Subtle 1-line link for Join by Code (no bulky 3rd button) -->
+                        <LinearLayout
+                            android:id="@+id/btnHeroJoinCode"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_gravity="center_horizontal"
+                            android:layout_marginTop="10dp"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:gravity="center"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="10dp"
+                            android:paddingVertical="3dp">
+
+                            <ImageView
+                                android:layout_width="13dp"
+                                android:layout_height="13dp"
+                                android:layout_marginEnd="5dp"
+                                android:src="@drawable/ic_wt_key"
+                                app:tint="#FBBF24" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="@font/product_sans_bold"
+                                android:text="@string/wt_hero_code_link"
+                                android:textColor="#B8C4D8"
+                                android:textSize="11.5sp" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- 7. Tonight's Picks — Launch Movie Party in 1 Tap (Visible above the fold!) -->
+                    <LinearLayout
+                        android:id="@+id/layoutQuickPicksSection"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="16dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp"
+                            android:paddingBottom="9dp">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:fontFamily="@font/product_sans_bold"
+                                android:text="@string/wt_quick_picks_title"
+                                android:textColor="#FFFFFF"
+                                android:textSize="15.5sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/wt_bg_live_pill"
+                                android:fontFamily="@font/product_sans_bold"
+                                android:paddingHorizontal="9dp"
+                                android:paddingVertical="3dp"
+                                android:text="@string/wt_quick_picks_badge"
+                                android:textColor="#FF6B74"
+                                android:textSize="10.5sp" />
+                        </LinearLayout>
+
+                        <androidx.recyclerview.widget.RecyclerView
+                            android:id="@+id/rvQuickPartyPicks"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:clipToPadding="false"
+                            android:nestedScrollingEnabled="false"
+                            android:paddingHorizontal="16dp" />
+                    </LinearLayout>
+
+                    <!-- 8. Popular Live TV Channels — 1-Tap Match / Live Party Launcher -->
+                    <LinearLayout
+                        android:id="@+id/layoutQuickLiveSection"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="18dp"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp"
+                            android:paddingBottom="9dp">
+
+                            <View
+                                android:layout_width="7dp"
+                                android:layout_height="7dp"
+                                android:layout_marginEnd="7dp"
+                                android:background="@drawable/wt_bg_live_dot" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:fontFamily="@font/product_sans_bold"
+                                android:gravity="start|center_vertical"
+                                android:textAlignment="viewStart"
+                                android:text="@string/wt_quick_live_title"
+                                android:textColor="#FFFFFF"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/wt_bg_live_pill_green"
+                                android:fontFamily="@font/product_sans_bold"
+                                android:paddingHorizontal="9dp"
+                                android:paddingVertical="3dp"
+                                android:text="@string/wt_quick_live_badge"
+                                android:textColor="#6EE7B7"
+                                android:textSize="10.5sp" />
+                        </LinearLayout>
+
+                        <androidx.recyclerview.widget.RecyclerView
+                            android:id="@+id/rvQuickLiveChannels"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:clipToPadding="false"
+                            android:nestedScrollingEnabled="false"
+                            android:paddingHorizontal="16dp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </androidx.core.widget.NestedScrollView>
+        </LinearLayout>
+
+        <!-- Velvet Bottom Fade Mask behind floating bottom nav bar -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="90dp"
+            android:layout_gravity="bottom"
+            android:background="@drawable/wt_bg_bottom_fade"
+            android:clickable="false"
+            android:focusable="false" />
+    </FrameLayout>
+
+    <!-- ================================================================ -->
+    <!--  VIEW 2: CINEMA ACTIVE WATCH ROOM                                -->
+    <!-- ================================================================ -->
     <LinearLayout
         android:id="@+id/layoutActiveRoomContainer"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:paddingBottom="72dp"
         android:visibility="gone">
 
-        <!-- 1. الشريط العلوي الأنيق للغرفة (44dp) -->
+        <!-- 1. Clean Room Header: Close | Centered Name + Code (tap to copy) | Three-Dots Menu -->
         <LinearLayout
+            android:id="@+id/roomTopBar"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:background="#0F1523"
+            android:layout_height="54dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="10dp">
+            android:paddingHorizontal="12dp">
 
-            <TextView
+            <ImageButton
                 android:id="@+id/btnLeaveRoom"
-                android:layout_width="wrap_content"
-                android:layout_height="30dp"
-                android:background="@drawable/wt_bg_badge_dark"
-                android:gravity="center"
-                android:paddingHorizontal="10dp"
-                android:text="↩ مغادرة"
-                android:textColor="#FF8A80"
-                android:textSize="11sp"
-                android:textStyle="bold" />
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="@drawable/wt_bg_circle_glass"
+                android:contentDescription="مغادرة"
+                android:padding="9dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_wt_exit"
+                app:tint="#FF6B74" />
 
-            <TextView
-                android:id="@+id/tvRoomHeaderTitle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginHorizontal="8dp"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:singleLine="true"
-                android:text="غرفة المشاهدة"
-                android:textColor="#FFFFFF"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvRoomCodeBadge"
-                android:layout_width="wrap_content"
-                android:layout_height="28dp"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/wt_bg_badge_dark"
-                android:gravity="center"
-                android:paddingHorizontal="8dp"
-                android:text="#CODE 📋"
-                android:textColor="#FFD54F"
-                android:textSize="10sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tvOnlineCountBadge"
-                android:layout_width="wrap_content"
-                android:layout_height="28dp"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/wt_bg_badge_dark"
-                android:gravity="center"
-                android:paddingHorizontal="8dp"
-                android:text="👥 1"
-                android:textColor="#00E676"
-                android:textSize="10sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/btnInviteShare"
-                android:layout_width="wrap_content"
-                android:layout_height="28dp"
-                android:layout_marginEnd="4dp"
-                android:background="@drawable/wt_bg_badge_dark"
-                android:gravity="center"
-                android:paddingHorizontal="8dp"
-                android:text="🔗 دعوة"
-                android:textColor="#80D8FF"
-                android:textSize="10sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/btnHostControlsOpen"
-                android:layout_width="wrap_content"
-                android:layout_height="28dp"
-                android:background="@drawable/wt_bg_badge_dark"
-                android:gravity="center"
-                android:paddingHorizontal="8dp"
-                android:text="⚙️"
-                android:textColor="#FFD54F"
-                android:textSize="11sp" />
-
-            <TextView android:id="@+id/btnCloseRoomHost" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
-            <TextView android:id="@+id/tvRoomStatusBadge" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
-            <TextView android:id="@+id/tvBackendHealthRoom" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
-        </LinearLayout>
-
-        <!-- إشعار طلبات الانضمام -->
-        <LinearLayout
-            android:id="@+id/layoutJoinRequestBanner"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="#1E293B"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="6dp"
-            android:visibility="gone">
-
-            <TextView
-                android:id="@+id/tvJoinRequestInfo"
+            <!-- Centered Room Name + Tappable Code -->
+            <LinearLayout
+                android:id="@+id/btnCopyCodePill"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="🔔 طلب انضمام"
-                android:textColor="#FFF59D"
-                android:textSize="11sp"
-                android:textStyle="bold" />
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:paddingHorizontal="10dp">
 
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/btnApproveJoinReq"
-                android:layout_width="wrap_content"
-                android:layout_height="28dp"
-                android:background="@drawable/wt_bg_btn_green"
-                android:paddingHorizontal="10dp"
-                android:text="قبول ✓"
-                android:textAllCaps="false"
-                android:textColor="#FFFFFF"
-                android:textSize="10sp" />
+                <TextView
+                    android:id="@+id/tvRoomHeaderTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:gravity="center"
+                    android:singleLine="true"
+                    android:text="غرفة المشاهدة"
+                    android:textColor="#FFFFFF"
+                    android:textSize="14.5sp"
+                    android:textStyle="bold" />
 
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/btnRejectJoinReq"
-                android:layout_width="wrap_content"
-                android:layout_height="28dp"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/wt_bg_btn_primary"
-                android:paddingHorizontal="10dp"
-                android:text="رفض ✕"
-                android:textAllCaps="false"
-                android:textColor="#FFFFFF"
-                android:textSize="10sp" />
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/tvRoomCodeBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:text="#CODE"
+                        android:textColor="#93C5FD"
+                        android:textSize="11sp" />
+
+                    <ImageView
+                        android:layout_width="11dp"
+                        android:layout_height="11dp"
+                        android:layout_marginStart="4dp"
+                        android:src="@drawable/ic_wt_copy"
+                        app:tint="#93C5FD" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Top-Right Room Settings Gear Button -->
+            <ImageButton
+                android:id="@+id/btnRoomMoreMenu"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:background="@drawable/wt_bg_circle_glass"
+                android:contentDescription="@string/wt_menu_settings"
+                android:padding="9dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_wt_settings"
+                app:tint="#FFFFFF" />
         </LinearLayout>
 
-        <!-- 2. مشغل الفيديو 16:9 المتناسق -->
+        <!-- 2. Video Player with Rounded Corners -->
         <FrameLayout
-            android:id="@+id/playerContainerFrame"
+            android:id="@+id/playerFrameContainer"
             android:layout_width="match_parent"
-            android:layout_height="210dp"
-            android:background="#000000">
+            android:layout_height="220dp"
+            android:layout_marginHorizontal="12dp"
+            android:background="#000000"
+            android:clipToOutline="true">
 
             <androidx.media3.ui.PlayerView
                 android:id="@+id/watchPlayerView"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                app:use_controller="true" />
+                app:resize_mode="fit"
+                app:use_controller="false" />
+
+            <org.videolan.libvlc.util.VLCVideoLayout
+                android:id="@+id/watchVlcLayout"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone" />
 
             <FrameLayout
                 android:id="@+id/emojiFloatingOverlay"
@@ -370,347 +845,444 @@
                 android:layout_height="match_parent"
                 android:clickable="false"
                 android:focusable="false" />
-
-            <TextView
-                android:id="@+id/tvStreamStatusOverlay"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="top|start"
-                android:layout_margin="8dp"
-                android:background="#99090D16"
-                android:paddingHorizontal="10dp"
-                android:paddingVertical="4dp"
-                android:text="🎬 جاهز للتشغيل"
-                android:textColor="#FFFFFF"
-                android:textSize="10sp" />
-
-            <TextView android:id="@+id/tvExpirationTimerBadge" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
         </FrameLayout>
 
-        <!-- 3. شريط موحد وأنيق للصوت والتحكم السريع (40dp) -->
+        <!-- 3. Under Video: Title + Status Badge below | 4 Live-TV-Style Circular Quick Actions -->
         <LinearLayout
+            android:id="@+id/roomInfoRow"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
-            android:background="#111827"
+            android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="8dp">
+            android:paddingHorizontal="14dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="6dp">
 
-            <TextView
-                android:id="@+id/btnToggleMic"
-                android:layout_width="wrap_content"
-                android:layout_height="28dp"
-                android:background="@drawable/wt_bg_badge_dark"
-                android:gravity="center"
-                android:paddingHorizontal="10dp"
-                android:text="🎤 مكتوم"
-                android:textColor="#FF8A80"
-                android:textSize="10sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/btnToggleSpeaker"
-                android:layout_width="wrap_content"
-                android:layout_height="28dp"
-                android:layout_marginStart="4dp"
-                android:background="@drawable/wt_bg_badge_dark"
-                android:gravity="center"
-                android:paddingHorizontal="8dp"
-                android:text="🔊"
-                android:textColor="#00E676"
-                android:textSize="11sp" />
-
-            <TextView
-                android:id="@+id/tvVoiceSpeakingIndicator"
+            <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="4dp"
+                android:layout_marginEnd="8dp"
                 android:layout_weight="1"
-                android:ellipsize="end"
-                android:singleLine="true"
-                android:text=""
-                android:textColor="#00E676"
-                android:textSize="10sp" />
+                android:orientation="vertical">
 
-            <TextView
-                android:id="@+id/btnSyncPlayPause"
-                android:layout_width="wrap_content"
-                android:layout_height="28dp"
-                android:layout_marginEnd="4dp"
-                android:background="@drawable/wt_bg_badge_live"
-                android:gravity="center"
-                android:paddingHorizontal="10dp"
-                android:text="⏯️ تشغيل/إيقاف"
-                android:textColor="#FFFFFF"
-                android:textSize="10sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/btnForceSyncNow"
-                android:layout_width="wrap_content"
-                android:layout_height="28dp"
-                android:layout_marginEnd="4dp"
-                android:background="@drawable/wt_bg_badge_dark"
-                android:gravity="center"
-                android:paddingHorizontal="8dp"
-                android:text="🔄 مزامنة"
-                android:textColor="#80D8FF"
-                android:textSize="10sp" />
-
-            <TextView
-                android:id="@+id/btnAspectRatioToggle"
-                android:layout_width="wrap_content"
-                android:layout_height="28dp"
-                android:background="@drawable/wt_bg_badge_dark"
-                android:gravity="center"
-                android:paddingHorizontal="8dp"
-                android:text="📐"
-                android:textColor="#FFFFFF"
-                android:textSize="10sp" />
-
-            <TextView android:id="@+id/btnPickChannelOpen" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
-            <TextView android:id="@+id/btnPickMatchOpen" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
-            <TextView android:id="@+id/btnRoomStatsOpen" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
-        </LinearLayout>
-
-        <!-- 4. شريط التبويبات الثلاثة المتناسق (الأفلام والقنوات | الدردشة | المتصلون) -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="38dp"
-            android:background="#0D1320"
-            android:orientation="horizontal"
-            android:padding="4dp">
-
-            <TextView
-                android:id="@+id/tabBtnMediaPicker"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:background="@drawable/wt_bg_badge_live"
-                android:gravity="center"
-                android:text="🎬 الأفلام والقنوات"
-                android:textColor="#FFFFFF"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tabBtnChat"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:text="💬 الدردشة"
-                android:textColor="#9AA5B8"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/tabBtnParticipants"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:text="👥 المتصلون"
-                android:textColor="#9AA5B8"
-                android:textSize="11sp"
-                android:textStyle="bold" />
-
-            <TextView android:id="@+id/tabBtnLogsStats" android:layout_width="0dp" android:layout_height="0dp" android:visibility="gone" />
-        </LinearLayout>
-
-        <!-- ================= TAB 1: مكتبة الأفلام والقنوات داخل الغرفة ================= -->
-        <LinearLayout
-            android:id="@+id/panelTabMediaPicker"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:orientation="vertical"
-            android:paddingHorizontal="10dp"
-            android:paddingTop="8dp"
-            android:visibility="visible">
-
-            <!-- أزرار التبديل بين الأفلام والقنوات والرابط المباشر -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="34dp"
-                android:orientation="horizontal">
-
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnSubTabMatches"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/wt_bg_btn_primary"
-                    android:text="🎬 الأفلام (Movies)"
-                    android:textAllCaps="false"
+                <TextView
+                    android:id="@+id/tvRoomStreamTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:singleLine="true"
+                    android:text="@string/wt_choose_media_prompt"
                     android:textColor="#FFFFFF"
-                    android:textSize="11sp"
+                    android:textSize="13.5sp"
                     android:textStyle="bold" />
 
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnSubTabChannels"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/wt_bg_badge_dark"
-                    android:text="📺 القنوات المباشرة"
-                    android:textAllCaps="false"
-                    android:textColor="#D0D7E2"
-                    android:textSize="11sp"
-                    android:textStyle="bold" />
+                <!-- Status Pill moved cleanly underneath the title beside voice status -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnCustomStreamUrl"
-                    android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
-                    android:background="@drawable/wt_bg_badge_dark"
-                    android:paddingHorizontal="10dp"
-                    android:text="🔗 رابط"
-                    android:textAllCaps="false"
-                    android:textColor="#80D8FF"
-                    android:textSize="11sp" />
+                    <LinearLayout
+                        android:id="@+id/btnParticipantsPill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="20dp"
+                        android:layout_marginEnd="7dp"
+                        android:background="@drawable/wt_bg_live_pill"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="7dp">
+
+                        <View
+                            android:id="@+id/vRoomLiveDot"
+                            android:layout_width="5dp"
+                            android:layout_height="5dp"
+                            android:layout_marginEnd="4dp"
+                            android:background="@drawable/wt_bg_live_dot" />
+
+                        <TextView
+                            android:id="@+id/tvRoomStatusBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/product_sans_bold"
+                            android:text="@string/wt_room_live"
+                            android:textColor="#FF4D57"
+                            android:textSize="9.5sp" />
+
+                        <TextView
+                            android:id="@+id/tvOnlineCountBadge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="4dp"
+                            android:fontFamily="@font/product_sans_bold"
+                            android:text="1"
+                            android:textColor="#FFFFFF"
+                            android:textSize="9.5sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvVoiceSpeakingIndicator"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:fontFamily="@font/product_sans_egular"
+                        android:singleLine="true"
+                        android:text="@string/wt_voice_ready"
+                        android:textColor="#8D99AE"
+                        android:textSize="10.5sp" />
+                </LinearLayout>
             </LinearLayout>
 
-            <EditText
-                android:id="@+id/etSearchMediaInRoom"
-                android:layout_width="match_parent"
-                android:layout_height="36dp"
-                android:layout_marginVertical="6dp"
-                android:background="@drawable/wt_bg_input"
-                android:hint="🔍 ابحث عن فيلم أو قناة لتشغيلها فوراً في الغرفة..."
-                android:paddingHorizontal="12dp"
-                android:singleLine="true"
-                android:textColor="#FFFFFF"
-                android:textColorHint="#7A869A"
-                android:textSize="11sp" />
+            <!-- 4 Circular Glass Quick Action Buttons (Sound • Sync • Change Movie • Share) -->
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rvMediaPickerList"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:clipToPadding="false"
-                android:paddingBottom="8dp" />
+                <ImageButton
+                    android:id="@+id/btnToggleSpeaker"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/wt_bg_circle_glass"
+                    android:contentDescription="@string/wt_menu_sound"
+                    android:padding="7dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_wt_speaker_on"
+                    app:tint="#FFFFFF" />
+
+                <ImageButton
+                    android:id="@+id/btnForceSyncNow"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/wt_bg_circle_glass"
+                    android:contentDescription="@string/wt_menu_sync"
+                    android:padding="7dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_wt_sync"
+                    app:tint="#FFFFFF" />
+
+                <ImageButton
+                    android:id="@+id/btnOpenMediaPicker"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/wt_bg_circle_glass"
+                    android:contentDescription="@string/wt_menu_change_movie"
+                    android:padding="7dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_wt_movie"
+                    app:tint="#FFFFFF" />
+
+                <ImageButton
+                    android:id="@+id/btnInviteShare"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:background="@drawable/wt_bg_circle_glass"
+                    android:contentDescription="@string/wt_menu_share"
+                    android:padding="7dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_wt_share"
+                    app:tint="#FFFFFF" />
+            </LinearLayout>
         </LinearLayout>
 
-        <!-- ================= TAB 2: الدردشة والتفاعلات المدمجة ================= -->
+        <!-- 4. Participants as Circles + Invite Circle -->
+        <HorizontalScrollView
+            android:id="@+id/participantsScrollRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="4dp"
+            android:paddingBottom="8dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/participantsCircleRow"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
+        <!-- Hidden legacy action views kept for zero-break compatibility with existing controller bindings -->
         <LinearLayout
-            android:id="@+id/panelTabChat"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:visibility="gone">
+            <TextView android:id="@+id/tvRoomHostSubtitle" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+            <ImageButton android:id="@+id/btnInviteFriends" android:layout_width="1dp" android:layout_height="1dp" />
+            <ImageButton android:id="@+id/btnHostControlsOpen" android:layout_width="1dp" android:layout_height="1dp" />
+        </LinearLayout>
+
+        <!-- 5. Chat Panel with Rounded Top Corners + Live Voice Banner + Messages + Typing Indicator + Composer -->
+        <LinearLayout
+            android:id="@+id/chatPanelContainer"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
+            android:minHeight="140dp"
+            android:background="@drawable/wt_bg_sheet"
             android:orientation="vertical"
-            android:paddingHorizontal="10dp"
-            android:paddingTop="6dp"
-            android:visibility="gone">
+            android:paddingTop="8dp">
+
+            <!-- Live Speaking Banner inside Chat -->
+            <LinearLayout
+                android:id="@+id/chatVoiceLiveBanner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="12dp"
+                android:layout_marginBottom="4dp"
+                android:background="@drawable/wt_bg_btn_glass"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="6dp"
+                android:visibility="gone">
+
+                <ImageView
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:layout_marginEnd="6dp"
+                    android:src="@drawable/ic_wt_mic_on"
+                    app:tint="#10B981" />
+
+                <TextView
+                    android:id="@+id/tvChatVoiceLiveText"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:singleLine="true"
+                    android:textColor="#10B981"
+                    android:textSize="11.5sp" />
+            </LinearLayout>
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/rvChatMessages"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_weight="1" />
+                android:layout_weight="1"
+                android:clipToPadding="false"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="8dp" />
 
-            <!-- شريط الإيموجي المدمج فوق الكتابة -->
-            <LinearLayout
+            <!-- Live Typing Indicator above Composer -->
+            <TextView
+                android:id="@+id/tvChatTypingIndicator"
                 android:layout_width="match_parent"
-                android:layout_height="28dp"
-                android:gravity="center"
-                android:orientation="horizontal">
-
-                <TextView android:id="@+id/btnEmojiFire" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:text="🔥" android:textSize="14sp" />
-                <TextView android:id="@+id/btnEmojiHeart" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:text="❤️" android:textSize="14sp" />
-                <TextView android:id="@+id/btnEmojiLaugh" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:text="😂" android:textSize="14sp" />
-                <TextView android:id="@+id/btnEmojiClap" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:text="👏" android:textSize="14sp" />
-                <TextView android:id="@+id/btnEmojiSoccer" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:text="🍿" android:textSize="14sp" />
-                <TextView android:id="@+id/btnEmojiGoal" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:text="🎬" android:textSize="14sp" />
-                <TextView android:id="@+id/btnEmojiShock" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:text="😱" android:textSize="14sp" />
-                <TextView android:id="@+id/btnEmojiParty" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center" android:text="🎉" android:textSize="14sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="40dp"
-                android:layout_marginTop="4dp"
-                android:layout_marginBottom="4dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <EditText
-                    android:id="@+id/etChatMessageInput"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:background="@drawable/wt_bg_input"
-                    android:hint="اكتب رسالة لأصدقائك في الغرفة..."
-                    android:imeOptions="actionSend"
-                    android:inputType="text"
-                    android:paddingHorizontal="12dp"
-                    android:singleLine="true"
-                    android:textColor="#FFFFFF"
-                    android:textColorHint="#7A869A"
-                    android:textSize="12sp" />
-
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnSendChatMessage"
-                    android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
-                    android:layout_marginStart="6dp"
-                    android:background="@drawable/wt_bg_btn_primary"
-                    android:paddingHorizontal="16dp"
-                    android:text="إرسال"
-                    android:textAllCaps="false"
-                    android:textColor="#FFFFFF"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <!-- ================= TAB 3: المتصلون ================= -->
-        <LinearLayout
-            android:id="@+id/panelTabParticipants"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:orientation="vertical"
-            android:padding="10dp"
-            android:visibility="gone">
-
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/btnMuteAllParticipants"
-                android:layout_width="match_parent"
-                android:layout_height="34dp"
-                android:layout_marginBottom="8dp"
-                android:background="@drawable/wt_bg_badge_dark"
-                android:text="🔇 كتم صوت الجميع (للمضيف)"
-                android:textAllCaps="false"
-                android:textColor="#FFCDD2"
-                android:textSize="11sp" />
-
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/btnManageBansOpen"
-                android:layout_width="0dp"
-                android:layout_height="0dp"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="@font/product_sans_egular"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="4dp"
+                android:singleLine="true"
+                android:textColor="#93C5FD"
+                android:textSize="11.5sp"
                 android:visibility="gone" />
 
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rvParticipantsList"
+            <!-- Collapsible Quick Emoji Reaction Strip -->
+            <HorizontalScrollView
+                android:id="@+id/emojiReactionStrip"
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1" />
-        </LinearLayout>
+                android:layout_height="40dp"
+                android:background="#CC0D121E"
+                android:scrollbars="none"
+                android:visibility="gone">
 
-        <!-- TAB 4: مخفي -->
-        <LinearLayout
-            android:id="@+id/panelTabLogsStats"
-            android:layout_width="0dp"
-            android:layout_height="0dp"
-            android:visibility="gone">
-            <TextView android:id="@+id/tvRoomDetailedStats" android:layout_width="0dp" android:layout_height="0dp" />
-            <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnExtendRoomTime" android:layout_width="0dp" android:layout_height="0dp" />
-            <androidx.appcompat.widget.AppCompatButton android:id="@+id/btnClearEventLogs" android:layout_width="0dp" android:layout_height="0dp" />
-            <androidx.recyclerview.widget.RecyclerView android:id="@+id/rvRoomEventLogs" android:layout_width="0dp" android:layout_height="0dp" />
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="10dp">
+
+                    <TextView android:id="@+id/btnEmojiFire" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="🔥" android:textSize="20sp" />
+                    <TextView android:id="@+id/btnEmojiHeart" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="❤️" android:textSize="20sp" />
+                    <TextView android:id="@+id/btnEmojiLaugh" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="😂" android:textSize="20sp" />
+                    <TextView android:id="@+id/btnEmojiClap" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="👏" android:textSize="20sp" />
+                    <TextView android:id="@+id/btnEmojiPopcorn" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="🍿" android:textSize="20sp" />
+                    <TextView android:id="@+id/btnEmojiCinema" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="🎬" android:textSize="20sp" />
+                    <TextView android:id="@+id/btnEmojiShock" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="😱" android:textSize="20sp" />
+                    <TextView android:id="@+id/btnEmojiParty" android:layout_width="40dp" android:layout_height="36dp" android:gravity="center" android:text="🎉" android:textSize="20sp" />
+                </LinearLayout>
+            </HorizontalScrollView>
+
+            <!-- 6. Bottom Row: Large Mic Button + Message Field with Emoji & Send -->
+            <LinearLayout
+                android:id="@+id/chatComposerBar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:minHeight="60dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="10dp">
+
+                <!-- Large Mic Button -->
+                <ImageButton
+                    android:id="@+id/btnToggleMic"
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/wt_bg_circle_glass"
+                    android:contentDescription="الميكروفون"
+                    android:padding="11dp"
+                    android:scaleType="centerInside"
+                    android:src="@drawable/ic_wt_mic_off"
+                    app:tint="#FF8A80" />
+
+                <!-- Pill Message Field containing Emoji + Input + Send -->
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="46dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/wt_bg_pill_input"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="6dp"
+                    android:paddingEnd="5dp">
+
+                    <ImageButton
+                        android:id="@+id/btnToggleEmojiStrip"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:background="@android:color/transparent"
+                        android:contentDescription="تفاعلات"
+                        android:padding="7dp"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/ic_wt_emoji"
+                        app:tint="#FFD54F" />
+
+                    <EditText
+                        android:id="@+id/etChatMessageInput"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@null"
+                        android:fontFamily="@font/product_sans_egular"
+                        android:hint="@string/wt_chat_hint"
+                        android:imeOptions="actionSend"
+                        android:inputType="textCapSentences"
+                        android:paddingHorizontal="8dp"
+                        android:singleLine="true"
+                        android:textColor="#FFFFFF"
+                        android:textColorHint="#6E7B91"
+                        android:textSize="13sp" />
+
+                    <ImageButton
+                        android:id="@+id/btnSendChatMessage"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:background="@drawable/wt_bg_circle_crimson"
+                        android:contentDescription="إرسال"
+                        android:padding="8dp"
+                        android:scaleType="centerInside"
+                        android:src="@drawable/ic_wt_send"
+                        app:tint="#FFFFFF" />
+                </LinearLayout>
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
+
+    <!-- ================================================================ -->
+    <!--  VIEW 3: GUEST LOCK GATE (REQUIRES REGISTERED ACCOUNT)           -->
+    <!-- ================================================================ -->
+    <FrameLayout
+        android:id="@+id/layoutGuestWatchLock"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/wt_bg_screen"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingHorizontal="24dp"
+        android:paddingBottom="88dp"
+        android:visibility="gone">
+
+        <ImageButton
+            android:id="@+id/btnGuestLockBack"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_gravity="top|start"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/wt_bg_circle_glass"
+            android:contentDescription="رجوع"
+            android:padding="10dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_back_chevron"
+            android:visibility="gone"
+            app:tint="#FFFFFF" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:background="@drawable/wt_bg_glass_card"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:padding="28dp">
+
+            <FrameLayout
+                android:layout_width="68dp"
+                android:layout_height="68dp"
+                android:background="@drawable/wt_bg_live_pill">
+
+                <ImageView
+                    android:layout_width="30dp"
+                    android:layout_height="30dp"
+                    android:layout_gravity="center"
+                    android:src="@drawable/ic_wt_lock"
+                    app:tint="#FF2A36" />
+            </FrameLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:fontFamily="@font/product_sans_bold"
+                android:gravity="center"
+                android:text="@string/wt_guest_lock_title"
+                android:textColor="#FFFFFF"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:fontFamily="@font/product_sans_egular"
+                android:gravity="center"
+                android:lineSpacingExtra="3dp"
+                android:text="@string/wt_guest_lock_desc"
+                android:textColor="#9AA5B8"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/btnGuestLockSignIn"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="22dp"
+                android:background="@drawable/wt_bg_btn_crimson"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/product_sans_bold"
+                android:gravity="center"
+                android:text="@string/wt_guest_lock_cta"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </FrameLayout>
 </FrameLayout>

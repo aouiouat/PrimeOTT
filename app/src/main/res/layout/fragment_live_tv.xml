@@ -5,43 +5,119 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#000000"
-    android:layoutDirection="ltr"
     android:orientation="vertical">
 
-    <!-- 1. حاوية المشغل -->
+    <!-- 1. مشغّل البث المباشر المستقل (LibVLC Native SurfaceView بدون أي تقلّص أو هامش رمادي) -->
     <FrameLayout
         android:id="@+id/inlinePlayerContainer"
         android:layout_width="match_parent"
-        android:layout_height="235dp"
-        android:background="#000000">
+        android:layout_height="220dp"
+        android:background="#000000"
+        android:layoutDirection="ltr">
 
-        <androidx.media3.ui.PlayerView
-            android:id="@+id/inlinePlayerView"
+        <org.videolan.libvlc.util.VLCVideoLayout
+            android:id="@+id/inlineVlcLayout"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            app:resize_mode="fit"
-            app:show_buffering="never"
-            app:surface_type="surface_view"
-            app:use_controller="false" />
+            android:background="#000000" />
 
-        <!-- دائرة التحميل في الوسط -->
-        <ProgressBar
-            android:id="@+id/liveLoadingSpinner"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
+        <!-- دائرة التحميل الزجاجية -->
+        <LinearLayout
+            android:id="@+id/liveBufferingCard"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:indeterminateTint="#E50914"
+            android:elevation="6dp"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="10dp"
+            android:visibility="gone">
+
+            <ProgressBar
+                android:id="@+id/liveLoadingSpinner"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:indeterminateTint="#E50914" />
+
+            <TextView
+                android:id="@+id/tvLiveConnecting"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:fontFamily="@font/product_sans_bold"
+                android:text="@string/live_connecting"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- شارة إشعار حجم الشاشة (Fit / Fill / Zoom / 16:9 / 4:3) عند التبديل في Fullscreen -->
+        <TextView
+            android:id="@+id/tvLiveSizeHud"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:elevation="11dp"
+            android:fontFamily="@font/product_sans_bold"
+            android:paddingHorizontal="18dp"
+            android:paddingVertical="9dp"
+            android:text="Fill"
+            android:textColor="#FFFFFF"
+            android:textSize="13.5sp"
             android:visibility="gone" />
 
-        <!-- طبقة التحكم (تظهر عند لمس المشغل) -->
+        <!-- مؤشر الإضاءة والصوت أثناء السحب العمودي في Fullscreen -->
+        <LinearLayout
+            android:id="@+id/liveGestureCard"
+            android:layout_width="168dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="14dp"
+            android:elevation="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingTop="7dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="7dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/ivLiveGestureIcon"
+                android:layout_width="17dp"
+                android:layout_height="17dp"
+                android:layout_marginEnd="8dp" />
+
+            <ProgressBar
+                android:id="@+id/pbLiveGestureLevel"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="0dp"
+                android:layout_height="4dp"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:max="100"
+                android:progress="50"
+                android:progressBackgroundTint="#38FFFFFF"
+                android:progressTint="#FFFFFF" />
+
+            <TextView
+                android:id="@+id/tvLiveGesturePct"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/product_sans_bold"
+                android:text="50%"
+                android:textColor="#FFFFFF"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- طبقة التحكم العصرية (تظهر عند لمس المشغل) -->
         <FrameLayout
             android:id="@+id/inlineControlsOverlay"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="#66000000"
             android:visibility="gone">
 
-            <!-- الشريط العلوي: مخفي في المشغل الصغير، ويظهر فقط عند تكبير الشاشة (Fullscreen) -->
+            <!-- الشريط العلوي -->
             <LinearLayout
                 android:id="@+id/topFullBar"
                 android:layout_width="match_parent"
@@ -49,75 +125,79 @@
                 android:layout_gravity="top"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingHorizontal="16dp"
-                android:paddingTop="14dp"
-                android:visibility="gone">
+                android:paddingHorizontal="14dp"
+                android:paddingTop="12dp"
+                android:paddingBottom="6dp">
 
-                <TextView
+                <ImageView
                     android:id="@+id/btnTopLeftMenu"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
-                    android:gravity="center"
-                    android:text="❮"
-                    android:textColor="#FFFFFF"
-                    android:textSize="18sp"
-                    android:textStyle="bold" />
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:layout_marginEnd="8dp"
+                    android:padding="7dp"
+                    android:src="@drawable/ic_back_chevron"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/tvInlineChannelTitle"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
                     android:layout_weight="1"
                     android:ellipsize="end"
+                    android:fontFamily="@font/product_sans_bold"
                     android:maxLines="1"
+                    android:paddingEnd="8dp"
                     android:text=""
                     android:textColor="#FFFFFF"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
+                    android:textSize="14sp" />
 
-                <TextView
-                    android:id="@+id/btnLockPlayer"
-                    android:layout_width="38dp"
+                <ImageView
+                    android:id="@+id/btnFullChannelsDrawer"
+                    android:layout_width="34dp"
                     android:layout_height="34dp"
-                    android:gravity="center"
-                    android:text="🔓"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp" />
+                    android:layout_marginEnd="7dp"
+                    android:padding="7dp"
+                    android:src="@drawable/ic_live_channels_drawer"
+                    android:visibility="gone" />
 
-                <TextView
+                <ImageView
                     android:id="@+id/btnInlineWatchParty"
-                    android:layout_width="38dp"
+                    android:layout_width="34dp"
                     android:layout_height="34dp"
-                    android:gravity="center"
-                    android:text="📺"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp" />
+                    android:layout_marginEnd="7dp"
+                    android:padding="7dp"
+                    android:src="@drawable/ic_nav_events"
+                    app:tint="#FFFFFF" />
 
-                <TextView
+                <ImageView
                     android:id="@+id/btnInlineServers"
-                    android:layout_width="38dp"
+                    android:layout_width="34dp"
                     android:layout_height="34dp"
-                    android:gravity="center"
-                    android:text="🎛️"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp" />
+                    android:layout_marginEnd="7dp"
+                    android:padding="7dp" />
 
                 <TextView
                     android:id="@+id/btnInlineQualityBadge"
                     android:layout_width="wrap_content"
-                    android:layout_height="24dp"
-                    android:layout_marginStart="6dp"
-                    android:background="@drawable/bg_search_box_dark"
+                    android:layout_height="30dp"
+                    android:layout_marginEnd="7dp"
+                    android:fontFamily="@font/product_sans_bold"
                     android:gravity="center"
-                    android:paddingHorizontal="8dp"
+                    android:minWidth="38dp"
+                    android:paddingHorizontal="9dp"
                     android:text="HD"
                     android:textColor="#FFFFFF"
-                    android:textSize="11.5sp"
-                    android:textStyle="bold" />
+                    android:textSize="10.5sp" />
+
+                <ImageView
+                    android:id="@+id/btnLockPlayer"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:padding="7dp"
+                    android:visibility="gone" />
             </LinearLayout>
 
-            <!-- أزرار المنتصف: في المشغل الصغير يظهر زر Pause فقط، وفي الشاشة الكاملة يظهر ⏮ ⏸ ⏭ -->
+            <!-- أزرار المنتصف -->
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -125,36 +205,26 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <TextView
+                <ImageView
                     android:id="@+id/btnPrevChannel"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:gravity="center"
-                    android:text="⏮"
-                    android:textColor="#FFFFFF"
-                    android:textSize="22sp"
-                    android:visibility="gone" />
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:padding="10dp"
+                    android:src="@drawable/ic_live_prev" />
 
-                <TextView
+                <ImageView
                     android:id="@+id/btnInlinePlayPause"
-                    android:layout_width="64dp"
-                    android:layout_height="64dp"
-                    android:layout_marginHorizontal="24dp"
-                    android:gravity="center"
-                    android:text="⏸"
-                    android:textColor="#FFFFFF"
-                    android:textSize="34sp"
-                    android:textStyle="bold" />
+                    android:layout_width="60dp"
+                    android:layout_height="60dp"
+                    android:layout_marginHorizontal="22dp"
+                    android:padding="15dp" />
 
-                <TextView
+                <ImageView
                     android:id="@+id/btnNextChannel"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:gravity="center"
-                    android:text="⏭"
-                    android:textColor="#FFFFFF"
-                    android:textSize="22sp"
-                    android:visibility="gone" />
+                    android:layout_width="44dp"
+                    android:layout_height="44dp"
+                    android:padding="10dp"
+                    android:src="@drawable/ic_live_next" />
             </LinearLayout>
 
             <!-- الشريط السفلي -->
@@ -162,284 +232,851 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_gravity="bottom"
-                android:background="#80000000"
                 android:orientation="vertical"
                 android:paddingHorizontal="14dp"
-                android:paddingVertical="10dp">
+                android:paddingTop="6dp"
+                android:paddingBottom="12dp">
 
-                <!-- شريط اللايف الأساسي (يظهر في المشغل الصغير والكبير): [Live بالأحمر] + خط اللايف الطويل + أيقونة التكبير [⛶] -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
-                    <TextView
-                        android:id="@+id/tvLiveElapsed"
+                    <LinearLayout
+                        android:id="@+id/btnLiveEdgePill"
                         android:layout_width="wrap_content"
-                        android:layout_height="22dp"
-                        android:background="#E50914"
-                        android:gravity="center"
-                        android:paddingHorizontal="9dp"
-                        android:text="Live"
-                        android:textColor="#FFFFFF"
-                        android:textSize="11.5sp"
-                        android:textStyle="bold" />
-
-                    <!-- الخط الطويل الخاص بالبث المباشر مع النقطة الحمراء التي توضح موضع البث -->
-                    <FrameLayout
-                        android:id="@+id/liveProgressTrackContainer"
-                        android:layout_width="0dp"
-                        android:layout_height="18dp"
-                        android:layout_marginHorizontal="12dp"
-                        android:layout_weight="1">
+                        android:layout_height="24dp"
+                        android:background="@drawable/wt_bg_live_pill"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="10dp">
 
                         <View
-                            android:layout_width="match_parent"
-                            android:layout_height="2.5dp"
-                            android:layout_gravity="center_vertical"
-                            android:background="#66FFFFFF" />
-
-                        <View
-                            android:id="@+id/liveRedProgressFill"
-                            android:layout_width="180dp"
-                            android:layout_height="2.5dp"
-                            android:layout_gravity="center_vertical|start"
-                            android:background="#E50914" />
+                            android:layout_width="6dp"
+                            android:layout_height="6dp"
+                            android:layout_marginEnd="5dp"
+                            android:background="@drawable/wt_bg_live_dot" />
 
                         <TextView
-                            android:id="@+id/liveRedThumbDot"
+                            android:id="@+id/tvLiveElapsed"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_gravity="center_vertical|start"
-                            android:layout_marginStart="173dp"
-                            android:text="●"
-                            android:textColor="#E50914"
-                            android:textSize="14sp" />
-                    </FrameLayout>
+                            android:fontFamily="@font/product_sans_bold"
+                            android:text="LIVE"
+                            android:textColor="#FFFFFF"
+                            android:textSize="10.5sp" />
+                    </LinearLayout>
 
                     <TextView
-                        android:id="@+id/tvLiveDuration"
-                        android:layout_width="wrap_content"
+                        android:id="@+id/tvLiveStreamTelemetry"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:text="LIVE"
-                        android:textColor="#FFFFFF"
-                        android:textSize="11sp"
-                        android:textStyle="bold"
-                        android:visibility="gone" />
+                        android:layout_marginHorizontal="10dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:fontFamily="@font/product_sans_egular"
+                        android:maxLines="1"
+                        android:text=""
+                        android:textColor="#CBD5E1"
+                        android:textSize="11sp" />
 
-                    <!-- أيقونة تكبير وتصغير المشغل ⛶ -->
-                    <TextView
+                    <ImageView
+                        android:id="@+id/btnMiniAspect"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:layout_marginEnd="6dp"
+                        android:padding="6dp" />
+
+                    <ImageView
                         android:id="@+id/btnMiniExpand"
                         android:layout_width="34dp"
-                        android:layout_height="28dp"
-                        android:gravity="center"
-                        android:text="⛶"
-                        android:textColor="#FFFFFF"
-                        android:textSize="19sp"
-                        android:textStyle="bold" />
+                        android:layout_height="34dp"
+                        android:padding="7dp" />
                 </LinearLayout>
 
-                <!-- شريط أزرار الشاشة الكاملة (مخفي في المشغل الصغير، ويظهر فقط عند تكبير المشغل Fullscreen) -->
+                <!-- صف أدوات الشاشة الكاملة (الصوت | حجم الشاشة على الهاتف | المفضلة | القنوات) -->
                 <LinearLayout
                     android:id="@+id/fullBottomActionsRow"
                     android:layout_width="match_parent"
-                    android:layout_height="36dp"
+                    android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:gravity="center"
                     android:orientation="horizontal"
                     android:visibility="gone">
 
-                    <TextView
+                    <LinearLayout
                         android:id="@+id/btnInlineAudio"
                         android:layout_width="wrap_content"
-                        android:layout_height="match_parent"
-                        android:layout_marginHorizontal="14dp"
-                        android:gravity="center"
-                        android:text="💬  Subtitle &amp; Audio"
-                        android:textColor="#FFFFFF"
-                        android:textSize="12.5sp"
-                        android:textStyle="bold" />
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="5dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="13dp"
+                        android:paddingVertical="6dp">
 
-                    <TextView
+                        <ImageView
+                            android:id="@+id/ivLiveAudioIcon"
+                            android:layout_width="15dp"
+                            android:layout_height="15dp"
+                            android:layout_marginEnd="6dp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/product_sans_bold"
+                            android:text="@string/live_audio_tracks"
+                            android:textColor="#FFFFFF"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
                         android:id="@+id/btnInlineAspect"
                         android:layout_width="wrap_content"
-                        android:layout_height="match_parent"
-                        android:layout_marginHorizontal="14dp"
-                        android:gravity="center"
-                        android:text="⛶  Aspect Ratio"
-                        android:textColor="#FFFFFF"
-                        android:textSize="12.5sp"
-                        android:textStyle="bold" />
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="5dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="13dp"
+                        android:paddingVertical="6dp">
 
-                    <TextView
-                        android:id="@+id/btnFullPip"
+                        <ImageView
+                            android:id="@+id/ivLiveAspectIcon"
+                            android:layout_width="15dp"
+                            android:layout_height="15dp"
+                            android:layout_marginEnd="6dp" />
+
+                        <TextView
+                            android:id="@+id/tvLiveAspectLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/product_sans_bold"
+                            android:text="@string/live_size_fill"
+                            android:textColor="#FFFFFF"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/btnFullFav"
                         android:layout_width="wrap_content"
-                        android:layout_height="match_parent"
-                        android:layout_marginHorizontal="14dp"
-                        android:gravity="center"
-                        android:text="🔖  My List"
-                        android:textColor="#FFFFFF"
-                        android:textSize="12.5sp"
-                        android:textStyle="bold" />
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="5dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="13dp"
+                        android:paddingVertical="6dp">
 
-                    <TextView
-                        android:id="@+id/btnInlineFullscreen"
-                        android:layout_width="36dp"
-                        android:layout_height="match_parent"
-                        android:gravity="center"
-                        android:text="✕"
-                        android:textColor="#FFFFFF"
-                        android:textSize="16sp"
-                        android:visibility="gone" />
+                        <ImageView
+                            android:id="@+id/ivLiveFullFavIcon"
+                            android:layout_width="15dp"
+                            android:layout_height="15dp"
+                            android:layout_marginEnd="6dp"
+                            android:src="@drawable/ic_heart_outline" />
+
+                        <TextView
+                            android:id="@+id/tvLiveFullFavLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/product_sans_bold"
+                            android:text="@string/live_favorite"
+                            android:textColor="#FFFFFF"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/btnFullChannelsPill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="5dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="13dp"
+                        android:paddingVertical="6dp">
+
+                        <ImageView
+                            android:layout_width="15dp"
+                            android:layout_height="15dp"
+                            android:layout_marginEnd="6dp"
+                            android:src="@drawable/ic_live_channels_drawer" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/product_sans_bold"
+                            android:text="@string/live_channels_label"
+                            android:textColor="#FFFFFF"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
         </FrameLayout>
+
+        <!-- بطاقة الخطأ -->
+        <LinearLayout
+            android:id="@+id/liveErrorOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#EE000000"
+            android:clickable="true"
+            android:elevation="12dp"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="18dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvLiveErrorTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/product_sans_bold"
+                android:gravity="center"
+                android:text="@string/live_stream_error"
+                android:textColor="#FFFFFF"
+                android:textSize="13.5sp" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btnLiveRetry"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="10dp"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:paddingHorizontal="18dp"
+                    android:paddingVertical="7dp"
+                    android:text="@string/player_retry"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/btnLiveErrorSwitchServer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:paddingHorizontal="18dp"
+                    android:paddingVertical="7dp"
+                    android:text="@string/player_switch_server"
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- زر فك القفل -->
+        <LinearLayout
+            android:id="@+id/btnLiveUnlock"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_margin="16dp"
+            android:elevation="16dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="12dp"
+            android:paddingTop="7dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="7dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/ivLiveUnlockIcon"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_marginEnd="6dp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/product_sans_bold"
+                android:text="@string/live_tap_unlock"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- درج القنوات في Fullscreen -->
+        <LinearLayout
+            android:id="@+id/fullscreenChannelDrawer"
+            android:layout_width="290dp"
+            android:layout_height="match_parent"
+            android:layout_gravity="end"
+            android:background="#F508090E"
+            android:clickable="true"
+            android:elevation="18dp"
+            android:focusable="true"
+            android:orientation="vertical"
+            android:padding="12dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingBottom="8dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:text="@string/live_quick_zap"
+                    android:textColor="#FFFFFF"
+                    android:textSize="14.5sp" />
+
+                <TextView
+                    android:id="@+id/btnCloseDrawer"
+                    android:layout_width="30dp"
+                    android:layout_height="30dp"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:gravity="center"
+                    android:text="✕"
+                    android:textColor="#CBD5E1"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rvDrawerChannels"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:scrollbars="none" />
+        </LinearLayout>
     </FrameLayout>
 
-    <View
-        android:id="@+id/playerDividerLine"
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="#181920" />
-
-    <!-- 2. قوائم الباقات والقنوات: Packages | Channels -->
+    <!-- 2. كامل المنطقة أسفل المشغّل فوق خلفية Watch Together 3.3.7 بالضبط (OLED سوداء + توهج قرمزي علوي ناعم) -->
     <LinearLayout
-        android:id="@+id/bottomListsContainer"
+        android:id="@+id/liveBelowPlayerSurface"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:background="#050507"
-        android:orientation="horizontal"
-        android:paddingBottom="80dp">
+        android:background="@drawable/live_bg_wt_surface"
+        android:orientation="vertical">
 
+        <!-- بطاقة معلومات القناة الفاخرة (WOW) — شعار البانل فقط عند وجوده + اسم متحرك + LIVE وجودة البث الفعلية فقط -->
         <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="0.42"
-            android:orientation="vertical"
-            android:paddingHorizontal="10dp"
-            android:paddingTop="14dp">
+            android:id="@+id/nowPlayingStrip"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="10dp"
+            android:layout_marginTop="9dp"
+            android:background="@drawable/live_bg_now_playing_wow"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="11dp"
+            android:paddingVertical="9dp">
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
-                android:gravity="center"
-                android:orientation="horizontal">
+            <FrameLayout
+                android:id="@+id/flNowPlayingLogoContainer"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_marginEnd="9dp"
+                android:background="@drawable/live_bg_logo_circle"
+                android:clipToOutline="true"
+                android:padding="1.5dp"
+                android:visibility="gone">
 
                 <ImageView
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
-                    android:layout_marginEnd="8dp"
-                    android:src="@drawable/ic_header_packages" />
+                    android:id="@+id/ivNowPlayingLogo"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:scaleType="centerCrop" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
 
                 <TextView
+                    android:id="@+id/tvNowPlayingName"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="marquee"
+                    android:focusable="false"
+                    android:focusableInTouchMode="false"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:marqueeRepeatLimit="marquee_forever"
+                    android:scrollHorizontally="true"
+                    android:singleLine="true"
+                    android:text="@string/live_select_channel"
+                    android:textColor="#FFFFFF"
+                    android:textSize="13sp" />
+
+                <!-- شارات LIVE وجودة القناة الحقيقية فقط (بدون أي نصوص ثابتة) -->
+                <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Packages"
-                    android:textColor="#FFFFFF"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
+                    android:layout_marginTop="4dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:id="@+id/llNowPlayingLivePill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="18dp"
+                        android:background="@drawable/wt_bg_live_pill_green"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="7dp">
+
+                        <View
+                            android:layout_width="5dp"
+                            android:layout_height="5dp"
+                            android:layout_marginEnd="4dp"
+                            android:background="@drawable/wt_bg_online_dot" />
+
+                        <TextView
+                            android:id="@+id/tvNowPlayingSub"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/product_sans_bold"
+                            android:letterSpacing="0.06"
+                            android:maxLines="1"
+                            android:text="LIVE"
+                            android:textColor="#10B981"
+                            android:textSize="8.5sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvNowPlayingQualityPill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="18dp"
+                        android:layout_marginStart="5dp"
+                        android:background="@drawable/live_bg_quality_badge"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:gravity="center"
+                        android:letterSpacing="0.05"
+                        android:maxLines="1"
+                        android:paddingHorizontal="7dp"
+                        android:text=""
+                        android:textColor="#FFFFFF"
+                        android:textSize="8.5sp"
+                        android:visibility="gone" />
+                </LinearLayout>
             </LinearLayout>
 
-            <EditText
-                android:id="@+id/etSearchPackage"
-                android:layout_width="match_parent"
-                android:layout_height="42dp"
-                android:layout_marginBottom="12dp"
-                android:background="@drawable/bg_search_box_dark"
-                android:drawableStart="@drawable/abc_ic_search_api_material"
-                android:drawablePadding="6dp"
-                android:drawableTint="#7A7F8A"
-                android:hint="Search Pack..."
-                android:paddingHorizontal="10dp"
-                android:singleLine="true"
-                android:textColor="#FFFFFF"
-                android:textColorHint="#7A7F8A"
-                android:textSize="13sp" />
+            <!-- زر الجودة والسيرفرات بأيقونة Vector احترافية بدون أي إيموجي -->
+            <LinearLayout
+                android:id="@+id/btnStripServerQuality"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_marginEnd="5dp"
+                android:background="@drawable/live_bg_cat_pill"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:minWidth="30dp"
+                android:orientation="horizontal"
+                android:paddingHorizontal="8dp">
 
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rvCategories"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:scrollbars="none" />
+                <ImageView
+                    android:id="@+id/ivStripQualityIcon"
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:src="@drawable/ic_live_quality" />
+
+                <TextView
+                    android:id="@+id/tvStripQualityText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:maxLines="1"
+                    android:text=""
+                    android:textColor="#FFFFFF"
+                    android:textSize="9.5sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <ImageView
+                android:id="@+id/btnStripReload"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_marginEnd="5dp"
+                android:background="@drawable/wt_bg_circle_glass"
+                android:clickable="true"
+                android:focusable="true"
+                android:padding="6.5dp"
+                android:src="@drawable/ic_live_reload" />
+
+            <ImageView
+                android:id="@+id/btnStripWatchParty"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:layout_marginEnd="5dp"
+                android:background="@drawable/wt_bg_circle_glass"
+                android:clickable="true"
+                android:focusable="true"
+                android:padding="6.5dp"
+                android:src="@drawable/ic_nav_events"
+                app:tint="#FFFFFF" />
+
+            <ImageView
+                android:id="@+id/btnStripFavorite"
+                android:layout_width="30dp"
+                android:layout_height="30dp"
+                android:background="@drawable/wt_bg_circle_glass"
+                android:clickable="true"
+                android:focusable="true"
+                android:padding="6.5dp"
+                android:src="@drawable/ic_heart_outline" />
         </LinearLayout>
 
         <View
-            android:layout_width="1dp"
-            android:layout_height="match_parent"
-            android:background="#1A1C23" />
+            android:id="@+id/playerDividerLine"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:visibility="gone" />
 
+        <!-- 3. مركز الباقات والقنوات المنظّم (بحث + فلاتر + تقسيم 38%/62% مع فاصل عمودي أنيق) -->
         <LinearLayout
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="0.58"
+            android:id="@+id/bottomListsContainer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="@android:color/transparent"
             android:orientation="vertical"
-            android:paddingHorizontal="10dp"
-            android:paddingTop="14dp">
+            android:paddingTop="8dp">
 
+            <!-- صف البحث الزجاجي (ستايل Watch Together 3.3.7) + زر القائمة/الشبكة -->
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="12dp"
-                android:gravity="center"
+                android:layout_height="38dp"
+                android:layout_marginHorizontal="10dp"
+                android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <ImageView
-                    android:layout_width="19dp"
-                    android:layout_height="19dp"
-                    android:layout_marginEnd="8dp"
-                    android:src="@drawable/ic_header_channels" />
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Channels"
-                    android:textColor="#FFFFFF"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="42dp"
-                android:layout_marginBottom="12dp"
-                android:orientation="horizontal">
-
-                <EditText
-                    android:id="@+id/etSearchChannel"
+                <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_weight="1"
-                    android:background="@drawable/bg_search_box_dark"
-                    android:drawableStart="@drawable/abc_ic_search_api_material"
-                    android:drawablePadding="6dp"
-                    android:drawableTint="#7A7F8A"
-                    android:hint="Search Channel..."
-                    android:paddingHorizontal="10dp"
-                    android:singleLine="true"
-                    android:textColor="#FFFFFF"
-                    android:textColorHint="#7A7F8A"
-                    android:textSize="13sp" />
+                    android:background="@drawable/wt_bg_pill_input"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="12dp">
 
-                <TextView
-                    android:id="@+id/btnFilterFavorites"
-                    android:layout_width="42dp"
-                    android:layout_height="match_parent"
-                    android:layout_marginStart="6dp"
-                    android:background="@drawable/bg_search_box_dark"
-                    android:gravity="center"
-                    android:text="♡"
-                    android:textColor="#CBD5E1"
-                    android:textSize="18sp" />
+                    <ImageView
+                        android:layout_width="15dp"
+                        android:layout_height="15dp"
+                        android:layout_marginEnd="8dp"
+                        android:src="@drawable/ic_search"
+                        app:tint="#8E98AB" />
+
+                    <EditText
+                        android:id="@+id/etSearchChannel"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@null"
+                        android:fontFamily="@font/product_sans_egular"
+                        android:hint="@string/live_search_hint"
+                        android:imeOptions="actionSearch"
+                        android:inputType="text"
+                        android:maxLines="1"
+                        android:singleLine="true"
+                        android:textColor="#FFFFFF"
+                        android:textColorHint="#6C7689"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/btnClearSearch"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:gravity="center"
+                        android:text="✕"
+                        android:textColor="#94A3B8"
+                        android:textSize="11.5sp"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <ImageView
+                    android:id="@+id/btnToggleViewMode"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:layout_marginStart="7dp"
+                    android:background="@drawable/wt_bg_pill_input"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:padding="10dp"
+                    android:src="@drawable/ic_live_grid"
+                    app:tint="#E2E8F0" />
             </LinearLayout>
 
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rvChannels"
+            <!-- صف الفلاتر السريعة بنمط Watch Together 3.3.7 -->
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:scrollbars="none" />
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="10dp"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="7dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tabFilterAll"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/live_bg_cat_pill_active"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:gravity="center"
+                    android:paddingHorizontal="13dp"
+                    android:text="@string/live_tab_all"
+                    android:textColor="#FFFFFF"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/tabFilterFavorites"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/live_bg_cat_pill"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:gravity="center"
+                    android:paddingHorizontal="13dp"
+                    android:text="@string/live_tab_favorites"
+                    android:textColor="#CBD5E1"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/tabFilterRecent"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/live_bg_cat_pill"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:gravity="center"
+                    android:paddingHorizontal="13dp"
+                    android:text="@string/live_tab_recent"
+                    android:textColor="#CBD5E1"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginHorizontal="10dp"
+                android:background="#16FFFFFF" />
+
+            <!-- التقسيم الثنائي المنظّم (38% الباقات | فاصل عمودي متوهج | 62% القنوات) -->
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1">
+
+                <LinearLayout
+                    android:id="@+id/liveSplitBrowserRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@android:color/transparent"
+                    android:layoutDirection="ltr"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="4dp">
+
+                    <!-- العمود الأيسر: الباقات (38%) -->
+                    <LinearLayout
+                        android:id="@+id/leftCategoriesRail"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="0.38"
+                        android:background="@android:color/transparent"
+                        android:orientation="vertical"
+                        android:paddingEnd="3dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="32dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="7dp">
+
+                            <View
+                                android:layout_width="6dp"
+                                android:layout_height="6dp"
+                                android:layout_marginEnd="6dp"
+                                android:background="@drawable/wt_bg_live_dot" />
+
+                            <TextView
+                                android:id="@+id/tvLeftRailHeader"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:ellipsize="end"
+                                android:fontFamily="@font/product_sans_bold"
+                                android:letterSpacing="0.05"
+                                android:maxLines="1"
+                                android:text="@string/live_categories_title"
+                                android:textAllCaps="true"
+                                android:textColor="#9AA4B5"
+                                android:textSize="10sp" />
+
+                            <TextView
+                                android:id="@+id/tvCategoriesCountBadge"
+                                android:layout_width="wrap_content"
+                                android:layout_height="18dp"
+                                android:layout_marginStart="4dp"
+                                android:background="@drawable/live_bg_count_badge_red"
+                                android:fontFamily="@font/product_sans_bold"
+                                android:gravity="center"
+                                android:minWidth="20dp"
+                                android:paddingHorizontal="6dp"
+                                android:text="0"
+                                android:textColor="#FFFFFF"
+                                android:textSize="9.5sp" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="0.8dp"
+                            android:layout_marginHorizontal="6dp"
+                            android:layout_marginBottom="3dp"
+                            android:background="#12FFFFFF" />
+
+                        <androidx.recyclerview.widget.RecyclerView
+                            android:id="@+id/rvCategories"
+                            android:layout_width="match_parent"
+                            android:layout_height="0dp"
+                            android:layout_weight="1"
+                            android:clipToPadding="false"
+                            android:nextFocusRight="@id/rvChannels"
+                            android:overScrollMode="never"
+                            android:paddingTop="2dp"
+                            android:paddingBottom="94dp"
+                            android:scrollbars="none" />
+                    </LinearLayout>
+
+                    <!-- الفاصل العمودي المتوهج الأنيق بين الباقات والقنوات -->
+                    <View
+                        android:id="@+id/splitVerticalDivider"
+                        android:layout_width="1.5dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginVertical="6dp"
+                        android:background="@drawable/live_bg_split_divider" />
+
+                    <!-- العمود الأيمن: القنوات المباشرة (62%) -->
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="0.62"
+                        android:background="@android:color/transparent"
+                        android:orientation="vertical"
+                        android:paddingStart="3dp">
+
+                        <!-- رأس عمود القنوات متناسق تماماً مع رأس الباقات -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="32dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="8dp">
+
+                            <TextView
+                                android:id="@+id/tvActiveCategoryTitle"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:ellipsize="marquee"
+                                android:focusable="false"
+                                android:focusableInTouchMode="false"
+                                android:fontFamily="@font/product_sans_bold"
+                                android:marqueeRepeatLimit="marquee_forever"
+                                android:scrollHorizontally="true"
+                                android:singleLine="true"
+                                android:text=""
+                                android:textColor="#FFFFFF"
+                                android:textSize="11sp" />
+
+                            <TextView
+                                android:id="@+id/tvChannelCountSummary"
+                                android:layout_width="wrap_content"
+                                android:layout_height="18dp"
+                                android:layout_marginStart="6dp"
+                                android:background="@drawable/live_bg_count_badge_red"
+                                android:fontFamily="@font/product_sans_bold"
+                                android:gravity="center"
+                                android:minWidth="22dp"
+                                android:paddingHorizontal="6dp"
+                                android:text="0"
+                                android:textColor="#FFFFFF"
+                                android:textSize="9.5sp" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="0.8dp"
+                            android:layout_marginHorizontal="6dp"
+                            android:layout_marginBottom="3dp"
+                            android:background="#12FFFFFF" />
+
+                        <FrameLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="0dp"
+                            android:layout_weight="1">
+
+                            <androidx.recyclerview.widget.RecyclerView
+                                android:id="@+id/rvChannels"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:clipToPadding="false"
+                                android:nextFocusLeft="@id/rvCategories"
+                                android:overScrollMode="never"
+                                android:paddingTop="2dp"
+                                android:paddingBottom="94dp"
+                                android:scrollbars="none" />
+
+                            <ProgressBar
+                                android:id="@+id/catalogLoadingSpinner"
+                                android:layout_width="32dp"
+                                android:layout_height="32dp"
+                                android:layout_gravity="center"
+                                android:indeterminateTint="#E50914"
+                                android:visibility="gone" />
+
+                            <LinearLayout
+                                android:id="@+id/liveEmptyState"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_gravity="center"
+                                android:gravity="center"
+                                android:orientation="vertical"
+                                android:padding="20dp"
+                                android:visibility="gone">
+
+                                <TextView
+                                    android:id="@+id/tvLiveEmptyTitle"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:fontFamily="@font/product_sans_bold"
+                                    android:gravity="center"
+                                    android:text="@string/live_empty_channels"
+                                    android:textColor="#8E98AB"
+                                    android:textSize="12.5sp" />
+                            </LinearLayout>
+                        </FrameLayout>
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- تلاشي مخملي ناعم فوق شريط التنقل العائم مثل Watch Together 3.3.7 -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="58dp"
+                    android:layout_gravity="bottom"
+                    android:background="@drawable/wt_bg_bottom_fade"
+                    android:clickable="false"
+                    android:focusable="false" />
+            </FrameLayout>
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

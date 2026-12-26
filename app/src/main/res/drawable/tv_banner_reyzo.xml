@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Wide 320x180 cinema backdrop for Android TV / Google TV / Fire TV -->
+    <item>
+        <shape android:shape="rectangle">
+            <size
+                android:width="320dp"
+                android:height="180dp" />
+            <gradient
+                android:angle="135"
+                android:centerColor="#1A0912"
+                android:endColor="#0A0D16"
+                android:startColor="#3A0A14" />
+            <corners android:radius="14dp" />
+            <stroke
+                android:width="2dp"
+                android:color="#55E50914" />
+        </shape>
+    </item>
+    <item
+        android:width="112dp"
+        android:height="112dp"
+        android:gravity="center">
+        <bitmap
+            android:gravity="center"
+            android:src="@drawable/reyzo_app_logo" />
+    </item>
+</layer-list>

@@ -2,10 +2,10 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:layout_marginHorizontal="6dp"
-    app:cardBackgroundColor="#181B24"
-    app:cardCornerRadius="22dp"
-    app:cardElevation="0dp">
+    android:layout_marginHorizontal="4dp"
+    app:cardBackgroundColor="#12141C"
+    app:cardCornerRadius="20dp"
+    app:cardElevation="6dp">
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -20,14 +20,14 @@
         <!-- تدرج علوي ناعم لإبراز التقييم والسنة -->
         <View
             android:layout_width="match_parent"
-            android:layout_height="68dp"
+            android:layout_height="72dp"
             android:layout_gravity="top"
             android:background="@drawable/bg_banner_top_vignette" />
 
-        <!-- تدرج سفلي ناعم لظهور العنوان بوضوح -->
+        <!-- تدرج سفلي سينمائي لظهور العنوان بوضوح تام -->
         <View
             android:layout_width="match_parent"
-            android:layout_height="145dp"
+            android:layout_height="150dp"
             android:layout_gravity="bottom"
             android:background="@drawable/bg_card_bottom_fade" />
 
@@ -46,7 +46,7 @@
             android:paddingHorizontal="10dp"
             android:text="7.5"
             android:textColor="#FFC107"
-            android:textSize="12sp" />
+            android:textSize="12.5sp" />
 
         <!-- شارة السنة أعلى اليمين -->
         <TextView
@@ -58,23 +58,23 @@
             android:background="@drawable/bg_year_pill_dark"
             android:fontFamily="@font/product_sans_bold"
             android:gravity="center"
-            android:paddingHorizontal="10dp"
+            android:paddingHorizontal="11dp"
             android:text="2026"
             android:textColor="#FFFFFF"
-            android:textSize="12sp" />
+            android:textSize="12.5sp" />
 
-        <!-- اسم الفيلم في أسفل البطاقة -->
+        <!-- اسم الفيلم أو المسلسل أسفل البطاقة بمحاذاة البداية مثل التصميم المرجعي -->
         <TextView
             android:id="@+id/tvHeroTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom"
             android:layout_marginHorizontal="14dp"
-            android:layout_marginBottom="18dp"
+            android:layout_marginBottom="16dp"
             android:ellipsize="end"
             android:fontFamily="@font/product_sans_bold"
-            android:gravity="center"
-            android:letterSpacing="0.015"
+            android:gravity="start"
+            android:letterSpacing="0.01"
             android:maxLines="1"
             android:shadowColor="#000000"
             android:shadowDx="0"
@@ -82,15 +82,8 @@
             android:shadowRadius="10"
             android:text="Movie Title"
             android:textColor="#FFFFFF"
-            android:textSize="21sp" />
-
-        <!-- الإطار الزجاجي المحيط بالكرت -->
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="@drawable/bg_banner_glass_border" />
+            android:textSize="22sp" />
 
     </FrameLayout>
-
 
 </androidx.cardview.widget.CardView>

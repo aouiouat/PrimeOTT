@@ -14,25 +14,23 @@ import android.view.Window
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.isVisible
 import com.primeott.app.R
-import com.primeott.app.data.remote.SessionManager
 import com.primeott.app.domain.model.SubtitleCue
 import com.primeott.app.domain.model.SubtitleTrack
+import com.primeott.app.presentation.player.SubtitleEngine
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import org.json.JSONArray
-import org.json.JSONObject
+import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.min
 
 class WatchRoomSubtitleManager(
     private val hostContext: Context,
-    private val httpClient: OkHttpClient,
+    @Suppress("UNUSED_PARAMETER") private val httpClient: OkHttpClient,
     private val scope: CoroutineScope
 ) {
     var availableSubtitles: List<SubtitleTrack> = emptyList()
@@ -50,7 +48,7 @@ class WatchRoomSubtitleManager(
 
     init {
         val subPrefs = hostContext.getSharedPreferences("prime_sub_style_prefs", Context.MODE_PRIVATE)
-        subtitleTextSizeSp = subPrefs.getFloat("sub_size_sp", 16f).coerceIn(12f, 26f)
+        subtitleTextSizeSp = subPrefs.getFloat("sub_size_sp", 16f).coerceIn(12f, 28f)
         subtitleTextColor = subPrefs.getInt("sub_text_color", Color.WHITE)
         subtitleBgAlpha = subPrefs.getInt("sub_bg_alpha", 0)
         subtitleExtraLiftDp = subPrefs.getInt("sub_extra_lift_dp", 0).coerceIn(-10, 90)
@@ -59,7 +57,8 @@ class WatchRoomSubtitleManager(
     fun attachSubtitleOverlay(playerFrameContainer: FrameLayout) {
         tvAppSubtitleOverlay = TextView(hostContext).apply {
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
+            textDirection = View.TEXT_DIRECTION_ANY_RTL
+            setTextColor(subtitleTextColor)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, subtitleTextSizeSp)
             setTypeface(typeface, Typeface.BOLD)
             setPadding(
@@ -70,14 +69,14 @@ class WatchRoomSubtitleManager(
             )
             visibility = View.GONE
             layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             ).apply {
                 setMargins(
-                    WatchRoomUtils.dp(hostContext, 20),
+                    WatchRoomUtils.dp(hostContext, 18),
                     0,
-                    WatchRoomUtils.dp(hostContext, 20),
+                    WatchRoomUtils.dp(hostContext, 18),
                     WatchRoomUtils.dp(hostContext, 16)
                 )
             }
@@ -90,6 +89,7 @@ class WatchRoomSubtitleManager(
         if (!this::tvAppSubtitleOverlay.isInitialized) return
         tvAppSubtitleOverlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, subtitleTextSizeSp)
         tvAppSubtitleOverlay.setTextColor(subtitleTextColor)
+        tvAppSubtitleOverlay.translationY = -WatchRoomUtils.dpF(hostContext, subtitleExtraLiftDp.toFloat())
         if (subtitleBgAlpha <= 10) {
             tvAppSubtitleOverlay.background = null
             tvAppSubtitleOverlay.setShadowLayer(12f, 0f, 3.5f, Color.BLACK)
@@ -103,6 +103,16 @@ class WatchRoomSubtitleManager(
         }
     }
 
+    private fun saveStylePrefs() {
+        hostContext.getSharedPreferences("prime_sub_style_prefs", Context.MODE_PRIVATE).edit()
+            .putFloat("sub_size_sp", subtitleTextSizeSp)
+            .putInt("sub_text_color", subtitleTextColor)
+            .putInt("sub_bg_alpha", subtitleBgAlpha)
+            .putInt("sub_extra_lift_dp", subtitleExtraLiftDp)
+            .apply()
+        applySubtitleStyleToOverlay()
+    }
+
     fun resetSubtitles() {
         if (this::tvAppSubtitleOverlay.isInitialized) {
             tvAppSubtitleOverlay.text = ""
@@ -112,15 +122,14 @@ class WatchRoomSubtitleManager(
         availableSubtitles = emptyList()
     }
 
-    fun updateSubtitleTick(currentPositionMs: Long, isPlaying: Boolean) {
+    fun updateSubtitleTick(currentPositionMs: Long, @Suppress("UNUSED_PARAMETER") isPlaying: Boolean) {
         if (!this::tvAppSubtitleOverlay.isInitialized) return
-        if (selectedSubtitleId != "NONE" && activeSubtitleCues.isNotEmpty() && isPlaying) {
+        if (selectedSubtitleId != "NONE" && activeSubtitleCues.isNotEmpty()) {
             val syncedPos = (currentPositionMs - subtitleOffsetMs).coerceAtLeast(0L)
-            val cue = activeSubtitleCues.firstOrNull { syncedPos in it.startMs..it.endMs }
-            if (cue != null) {
-                val cleanCueText = WatchRoomUtils.cleanAssAndHtmlTags(cue.text)
-                if (tvAppSubtitleOverlay.text.toString() != cleanCueText) {
-                    tvAppSubtitleOverlay.text = cleanCueText
+            val text = SubtitleEngine.findActiveSubtitleText(activeSubtitleCues, syncedPos)
+            if (text.isNotEmpty()) {
+                if (tvAppSubtitleOverlay.text.toString() != text) {
+                    tvAppSubtitleOverlay.text = text
                 }
                 if (!tvAppSubtitleOverlay.isVisible) tvAppSubtitleOverlay.visibility = View.VISIBLE
             } else if (tvAppSubtitleOverlay.isVisible) {
@@ -138,22 +147,17 @@ class WatchRoomSubtitleManager(
         activeMovieTmdbId = cleanId
 
         scope.launch {
-            val subs = withContext(Dispatchers.IO) { fetchSubtitlesDirectFromApi(cleanId) }
+            val subs = SubtitleEngine.fetchSubtitlesParallel(cleanId)
             availableSubtitles = subs
-            val preferredArabic = subs.firstOrNull { track ->
-                track.languageCode.startsWith("ar", ignoreCase = true) ||
-                        track.languageLabel.contains("Arab", ignoreCase = true) ||
-                        track.languageLabel.contains("عرب", ignoreCase = true)
+            val preferredArabic = subs.firstOrNull {
+                SubtitleEngine.normalizeLangCode(it.languageCode) == "ar"
             } ?: subs.firstOrNull()
 
-            if (preferredArabic != null) {
-                val cues = withContext(Dispatchers.IO) { downloadAndParseSubtitleDirect(preferredArabic.url) }
+            if (preferredArabic != null && selectedSubtitleId != "NONE") {
+                val cues = SubtitleEngine.downloadAndParseSubtitle(preferredArabic)
                 if (cues.isNotEmpty()) {
                     selectedSubtitleId = preferredArabic.id
                     activeSubtitleCues = cues
-                    if (this@WatchRoomSubtitleManager::tvAppSubtitleOverlay.isInitialized) {
-                        tvAppSubtitleOverlay.visibility = View.VISIBLE
-                    }
                 }
             }
         }
@@ -165,10 +169,10 @@ class WatchRoomSubtitleManager(
         dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
 
         val screenW = hostContext.resources.displayMetrics.widthPixels
-        val dialogWidthPx = min((screenW * 0.88f).toInt(), WatchRoomUtils.dp(hostContext, 360))
+        val dialogWidthPx = min((screenW * 0.90f).toInt(), WatchRoomUtils.dp(hostContext, 370))
 
         val root = LayoutInflater.from(hostContext).inflate(R.layout.dialog_subtitles_sheet, null, false) as LinearLayout
-        root.background = WatchRoomUtils.makeRoundedBg(hostContext, Color.parseColor("#F0101218"), 20f, Color.parseColor("#33FFFFFF"), 1f)
+        root.background = WatchRoomUtils.makeRoundedBg(hostContext, Color.parseColor("#F4101218"), 20f, Color.parseColor("#33FFFFFF"), 1f)
 
         val tabSwitchBox = root.findViewById<LinearLayout>(R.id.tabSwitchBox)
         tabSwitchBox.background = WatchRoomUtils.makeRoundedBg(hostContext, Color.parseColor("#14FFFFFF"), 12f, Color.parseColor("#22FFFFFF"), 1f)
@@ -184,10 +188,46 @@ class WatchRoomSubtitleManager(
         val filterRow = root.findViewById<LinearLayout>(R.id.filterRow)
         val tracksContainer = root.findViewById<LinearLayout>(R.id.tracksContainer)
 
+        val subtitlePreviewBox = root.findViewById<FrameLayout>(R.id.subtitlePreviewBox)
+        val tvSubtitlePreview = root.findViewById<TextView>(R.id.tvSubtitlePreview)
+        val sizeOptionsRow = root.findViewById<LinearLayout>(R.id.sizeOptionsRow)
+        val colorOptionsRow = root.findViewById<LinearLayout>(R.id.colorOptionsRow)
+        val bgOptionsRow = root.findViewById<LinearLayout>(R.id.bgOptionsRow)
+        val positionRow = root.findViewById<LinearLayout>(R.id.positionRow)
+        val tvPositionStatus = root.findViewById<TextView>(R.id.tvPositionStatus)
+        val btnSubPosDown = root.findViewById<TextView>(R.id.btnSubPosDown)
+        val btnSubPosReset = root.findViewById<TextView>(R.id.btnSubPosReset)
+        val btnSubPosUp = root.findViewById<TextView>(R.id.btnSubPosUp)
+        val syncRow = root.findViewById<LinearLayout>(R.id.syncRow)
+        val tvSyncStatus = root.findViewById<TextView>(R.id.tvSyncStatus)
+        val btnMinusHalf = root.findViewById<TextView>(R.id.btnMinusHalf)
+        val btnMinusFine = root.findViewById<TextView>(R.id.btnMinusFine)
+        val btnResetSync = root.findViewById<TextView>(R.id.btnResetSync)
+        val btnPlusFine = root.findViewById<TextView>(R.id.btnPlusFine)
+        val btnPlusHalf = root.findViewById<TextView>(R.id.btnPlusHalf)
+
+        subtitlePreviewBox.background = WatchRoomUtils.makeRoundedBg(hostContext, Color.parseColor("#FF0A0D14"), 12f, Color.parseColor("#28FFFFFF"), 1f)
+        fun updatePreview() {
+            tvSubtitlePreview.setTextSize(TypedValue.COMPLEX_UNIT_SP, subtitleTextSizeSp.coerceAtMost(21f))
+            tvSubtitlePreview.setTextColor(subtitleTextColor)
+            if (subtitleBgAlpha <= 10) {
+                tvSubtitlePreview.background = null
+                tvSubtitlePreview.setShadowLayer(10f, 0f, 3f, Color.BLACK)
+            } else {
+                tvSubtitlePreview.background = WatchRoomUtils.makeRoundedBg(
+                    hostContext,
+                    ColorUtils.setAlphaComponent(Color.parseColor("#0B0D13"), subtitleBgAlpha),
+                    8f
+                )
+            }
+        }
+        updatePreview()
+
         tabTracksBtn.background = WatchRoomUtils.makeRoundedBg(hostContext, Color.WHITE, 10f)
         btnClosePopup.background = WatchRoomUtils.makeRoundedBg(hostContext, Color.parseColor("#1FFFFFFF"), 16f)
         btnClosePopup.setOnClickListener { dialog.dismiss() }
         btnUploadSrt.visibility = View.GONE
+        btnRefreshSubs.background = WatchRoomUtils.makeRoundedBg(hostContext, Color.parseColor("#1AFFFFFF"), 10f, Color.parseColor("#33FFFFFF"), 0.8f)
 
         val isOff = selectedSubtitleId == "NONE"
         btnDisableSubs.setTextColor(if (isOff) Color.parseColor("#0E1015") else Color.WHITE)
@@ -203,6 +243,87 @@ class WatchRoomSubtitleManager(
             tvAppSubtitleOverlay.visibility = View.GONE
             dialog.dismiss()
         }
+
+        val sizePresets = listOf(13f to "S", 16f to "M", 19.5f to "L", 23f to "XL", 26f to "Max")
+        fun rebuildSizes() {
+            sizeOptionsRow.removeAllViews()
+            sizePresets.forEach { (spVal, lbl) ->
+                val isSel = abs(subtitleTextSizeSp - spVal) < 1.5f
+                sizeOptionsRow.addView(TextView(hostContext).apply {
+                    text = lbl
+                    textSize = 11.5f
+                    setTypeface(typeface, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    setTextColor(if (isSel) Color.parseColor("#0E1015") else Color.WHITE)
+                    background = WatchRoomUtils.makeRoundedBg(hostContext, if (isSel) Color.WHITE else Color.parseColor("#1AFFFFFF"), 10f)
+                    setPadding(WatchRoomUtils.dp(hostContext, 4), WatchRoomUtils.dp(hostContext, 7), WatchRoomUtils.dp(hostContext, 4), WatchRoomUtils.dp(hostContext, 7))
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = WatchRoomUtils.dp(hostContext, 5) }
+                    setOnClickListener { subtitleTextSizeSp = spVal; saveStylePrefs(); updatePreview(); rebuildSizes() }
+                })
+            }
+        }
+        rebuildSizes()
+
+        val colorPresets = listOf(Color.WHITE to "White", Color.parseColor("#FFE066") to "Yellow", Color.parseColor("#67E8F9") to "Cyan", Color.parseColor("#86EFAC") to "Green")
+        fun rebuildColors() {
+            colorOptionsRow.removeAllViews()
+            colorPresets.forEach { (colVal, lbl) ->
+                val isSel = subtitleTextColor == colVal
+                colorOptionsRow.addView(TextView(hostContext).apply {
+                    text = lbl
+                    textSize = 11.5f
+                    setTypeface(typeface, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    setTextColor(colVal)
+                    background = WatchRoomUtils.makeRoundedBg(hostContext, if (isSel) Color.parseColor("#33FFFFFF") else Color.parseColor("#14FFFFFF"), 10f, if (isSel) colVal else Color.parseColor("#2EFFFFFF"), 1.2f)
+                    setPadding(WatchRoomUtils.dp(hostContext, 6), WatchRoomUtils.dp(hostContext, 7), WatchRoomUtils.dp(hostContext, 6), WatchRoomUtils.dp(hostContext, 7))
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = WatchRoomUtils.dp(hostContext, 5) }
+                    setOnClickListener { subtitleTextColor = colVal; saveStylePrefs(); updatePreview(); rebuildColors() }
+                })
+            }
+        }
+        rebuildColors()
+
+        val bgPresets = listOf(0 to "Shadow", 135 to "Glass", 220 to "Dark Box")
+        fun rebuildBgs() {
+            bgOptionsRow.removeAllViews()
+            bgPresets.forEach { (alphaVal, lbl) ->
+                val isSel = abs(subtitleBgAlpha - alphaVal) < 25
+                bgOptionsRow.addView(TextView(hostContext).apply {
+                    text = lbl
+                    textSize = 11.5f
+                    setTypeface(typeface, Typeface.BOLD)
+                    gravity = Gravity.CENTER
+                    setTextColor(if (isSel) Color.parseColor("#0E1015") else Color.WHITE)
+                    background = WatchRoomUtils.makeRoundedBg(hostContext, if (isSel) Color.WHITE else Color.parseColor("#1AFFFFFF"), 10f)
+                    setPadding(WatchRoomUtils.dp(hostContext, 6), WatchRoomUtils.dp(hostContext, 7), WatchRoomUtils.dp(hostContext, 6), WatchRoomUtils.dp(hostContext, 7))
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = WatchRoomUtils.dp(hostContext, 5) }
+                    setOnClickListener { subtitleBgAlpha = alphaVal; saveStylePrefs(); updatePreview(); rebuildBgs() }
+                })
+            }
+        }
+        rebuildBgs()
+
+        positionRow.background = WatchRoomUtils.makeRoundedBg(hostContext, Color.parseColor("#14FFFFFF"), 12f)
+        tvPositionStatus.text = String.format(Locale.US, "Position: %+ddp", subtitleExtraLiftDp)
+        btnSubPosDown.background = WatchRoomUtils.makeRoundedBg(hostContext, Color.parseColor("#24FFFFFF"), 8f)
+        btnSubPosReset.background = WatchRoomUtils.makeRoundedBg(hostContext, Color.WHITE, 8f)
+        btnSubPosUp.background = WatchRoomUtils.makeRoundedBg(hostContext, Color.parseColor("#24FFFFFF"), 8f)
+        btnSubPosDown.setOnClickListener { subtitleExtraLiftDp = (subtitleExtraLiftDp - 6).coerceIn(-10, 90); tvPositionStatus.text = String.format(Locale.US, "Position: %+ddp", subtitleExtraLiftDp); saveStylePrefs() }
+        btnSubPosReset.setOnClickListener { subtitleExtraLiftDp = 0; tvPositionStatus.text = "Position: +0dp"; saveStylePrefs() }
+        btnSubPosUp.setOnClickListener { subtitleExtraLiftDp = (subtitleExtraLiftDp + 6).coerceIn(-10, 90); tvPositionStatus.text = String.format(Locale.US, "Position: %+ddp", subtitleExtraLiftDp); saveStylePrefs() }
+
+        syncRow.background = WatchRoomUtils.makeRoundedBg(hostContext, Color.parseColor("#14FFFFFF"), 12f)
+        tvSyncStatus.text = String.format(Locale.US, "Sync Offset: %+.1fs", subtitleOffsetMs / 1000.0)
+        listOf(btnMinusHalf, btnMinusFine, btnPlusFine, btnPlusHalf).forEach {
+            it.background = WatchRoomUtils.makeRoundedBg(hostContext, Color.parseColor("#24FFFFFF"), 8f)
+        }
+        btnResetSync.background = WatchRoomUtils.makeRoundedBg(hostContext, Color.WHITE, 8f)
+        btnMinusHalf.setOnClickListener { subtitleOffsetMs -= 500L; tvSyncStatus.text = String.format(Locale.US, "Sync Offset: %+.1fs", subtitleOffsetMs / 1000.0) }
+        btnMinusFine.setOnClickListener { subtitleOffsetMs -= 100L; tvSyncStatus.text = String.format(Locale.US, "Sync Offset: %+.1fs", subtitleOffsetMs / 1000.0) }
+        btnResetSync.setOnClickListener { subtitleOffsetMs = 0L; tvSyncStatus.text = "Sync Offset: +0.0s" }
+        btnPlusFine.setOnClickListener { subtitleOffsetMs += 100L; tvSyncStatus.text = String.format(Locale.US, "Sync Offset: %+.1fs", subtitleOffsetMs / 1000.0) }
+        btnPlusHalf.setOnClickListener { subtitleOffsetMs += 500L; tvSyncStatus.text = String.format(Locale.US, "Sync Offset: %+.1fs", subtitleOffsetMs / 1000.0) }
 
         tabTracksBtn.setOnClickListener {
             tracksPanel.visibility = View.VISIBLE
@@ -226,7 +347,7 @@ class WatchRoomSubtitleManager(
             tracksContainer.removeAllViews()
             if (availableSubtitles.isEmpty()) {
                 val emptyTv = TextView(hostContext).apply {
-                    text = "لا توجد ترجمات خارجية متاحة حالياً"
+                    text = hostContext.getString(R.string.player_no_subtitles)
                     setTextColor(Color.parseColor("#94A3B8"))
                     textSize = 12.5f
                     gravity = Gravity.CENTER
@@ -239,23 +360,25 @@ class WatchRoomSubtitleManager(
                     val itemLayout = LinearLayout(hostContext).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
-                        background = if (isSelected) WatchRoomUtils.makeRoundedBg(hostContext, Color.parseColor("#26FFFFFF"), 10f, Color.parseColor("#55FFFFFF"), 1f) else null
+                        background = if (isSelected) WatchRoomUtils.makeRoundedBg(hostContext, Color.parseColor("#2EE50914"), 10f, Color.parseColor("#80FF4D57"), 1f) else null
                         setPadding(WatchRoomUtils.dp(hostContext, 14), WatchRoomUtils.dp(hostContext, 10), WatchRoomUtils.dp(hostContext, 14), WatchRoomUtils.dp(hostContext, 10))
                         setOnClickListener {
-                            selectedSubtitleId = track.id
-                            subtitleOffsetMs = 0L
                             scope.launch {
-                                val parsed = withContext(Dispatchers.IO) { downloadAndParseSubtitleDirect(track.url) }
+                                val parsed = SubtitleEngine.downloadAndParseSubtitle(track)
                                 if (parsed.isNotEmpty()) {
+                                    selectedSubtitleId = track.id
+                                    subtitleOffsetMs = 0L
                                     activeSubtitleCues = parsed
                                     tvAppSubtitleOverlay.visibility = View.VISIBLE
+                                } else {
+                                    Toast.makeText(hostContext, "Failed to load subtitle track", Toast.LENGTH_SHORT).show()
                                 }
                             }
                             dialog.dismiss()
                         }
                     }
                     val langTv = TextView(hostContext).apply {
-                        text = track.languageLabel.ifBlank { track.languageCode }
+                        text = SubtitleEngine.formatLangDisplayName(track.languageCode, track.languageLabel)
                         setTextColor(if (isSelected) Color.WHITE else Color.parseColor("#D0D7E2"))
                         textSize = 13.5f
                         setTypeface(typeface, Typeface.BOLD)
@@ -270,9 +393,11 @@ class WatchRoomSubtitleManager(
         btnRefreshSubs.setOnClickListener {
             val tmdbId = activeMovieTmdbId.ifEmpty { fallbackStreamId }
             if (tmdbId.isNotEmpty()) {
+                btnRefreshSubs.text = "..."
                 scope.launch {
-                    val subs = withContext(Dispatchers.IO) { fetchSubtitlesDirectFromApi(tmdbId) }
+                    val subs = SubtitleEngine.fetchSubtitlesParallel(tmdbId, forceRefresh = true)
                     availableSubtitles = subs
+                    btnRefreshSubs.text = "Reload"
                     renderTracksList()
                 }
             }
@@ -286,103 +411,5 @@ class WatchRoomSubtitleManager(
         dialog.setContentView(root)
         dialog.show()
         dialog.window?.setLayout(dialogWidthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
-    }
-
-    private fun fetchSubtitlesDirectFromApi(cleanTmdbId: String): List<SubtitleTrack> {
-        val list = mutableListOf<SubtitleTrack>()
-        try {
-            val urlsToTry = listOf(
-                "${SessionManager.CLOUDFLARE_API_URL}/api/v2/subtitles?tmdb_id=$cleanTmdbId&type=movie",
-                "https://sub.wyzie.ru/search?id=$cleanTmdbId"
-            )
-            for (apiUrl in urlsToTry) {
-                val req = Request.Builder().url(apiUrl).header("User-Agent", SessionManager.CUSTOM_USER_AGENT).build()
-                httpClient.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@use
-                    val bodyStr = resp.body?.string()?.trim() ?: return@use
-                    val arr = if (bodyStr.startsWith("[")) {
-                        JSONArray(bodyStr)
-                    } else {
-                        JSONObject(bodyStr).optJSONArray("subtitles") ?: JSONArray()
-                    }
-                    for (i in 0 until arr.length()) {
-                        val o = arr.optJSONObject(i) ?: continue
-                        val subUrl = o.optString("url", "")
-                        if (subUrl.isBlank()) continue
-                        val langCode = o.optString("language", o.optString("lang", "ar"))
-                        val langLabel = o.optString("display", o.optString("label", langCode))
-                        list.add(
-                            SubtitleTrack(
-                                id = o.optString("id", "sub_$i"),
-                                languageCode = langCode,
-                                languageLabel = langLabel,
-                                releaseName = o.optString("release", ""),
-                                url = subUrl
-                            )
-                        )
-                    }
-                }
-                if (list.isNotEmpty()) break
-            }
-        } catch (_: Exception) {}
-        return list
-    }
-
-    private fun downloadAndParseSubtitleDirect(url: String): List<SubtitleCue> {
-        val cues = mutableListOf<SubtitleCue>()
-        try {
-            val req = Request.Builder().url(url).header("User-Agent", SessionManager.CUSTOM_USER_AGENT).build()
-            httpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return emptyList()
-                val text = resp.body?.string() ?: return emptyList()
-                val lines = text.lines()
-                var i = 0
-                val timeRegex = Regex("""(\d{1,2}:\d{2}:\d{2}[,.]\d{3}|\d{2}:\d{2}[,.]\d{3})\s*-->\s*(\d{1,2}:\d{2}:\d{2}[,.]\d{3}|\d{2}:\d{2}[,.]\d{3})""")
-                while (i < lines.size) {
-                    val line = lines[i].trim()
-                    val match = timeRegex.find(line)
-                    if (match != null) {
-                        val startMs = parseSubTimeMs(match.groupValues[1])
-                        val endMs = parseSubTimeMs(match.groupValues[2])
-                        i++
-                        val sb = StringBuilder()
-                        while (i < lines.size && lines[i].trim().isNotEmpty()) {
-                            if (sb.isNotEmpty()) sb.append("\n")
-                            sb.append(lines[i].trim())
-                            i++
-                        }
-                        if (sb.isNotEmpty() && endMs > startMs) {
-                            cues.add(SubtitleCue(startMs, endMs, WatchRoomUtils.cleanAssAndHtmlTags(sb.toString())))
-                        }
-                    } else {
-                        i++
-                    }
-                }
-            }
-        } catch (_: Exception) {}
-        return cues
-    }
-
-    private fun parseSubTimeMs(raw: String): Long {
-        val norm = raw.trim().replace(',', '.')
-        val parts = norm.split(":")
-        return try {
-            if (parts.size == 3) {
-                val h = parts[0].toLong()
-                val m = parts[1].toLong()
-                val secParts = parts[2].split(".")
-                val s = secParts[0].toLong()
-                val ms = secParts.getOrNull(1)?.padEnd(3, '0')?.take(3)?.toLong() ?: 0L
-                (h * 3600_000L) + (m * 60_000L) + (s * 1000L) + ms
-            } else if (parts.size == 2) {
-                val m = parts[0].toLong()
-                val secParts = parts[1].split(".")
-                val s = secParts[0].toLong()
-                val ms = secParts.getOrNull(1)?.padEnd(3, '0')?.take(3)?.toLong() ?: 0L
-                (m * 60_000L) + (s * 1000L) + ms
-            } else 0L
-        } catch (_: Exception) {
-            0L
-        }
     }
 }

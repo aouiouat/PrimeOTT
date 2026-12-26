@@ -1,322 +1,588 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#080B11"
-    android:fillViewport="true"
-    android:layoutDirection="rtl">
+    android:background="@drawable/wt_bg_hero_cinema"
+    android:layoutDirection="locale">
 
-    <LinearLayout
+    <ScrollView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_horizontal"
-        android:orientation="vertical"
-        android:paddingHorizontal="22dp"
-        android:paddingVertical="18dp">
+        android:layout_height="match_parent"
+        android:fillViewport="true"
+        android:overScrollMode="never"
+        android:scrollbars="none">
 
-        <!-- الشريط العلوي: تخطي كزائر -->
         <LinearLayout
+            android:id="@+id/loginScrollContent"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="end"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/btnTopSkipGuest"
-                android:layout_width="wrap_content"
-                android:layout_height="34dp"
-                android:background="@drawable/auth_btn_guest"
-                android:gravity="center"
-                android:paddingHorizontal="14dp"
-                android:text="Sauter • تصفح كزائر ⬅"
-                android:textColor="#D0D7E2"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- شعار Royal TV الفخم -->
-        <FrameLayout
-            android:layout_width="82dp"
-            android:layout_height="82dp"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/auth_avatar_circle">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:text="👑"
-                android:textSize="36sp" />
-        </FrameLayout>
-
-        <TextView
-            android:id="@+id/tvRoyalLogoTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:letterSpacing="0.08"
-            android:text="ROYAL TV"
-            android:textColor="#E50914"
-            android:textSize="28sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="LOGIN — تسجيل الدخول إلى حسابك"
-            android:textColor="#9AA5B8"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-
-        <!-- لافتة رسائل النظام والتحقق -->
-        <TextView
-            android:id="@+id/tvAuthMessageBanner"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:background="@drawable/auth_bg_card"
-            android:gravity="center"
-            android:padding="12dp"
-            android:textColor="#FFD54F"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
-
-        <!-- بطاقة حقول تسجيل الدخول المنظمة -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:background="@drawable/auth_bg_card"
+            android:gravity="center_horizontal"
             android:orientation="vertical"
-            android:padding="16dp">
+            android:paddingHorizontal="18dp"
+            android:paddingTop="14dp"
+            android:paddingBottom="14dp">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginBottom="6dp"
-                android:text="اسم المستخدم أو البريد الإلكتروني (Username)"
-                android:textColor="#CBD5E1"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <EditText
-                android:id="@+id/etLoginUsername"
-                android:layout_width="match_parent"
-                android:layout_height="50dp"
-                android:background="@drawable/auth_bg_input"
-                android:hint="أدخل اسم المستخدم أو البريد..."
-                android:imeOptions="actionNext"
-                android:inputType="text"
-                android:paddingHorizontal="14dp"
-                android:singleLine="true"
-                android:textColor="#FFFFFF"
-                android:textColorHint="#64748B"
-                android:textSize="14sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:layout_marginBottom="6dp"
-                android:text="كلمة المرور (Password)"
-                android:textColor="#CBD5E1"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
+            <!-- Top Bar: Brand Tag + Direct 3-Language Segmented Switcher -->
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="50dp"
-                android:background="@drawable/auth_bg_input"
+                android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <EditText
-                    android:id="@+id/etLoginPassword"
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="30dp"
+                    android:background="@drawable/wt_bg_live_pill"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="10dp">
+
+                    <View
+                        android:layout_width="6dp"
+                        android:layout_height="6dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/wt_bg_live_dot" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:text="@string/auth_badge_cinema"
+                        android:textColor="#FFFFFF"
+                        android:textSize="10.5sp" />
+                </LinearLayout>
+
+                <View
                     android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <!-- Direct 3-Language Selector Pill (no cycling) -->
+                <LinearLayout
+                    android:id="@+id/layoutDirectLangSwitch"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:background="@drawable/wt_bg_lang_bar"
+                    android:gravity="center_vertical"
+                    android:layoutDirection="ltr"
+                    android:orientation="horizontal"
+                    android:padding="3dp">
+
+                    <TextView
+                        android:id="@+id/btnLangAr"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:gravity="center"
+                        android:minWidth="44dp"
+                        android:paddingHorizontal="8dp"
+                        android:text="عربي"
+                        android:textColor="#CBD5E1"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/btnLangFr"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:gravity="center"
+                        android:minWidth="36dp"
+                        android:paddingHorizontal="8dp"
+                        android:text="FR"
+                        android:textColor="#CBD5E1"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/btnLangEn"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:gravity="center"
+                        android:minWidth="36dp"
+                        android:paddingHorizontal="8dp"
+                        android:text="EN"
+                        android:textColor="#CBD5E1"
+                        android:textSize="11sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="0dp"
+                android:layout_weight="0.45" />
+
+            <!-- Slightly Rounded Official REYZO Logo -->
+            <FrameLayout
+                android:id="@+id/flLoginLogoWrap"
+                android:layout_width="78dp"
+                android:layout_height="78dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/wt_bg_logo_rounded"
+                android:clipToOutline="true"
+                android:elevation="12dp">
+
+                <ImageView
+                    android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:background="@null"
-                    android:hint="أدخل كلمة المرور..."
-                    android:imeOptions="actionDone"
-                    android:inputType="textPassword"
-                    android:paddingHorizontal="14dp"
-                    android:singleLine="true"
-                    android:textColor="#FFFFFF"
-                    android:textColorHint="#64748B"
-                    android:textSize="14sp" />
+                    android:contentDescription="REYZO"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/reyzo_app_logo" />
+            </FrameLayout>
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:layoutDirection="ltr"
+                android:orientation="horizontal">
 
                 <TextView
-                    android:id="@+id/btnToggleLoginPassword"
+                    android:id="@+id/tvRoyalLogoTitle"
                     android:layout_width="wrap_content"
-                    android:layout_height="match_parent"
-                    android:gravity="center"
-                    android:paddingHorizontal="14dp"
-                    android:text="إظهار 👁️"
-                    android:textColor="#80D8FF"
-                    android:textSize="12sp"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:letterSpacing="0.10"
+                    android:text="REY"
+                    android:textColor="#FFFFFF"
+                    android:textSize="24sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:letterSpacing="0.10"
+                    android:text="ZO"
+                    android:textColor="#FF2A36"
+                    android:textSize="24sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- تذكرني ونسيت كلمة المرور -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:fontFamily="@font/product_sans_egular"
+                android:gravity="center"
+                android:text="@string/auth_tagline"
+                android:textColor="#9AA5B8"
+                android:textSize="11.5sp" />
+
+            <!-- Status / Validation Banner (errors only) -->
+            <TextView
+                android:id="@+id/tvAuthMessageBanner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/wt_bg_glass_card"
+                android:fontFamily="@font/product_sans_bold"
+                android:gravity="center"
+                android:padding="9dp"
+                android:textColor="#FF8A80"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
+            <!-- Single-Screen Compact Glassmorphic Auth Card -->
+            <LinearLayout
+                android:id="@+id/authMainCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/wt_bg_auth_sheet_card"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:text="@string/auth_login_title"
+                    android:textColor="#FFFFFF"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginBottom="12dp"
+                    android:fontFamily="@font/product_sans_egular"
+                    android:text="@string/auth_login_subtitle"
+                    android:textColor="#7C889B"
+                    android:textSize="11.5sp" />
+
+                <!-- Username / Email Field -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="@drawable/wt_bg_pill_input"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="12dp">
+
+                    <ImageView
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
+                        android:layout_marginEnd="9dp"
+                        android:src="@drawable/ic_auth_user"
+                        app:tint="#93C5FD" />
+
+                    <EditText
+                        android:id="@+id/etLoginUsername"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@null"
+                        android:fontFamily="@font/product_sans_egular"
+                        android:hint="@string/auth_hint_user"
+                        android:imeOptions="actionNext"
+                        android:inputType="text"
+                        android:singleLine="true"
+                        android:textColor="#FFFFFF"
+                        android:textColorHint="#64748B"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <!-- Password Field -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="9dp"
+                    android:background="@drawable/wt_bg_pill_input"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingStart="12dp">
+
+                    <ImageView
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
+                        android:layout_marginEnd="9dp"
+                        android:src="@drawable/ic_wt_lock"
+                        app:tint="#93C5FD" />
+
+                    <EditText
+                        android:id="@+id/etLoginPassword"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@null"
+                        android:fontFamily="@font/product_sans_egular"
+                        android:hint="@string/auth_hint_pass"
+                        android:imeOptions="actionDone"
+                        android:inputType="textPassword"
+                        android:singleLine="true"
+                        android:textColor="#FFFFFF"
+                        android:textColorHint="#64748B"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/btnToggleLoginPassword"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:gravity="center"
+                        android:paddingHorizontal="12dp"
+                        android:text="@string/common_show"
+                        android:textColor="#93C5FD"
+                        android:textSize="11.5sp" />
+                </LinearLayout>
+
+                <!-- Remember Me + Forgot Password (single-line responsive row) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <CheckBox
+                        android:id="@+id/cbRememberMe"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:buttonTint="#E50914"
+                        android:checked="true"
+                        android:ellipsize="end"
+                        android:fontFamily="@font/product_sans_egular"
+                        android:maxLines="1"
+                        android:minHeight="36dp"
+                        android:paddingStart="2dp"
+                        android:paddingEnd="6dp"
+                        android:singleLine="true"
+                        android:text="@string/auth_remember_me"
+                        android:textColor="#CBD5E1"
+                        android:textSize="11.5sp" />
+
+                    <TextView
+                        android:id="@+id/tvForgotPassword"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:maxLines="1"
+                        android:paddingHorizontal="2dp"
+                        android:paddingVertical="6dp"
+                        android:singleLine="true"
+                        android:text="@string/auth_forgot_pass"
+                        android:textColor="#93C5FD"
+                        android:textSize="11sp" />
+                </LinearLayout>
+
+                <!-- Primary Crimson CTA -->
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnLoginSubmit"
+                    android:layout_width="match_parent"
+                    android:layout_height="46dp"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/wt_bg_btn_crimson"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:maxLines="1"
+                    android:paddingHorizontal="12dp"
+                    android:text="@string/auth_login_cta"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="14.5sp"
+                    android:textStyle="bold" />
+
+                <!-- Divider -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginVertical="11dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1"
+                        android:background="#1AFFFFFF" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="@font/product_sans_egular"
+                        android:paddingHorizontal="10dp"
+                        android:text="@string/auth_or_quick"
+                        android:textColor="#6E7B91"
+                        android:textSize="11sp" />
+
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1"
+                        android:background="#1AFFFFFF" />
+                </LinearLayout>
+
+                <!-- Side-by-side Google & Guest -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:orientation="horizontal">
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnGoogleSignIn"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1.3"
+                        android:background="@drawable/wt_bg_btn_white"
+                        android:ellipsize="end"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:maxLines="1"
+                        android:paddingHorizontal="8dp"
+                        android:text="@string/auth_google_btn"
+                        android:textAllCaps="false"
+                        android:textColor="#0F172A"
+                        android:textSize="12.5sp"
+                        android:textStyle="bold" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnContinueAsGuest"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="0.95"
+                        android:background="@drawable/wt_bg_btn_glass"
+                        android:ellipsize="end"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:maxLines="1"
+                        android:paddingHorizontal="8dp"
+                        android:text="@string/auth_guest_btn"
+                        android:textAllCaps="false"
+                        android:textColor="#E2E8F0"
+                        android:textSize="12sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="0dp"
+                android:layout_weight="0.55" />
+
+            <!-- Register Prompt -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <CheckBox
-                    android:id="@+id/cbRememberMe"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:buttonTint="#E50914"
-                    android:checked="true"
-                    android:text="تذكرني (Remember Me)"
-                    android:textColor="#D0D7E2"
-                    android:textSize="12sp" />
+                android:gravity="center"
+                android:orientation="horizontal"
+                android:paddingVertical="4dp">
 
                 <TextView
-                    android:id="@+id/tvForgotPassword"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:padding="4dp"
-                    android:text="نسيت كلمة المرور؟"
-                    android:textColor="#80D8FF"
-                    android:textSize="12sp"
+                    android:fontFamily="@font/product_sans_egular"
+                    android:text="@string/auth_new_user"
+                    android:textColor="#8D99AE"
+                    android:textSize="12.5sp" />
+
+                <TextView
+                    android:id="@+id/btnOpenCreateAccount"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:paddingHorizontal="6dp"
+                    android:text="@string/auth_create_now"
+                    android:textColor="#FF4D57"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- زر تسجيل الدخول الأساسي -->
-            <androidx.appcompat.widget.AppCompatButton
-                android:id="@+id/btnLoginSubmit"
-                android:layout_width="match_parent"
-                android:layout_height="50dp"
+            <!-- Footer Links -->
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvContactSupport"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/product_sans_egular"
+                    android:padding="4dp"
+                    android:text="@string/auth_support"
+                    android:textColor="#6E7B91"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="•"
+                    android:textColor="#475569"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/tvPrivacyPolicy"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/product_sans_egular"
+                    android:padding="4dp"
+                    android:text="@string/auth_privacy"
+                    android:textColor="#6E7B91"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+
+    <!-- Rave-Style Full-Screen Google Sign-In Loading Overlay -->
+    <FrameLayout
+        android:id="@+id/layoutGoogleLoadingOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/wt_bg_rave_loading"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingHorizontal="28dp"
+            android:paddingTop="76dp"
+            android:paddingBottom="48dp">
+
+            <!-- Bold REYZO Wordmark (Rave-inspired top hero) -->
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:layoutDirection="ltr"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:letterSpacing="0.12"
+                    android:text="REY"
+                    android:textColor="#FFFFFF"
+                    android:textSize="38sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/product_sans_bold"
+                    android:letterSpacing="0.12"
+                    android:text="ZO"
+                    android:textColor="#FF2A36"
+                    android:textSize="38sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvGoogleLoadingStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="28dp"
+                android:fontFamily="@font/product_sans_egular"
+                android:gravity="center"
+                android:text="@string/auth_signing_in_with"
+                android:textColor="#E2E8F0"
+                android:textSize="16sp" />
+
+            <ImageView
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:layout_marginTop="16dp"
+                android:contentDescription="Google"
+                android:src="@drawable/ic_google_g_white" />
+
+            <TextView
+                android:id="@+id/tvGoogleLoadingEmail"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
                 android:layout_marginTop="14dp"
-                android:background="@drawable/auth_btn_primary"
-                android:text="تسجيل الدخول • Login"
-                android:textAllCaps="false"
-                android:textColor="#FFFFFF"
-                android:textSize="15sp"
-                android:textStyle="bold" />
+                android:background="@drawable/wt_bg_btn_glass"
+                android:fontFamily="@font/product_sans_egular"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="6dp"
+                android:textColor="#CBD5E1"
+                android:textSize="12.5sp"
+                android:visibility="gone" />
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="0dp"
+                android:layout_weight="0.45" />
+
+            <ProgressBar
+                android:id="@+id/pbGoogleLoading"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:indeterminate="true"
+                android:indeterminateTint="#FFFFFF" />
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
         </LinearLayout>
-
-        <!-- فاصل أو المتابعة عبر -->
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginVertical="12dp"
-            android:text="─── أو المتابعة السريعة عبر ───"
-            android:textColor="#64748B"
-            android:textSize="11sp" />
-
-        <!-- زر Google الرسمي -->
-        <androidx.appcompat.widget.AppCompatButton
-            android:id="@+id/btnGoogleSignIn"
-            android:layout_width="match_parent"
-            android:layout_height="50dp"
-            android:background="@drawable/auth_btn_google"
-            android:text="🌐 المتابعة باستخدام حساب Google"
-            android:textAllCaps="false"
-            android:textColor="#0F172A"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <!-- زر الدخول كزائر -->
-        <androidx.appcompat.widget.AppCompatButton
-            android:id="@+id/btnContinueAsGuest"
-            android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/auth_btn_guest"
-            android:text="🚀 الدخول بدون حساب • Continue as Guest"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFF"
-            android:textSize="13sp"
-            android:textStyle="bold" />
-
-        <!-- إنشاء حساب جديد -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:background="@drawable/auth_bg_card"
-            android:gravity="center"
-            android:orientation="horizontal"
-            android:padding="14dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="ليس لديك حساب في Royal TV؟ "
-                android:textColor="#9AA5B8"
-                android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/btnOpenCreateAccount"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="إنشاء حساب جديد • Create Account"
-                android:textColor="#E50914"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <Space
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
-
-        <!-- الشريط السفلي: الدعم الفني | الخصوصية | الإصدار -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:gravity="center"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/tvContactSupport"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:padding="6dp"
-                android:text="📞 الدعم الفني"
-                android:textColor="#80D8FF"
-                android:textSize="11sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text=" • "
-                android:textColor="#475569"
-                android:textSize="11sp" />
-
-            <TextView
-                android:id="@+id/tvPrivacyPolicy"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:padding="6dp"
-                android:text="🛡️ سياسة الخصوصية"
-                android:textColor="#80D8FF"
-                android:textSize="11sp" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text=" • "
-                android:textColor="#475569"
-                android:textSize="11sp" />
-
-            <TextView
-                android:id="@+id/tvAppVersion"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:padding="6dp"
-                android:text="Royal TV v3.5.0"
-                android:textColor="#64748B"
-                android:textSize="11sp" />
-        </LinearLayout>
-    </LinearLayout>
-</ScrollView>
+    </FrameLayout>
+</FrameLayout>

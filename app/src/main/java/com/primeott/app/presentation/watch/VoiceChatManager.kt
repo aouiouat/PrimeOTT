@@ -11,29 +11,35 @@ import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
+import android.os.Build
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.sqrt
 
 /**
- * VoiceChatManager - محرك الدردشة الصوتية اللحظية مع إلغاء الصدى والضجيج،
- * كشف المتحدث، وكتم المشاركين الفردي أو الجماعي.
+ * VoiceChatManager - محرك صوتي فائق السرعة بدون تأخير (Zero-Lag Binary WebSocket + G.711 u-law 8kHz):
+ * - ضغط G.711 u-law (320 بايت لكل 40ms = 8KB/s فقط)
+ * - إرسال واستقبال ثنائي مباشر عبر Cloudflare Durable Object WebSocket
+ * - إلغاء الصدى والضجيج (AEC + NS + AGC) + طابور تشغيل منخفض التأخير
  */
 class VoiceChatManager(
     private val context: Context,
     private val roomId: String,
     private val userId: String,
-    private val userName: String = "مشاهد",
-    private val onSpeakingStateChanged: ((Boolean, Int) -> Unit)? = null
+    private val userName: String = "Viewer",
+    private val isWebSocketActive: () -> Boolean = { false },
+    private val onLocalSpeakingChanged: ((Boolean, Int) -> Unit)? = null
 ) {
-
-    private val sampleRate = 16000
+    private val sampleRate = 8000
+    private val frameSamples = 320 // 40ms @ 8kHz -> 640 bytes PCM16 -> 320 bytes u-law
     private val isRunning = AtomicBoolean(false)
     private val isMicMuted = AtomicBoolean(true)
     private val isHostForceMuted = AtomicBoolean(false)
     private val isSpeakerMuted = AtomicBoolean(false)
 
     private val locallyMutedParticipants = ConcurrentHashMap.newKeySet<String>()
+    private val incomingPlayQueue = ArrayBlockingQueue<ByteArray>(16)
 
     private var audioRecord: AudioRecord? = null
     private var audioTrack: AudioTrack? = null
@@ -44,7 +50,8 @@ class VoiceChatManager(
     private var recordThread: Thread? = null
     private var playThread: Thread? = null
 
-    var onOutgoingVoiceFrame: ((ByteArray) -> Unit)? = null
+    /** يُرسل مقطع u-law الثنائي مباشرة عبر WebSocket */
+    var onOutgoingUlawFrame: ((ByteArray) -> Boolean)? = null
 
     @SuppressLint("MissingPermission")
     fun startVoiceChat() {
@@ -59,15 +66,36 @@ class VoiceChatManager(
                 sampleRate,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT
-            ).coerceAtLeast(3200)
+            ).coerceAtLeast(frameSamples * 4)
 
-            audioRecord = AudioRecord(
+            val sourcesToTry = intArrayOf(
                 MediaRecorder.AudioSource.VOICE_COMMUNICATION,
-                sampleRate,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                minRecBuf * 2
+                MediaRecorder.AudioSource.MIC,
+                MediaRecorder.AudioSource.DEFAULT
             )
+            var createdRecord: AudioRecord? = null
+            for (src in sourcesToTry) {
+                val candidate = runCatching {
+                    AudioRecord(
+                        src,
+                        sampleRate,
+                        AudioFormat.CHANNEL_IN_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT,
+                        minRecBuf * 2
+                    )
+                }.getOrNull()
+                if (candidate != null && candidate.state == AudioRecord.STATE_INITIALIZED) {
+                    createdRecord = candidate
+                    break
+                } else {
+                    runCatching { candidate?.release() }
+                }
+            }
+            audioRecord = createdRecord
+            if (audioRecord == null) {
+                isRunning.set(false)
+                return
+            }
 
             val sessionId = audioRecord?.audioSessionId ?: 0
             if (sessionId != 0) {
@@ -86,9 +114,9 @@ class VoiceChatManager(
                 sampleRate,
                 AudioFormat.CHANNEL_OUT_MONO,
                 AudioFormat.ENCODING_PCM_16BIT
-            ).coerceAtLeast(3200)
+            ).coerceAtLeast(frameSamples * 4)
 
-            audioTrack = AudioTrack.Builder()
+            val trackBuilder = AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
@@ -104,98 +132,153 @@ class VoiceChatManager(
                 )
                 .setBufferSizeInBytes(minPlayBuf * 2)
                 .setTransferMode(AudioTrack.MODE_STREAM)
-                .build()
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                trackBuilder.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+            }
+            audioTrack = trackBuilder.build()
 
             audioRecord?.startRecording()
             audioTrack?.play()
 
+            // خيط التسجيل: يقرأ 40ms، يضغط u-law، ويرسل عبر WebSocket بدون أي حجز
             recordThread = Thread {
-                val buf = ByteArray(1600)
+                val pcmShorts = ShortArray(frameSamples)
+                var hangoverFrames = 0
+                var lastSpeaking = false
+
                 while (isRunning.get()) {
                     try {
                         if (isMicMuted.get() || isHostForceMuted.get()) {
-                            onSpeakingStateChanged?.invoke(false, 0)
-                            Thread.sleep(80)
+                            if (lastSpeaking) {
+                                lastSpeaking = false
+                                onLocalSpeakingChanged?.invoke(false, 0)
+                            }
+                            hangoverFrames = 0
+                            Thread.sleep(60)
                             continue
                         }
-                        val read = audioRecord?.read(buf, 0, buf.size) ?: 0
+                        val read = audioRecord?.read(pcmShorts, 0, frameSamples) ?: 0
                         if (read > 0) {
-                            val chunk = buf.copyOf(read)
-                            val level = calculateRmsLevel(chunk)
-                            val speaking = level > 350
-                            onSpeakingStateChanged?.invoke(speaking, level)
+                            val rms = calculateRms(pcmShorts, read)
+                            if (rms > 240) {
+                                hangoverFrames = 7 // ~280ms hangover حتى لا تتقطع نهاية الكلمات
+                            } else if (hangoverFrames > 0) {
+                                hangoverFrames--
+                            }
+                            val speaking = hangoverFrames > 0
+                            if (speaking != lastSpeaking) {
+                                lastSpeaking = speaking
+                                onLocalSpeakingChanged?.invoke(speaking, rms)
+                            }
                             if (speaking) {
-                                onOutgoingVoiceFrame?.invoke(chunk)
-                                VoiceSyncHelper.pushAudioChunk(roomId, userId, userName, chunk)
+                                val ulaw = encodeUlaw(pcmShorts, read)
+                                onOutgoingUlawFrame?.invoke(ulaw)
                             }
                         }
+                    } catch (_: InterruptedException) {
+                        break
                     } catch (_: Exception) {
                     }
                 }
-            }.apply { isDaemon = true; start() }
+            }.apply {
+                isDaemon = true
+                priority = Thread.MAX_PRIORITY
+                name = "ReyzoVoiceRec"
+                start()
+            }
 
+            // خيط التشغيل منخفض التأخير: يفك ضغط u-law ويكتب مباشرة إلى AudioTrack
             playThread = Thread {
-                var lastTs = System.currentTimeMillis() - 1000
                 while (isRunning.get()) {
                     try {
+                        val ulaw = incomingPlayQueue.take()
                         if (!isSpeakerMuted.get()) {
-                            val chunks = VoiceSyncHelper.pullAudioChunks(
-                                roomId = roomId,
-                                excludeUserId = userId,
-                                sinceTs = lastTs,
-                                mutedUserIds = locallyMutedParticipants
-                            )
-                            lastTs = System.currentTimeMillis()
-                            for ((senderId, pcm) in chunks) {
-                                if (!locallyMutedParticipants.contains(senderId)) {
-                                    audioTrack?.write(pcm, 0, pcm.size)
-                                }
-                            }
+                            val pcm = decodeUlaw(ulaw)
+                            audioTrack?.write(pcm, 0, pcm.size)
                         }
-                        Thread.sleep(120)
+                    } catch (_: InterruptedException) {
+                        break
                     } catch (_: Exception) {
                     }
                 }
-            }.apply { isDaemon = true; start() }
-
+            }.apply {
+                isDaemon = true
+                priority = Thread.MAX_PRIORITY
+                name = "ReyzoVoicePlay"
+                start()
+            }
         } catch (_: Exception) {
             isRunning.set(false)
         }
     }
 
-    fun playIncomingWebSocketVoice(senderId: String, pcmBytes: ByteArray) {
+    /** استقبال فوري لمقطع u-law من WebSocket بدون أي تأخير (يدير الطابور تلقائياً لمنع تراكم التأخير) */
+    fun playIncomingUlawVoice(senderId: String, ulawBytes: ByteArray) {
         if (!isRunning.get() || isSpeakerMuted.get() || senderId == userId) return
         if (locallyMutedParticipants.contains(senderId)) return
-        try {
-            audioTrack?.write(pcmBytes, 0, pcmBytes.size)
-        } catch (_: Exception) {
+        if (!incomingPlayQueue.offer(ulawBytes)) {
+            incomingPlayQueue.poll() // حذف أقدم 40ms فقط للحفاظ على تزامن لحظي 0-lag
+            incomingPlayQueue.offer(ulawBytes)
         }
     }
 
-    private fun calculateRmsLevel(pcm: ByteArray): Int {
+    private fun calculateRms(samples: ShortArray, len: Int): Int {
         var sum = 0.0
-        var count = 0
-        var i = 0
-        while (i + 1 < pcm.size) {
-            val sample = ((pcm[i + 1].toInt() shl 8) or (pcm[i].toInt() and 0xFF)).toShort()
-            sum += sample * sample
-            count++
-            i += 2
+        for (i in 0 until len) {
+            val s = samples[i].toDouble()
+            sum += s * s
         }
-        return if (count > 0) sqrt(sum / count).toInt() else 0
+        return if (len > 0) sqrt(sum / len).toInt() else 0
+    }
+
+    // G.711 u-law encoder (16-bit PCM -> 8-bit u-law)
+    private fun encodeUlaw(pcm: ShortArray, len: Int): ByteArray {
+        val out = ByteArray(len)
+        for (i in 0 until len) {
+            var sample = pcm[i].toInt()
+            val sign = (sample shr 8) and 0x80
+            if (sign != 0) sample = -sample
+            if (sample > 32635) sample = 32635
+            sample += 0x84
+            var exp = 7
+            var expMask = 0x4000
+            while ((sample and expMask) == 0 && exp > 0) {
+                exp--
+                expMask = expMask shr 1
+            }
+            val mantissa = (sample shr (exp + 3)) and 0x0F
+            out[i] = (sign or (exp shl 4) or mantissa).inv().toByte()
+        }
+        return out
+    }
+
+    // G.711 u-law decoder (8-bit u-law -> 16-bit PCM)
+    private fun decodeUlaw(ulaw: ByteArray): ShortArray {
+        val out = ShortArray(ulaw.size)
+        for (i in ulaw.indices) {
+            val u = ulaw[i].toInt().inv() and 0xFF
+            val sign = u and 0x80
+            val exp = (u shr 4) and 0x07
+            val mantissa = u and 0x0F
+            var sample = ((mantissa shl 3) + 0x84) shl exp
+            sample -= 0x84
+            out[i] = (if (sign != 0) -sample else sample).toShort()
+        }
+        return out
     }
 
     fun setMuted(muted: Boolean) {
         if (isHostForceMuted.get() && !muted) return
         isMicMuted.set(muted)
-        if (muted) onSpeakingStateChanged?.invoke(false, 0)
+        if (muted) onLocalSpeakingChanged?.invoke(false, 0)
     }
 
     fun setHostForceMuted(forceMuted: Boolean) {
         isHostForceMuted.set(forceMuted)
         if (forceMuted) {
             isMicMuted.set(true)
-            onSpeakingStateChanged?.invoke(false, 0)
+            onLocalSpeakingChanged?.invoke(false, 0)
         }
     }
 
@@ -205,6 +288,7 @@ class VoiceChatManager(
 
     fun setSpeakerMuted(muted: Boolean) {
         isSpeakerMuted.set(muted)
+        if (muted) incomingPlayQueue.clear()
     }
 
     fun isSpeakerMuted(): Boolean = isSpeakerMuted.get()
@@ -219,6 +303,7 @@ class VoiceChatManager(
 
     fun stopVoiceChat() {
         isRunning.set(false)
+        incomingPlayQueue.clear()
         try { recordThread?.interrupt() } catch (_: Exception) {}
         try { playThread?.interrupt() } catch (_: Exception) {}
         try { echoCanceler?.release() } catch (_: Exception) {}

@@ -19,6 +19,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.Toast
+import com.primeott.app.R
 import com.primeott.app.data.repository.PrimeVodExtractor
 import com.primeott.app.domain.model.StreamSource
 import kotlinx.coroutines.CoroutineScope
@@ -125,7 +126,7 @@ class WatchRoomStreamSniffer(
 
         onSubtitlesTrigger(cleanTmdbId)
         onBufferingChanged(true)
-        onStatusUpdate("  جاري الاتصال...")
+        onStatusUpdate("  " + hostContext.getString(R.string.wt_connecting_stream))
 
         var fastDispatched = false
 
@@ -162,7 +163,7 @@ class WatchRoomStreamSniffer(
                 if (!fastDispatched) {
                     isExtractingNewMovie = false
                     onBufferingChanged(false)
-                    Toast.makeText(hostContext, "⚠️ لا توجد سيرفرات مفعلة لهذا الفيلم حالياً", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(hostContext, hostContext.getString(R.string.wt_no_servers_movie), Toast.LENGTH_SHORT).show()
                 }
                 return@launch
             }
@@ -225,12 +226,15 @@ class WatchRoomStreamSniffer(
 
         if (rootView is ViewGroup) {
             val hiddenParams = FrameLayout.LayoutParams(
-                WatchRoomUtils.dp(hostContext, 10),
-                WatchRoomUtils.dp(hostContext, 10)
+                WatchRoomUtils.dp(hostContext, 360),
+                WatchRoomUtils.dp(hostContext, 200)
             ).apply {
                 gravity = Gravity.BOTTOM or Gravity.END
             }
-            wv.alpha = 0.01f
+            wv.alpha = 0f
+            wv.visibility = View.INVISIBLE
+            wv.isClickable = false
+            wv.isFocusable = false
             rootView.addView(wv, 0, hiddenParams)
         }
 
@@ -356,6 +360,15 @@ class WatchRoomStreamSniffer(
                 val lower = reqUrl.lowercase(Locale.ROOT)
 
                 if (adBlockKeywords.any { lower.contains(it) }) {
+                    return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                }
+
+                val cleanPath = lower.substringBefore("?").substringBefore("#")
+                if (cleanPath.endsWith(".png") || cleanPath.endsWith(".jpg") || cleanPath.endsWith(".jpeg") ||
+                    cleanPath.endsWith(".webp") || cleanPath.endsWith(".gif") || cleanPath.endsWith(".svg") ||
+                    cleanPath.endsWith(".woff") || cleanPath.endsWith(".woff2") || cleanPath.endsWith(".ttf") ||
+                    cleanPath.endsWith(".ico") || cleanPath.endsWith(".ts") || cleanPath.endsWith(".m4s")
+                ) {
                     return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                 }
 

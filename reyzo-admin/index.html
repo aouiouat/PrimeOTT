@@ -1,0 +1,1507 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>REYZO Admin — لوحة التحكم المركزية</title>
+  <meta name="description" content="REYZO Control Center — إدارة المستخدمين، الإعدادات عن بُعد، الغرف المباشرة، والمحتوى." />
+  <meta name="theme-color" content="#07090F" />
+  <link rel="icon" type="image/png" href="https://reyzo-api.reyzo-app.workers.dev/assets/reyzo-logo.png" />
+  <link rel="apple-touch-icon" href="https://reyzo-api.reyzo-app.workers.dev/assets/reyzo-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <!-- ==================== AUTH SCREEN ==================== -->
+  <section id="authView" class="auth-screen">
+    <div class="auth-shell">
+      <div class="auth-topbar">
+        <div class="brand-mark" dir="ltr">
+          <img class="brand-logo-img" src="https://reyzo-api.reyzo-app.workers.dev/assets/reyzo-logo.png" alt="REYZO" />
+          <span class="brand-logo">REY<span>ZO</span></span>
+          <span class="brand-sub">ADMIN</span>
+        </div>
+        <div class="lang-switcher" role="group" aria-label="Language">
+          <button type="button" class="lang-btn" data-lang="ar">العربية</button>
+          <button type="button" class="lang-btn" data-lang="en">EN</button>
+          <button type="button" class="lang-btn" data-lang="fr">FR</button>
+        </div>
+      </div>
+
+      <div class="auth-card">
+        <div class="auth-header">
+          <img class="auth-hero-logo" src="https://reyzo-api.reyzo-app.workers.dev/assets/reyzo-logo.png" alt="REYZO Logo" />
+          <h1 data-i18n="auth_title">لوحة تحكم REYZO</h1>
+          <p data-i18n="auth_subtitle">تسجيل دخول المشرفين والمالك للتحكم الكامل بالتطبيق</p>
+        </div>
+
+        <div class="auth-tabs" role="tablist">
+          <button type="button" id="tabBtnLogin" class="auth-tab active" data-i18n="auth_tab_login">تسجيل الدخول</button>
+          <button type="button" id="tabBtnOwner" class="auth-tab" data-i18n="auth_tab_owner">تفعيل حساب المالك</button>
+        </div>
+
+        <div id="authAlert" class="inline-alert hidden" role="alert"></div>
+
+        <!-- Login Form -->
+        <form id="loginForm" class="auth-form">
+          <div class="field">
+            <label for="loginIdentifier" data-i18n="auth_identifier_label">البريد الإلكتروني أو اسم المستخدم</label>
+            <input id="loginIdentifier" type="text" autocomplete="username" required placeholder="reyzonsupport@gmail.com" />
+          </div>
+          <div class="field">
+            <label for="loginPassword" data-i18n="auth_password_label">كلمة المرور</label>
+            <input id="loginPassword" type="password" autocomplete="current-password" required placeholder="••••••••" />
+          </div>
+          <button type="submit" id="btnLoginSubmit" class="btn btn-primary btn-full" data-i18n="auth_login_btn">
+            دخول إلى لوحة التحكم
+          </button>
+        </form>
+
+        <!-- Owner First-Time OTP Activation Form -->
+        <form id="ownerForm" class="auth-form hidden">
+          <p class="helper-note" data-i18n="owner_help">
+            للمالك الرئيسي (SUPER_ADMIN): أدخل بريدك المعتمد لاستلام رمز تحقق من 6 أرقام وتعيين كلمة مرور لوحة التحكم بأمان.
+          </p>
+          <div class="field">
+            <label for="ownerEmail" data-i18n="owner_email_label">بريد المالك الرئيسي</label>
+            <div class="input-row">
+              <input id="ownerEmail" type="email" required value="reyzonsupport@gmail.com" dir="ltr" />
+              <button type="button" id="btnOwnerSendCode" class="btn btn-secondary" data-i18n="owner_send_code">إرسال الرمز</button>
+            </div>
+          </div>
+
+          <div id="ownerStep2" class="owner-step2 hidden">
+            <div class="field">
+              <label for="ownerCode" data-i18n="owner_code_label">رمز التحقق (6 أرقام)</label>
+              <input id="ownerCode" type="text" inputmode="numeric" maxlength="6" placeholder="123456" dir="ltr" class="mono-input" />
+            </div>
+            <div class="field">
+              <label for="ownerFullName" data-i18n="owner_name_label">الاسم المعروض</label>
+              <input id="ownerFullName" type="text" value="REYZO Owner" />
+            </div>
+            <div class="field">
+              <label for="ownerNewPassword" data-i18n="owner_pass_label">كلمة المرور الجديدة (8 أحرف على الأقل)</label>
+              <input id="ownerNewPassword" type="password" minlength="8" placeholder="••••••••" />
+            </div>
+            <button type="submit" id="btnOwnerActivate" class="btn btn-primary btn-full" data-i18n="owner_activate_btn">
+              تفعيل حساب SUPER_ADMIN والدخول
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <footer class="auth-footer">
+        <span>REYZO Cloud Core v3.3 • Zero-KV D1 + Durable Objects</span>
+      </footer>
+    </div>
+  </section>
+
+  <!-- ==================== ADMIN APP SHELL ==================== -->
+  <div id="appShell" class="app-shell hidden">
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
+
+    <!-- Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="Sidebar Navigation">
+      <div class="sidebar-brand">
+        <div class="brand-mark" dir="ltr">
+          <img class="brand-logo-img" src="https://reyzo-api.reyzo-app.workers.dev/assets/reyzo-logo.png" alt="REYZO" />
+          <span class="brand-logo">REY<span>ZO</span></span>
+          <span class="brand-sub">ADMIN</span>
+        </div>
+        <button type="button" id="btnCloseSidebar" class="icon-btn mobile-only" aria-label="Close menu">✕</button>
+      </div>
+
+      <nav class="sidebar-nav">
+        <div class="nav-group-label" data-i18n="nav_core">الإدارة الأساسية</div>
+        <button type="button" class="nav-item active" data-view="dashboard">
+          <span class="nav-icon">◈</span>
+          <span data-i18n="nav_dashboard">لوحة الإحصائيات</span>
+        </button>
+        <button type="button" class="nav-item" data-view="users">
+          <span class="nav-icon">◎</span>
+          <span data-i18n="nav_users">المستخدمون</span>
+        </button>
+        <button type="button" class="nav-item" data-view="config">
+          <span class="nav-icon">⚙</span>
+          <span data-i18n="nav_config">إعدادات التطبيق</span>
+        </button>
+        <button type="button" class="nav-item" data-view="audit">
+          <span class="nav-icon">⛨</span>
+          <span data-i18n="nav_audit">سجل العمليات</span>
+        </button>
+
+        <div class="nav-group-label" data-i18n="nav_operations">المحتوى والتشغيل</div>
+        <button type="button" class="nav-item" data-view="content">
+          <span class="nav-icon">▶</span>
+          <span data-i18n="nav_content">إدارة المحتوى</span>
+        </button>
+        <button type="button" class="nav-item" data-view="rooms">
+          <span class="nav-icon">◉</span>
+          <span data-i18n="nav_rooms">الغرف النشطة</span>
+        </button>
+        <button type="button" class="nav-item" data-view="notifications">
+          <span class="nav-icon">◬</span>
+          <span data-i18n="nav_notifications">الإشعارات</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="admin-profile">
+          <div id="sidebarAvatar" class="avatar-circle">R</div>
+          <div class="admin-meta">
+            <div id="sidebarAdminName" class="admin-name">—</div>
+            <div id="sidebarAdminRole" class="role-badge role-super">—</div>
+          </div>
+        </div>
+        <button type="button" id="btnLogout" class="btn btn-ghost btn-full" data-i18n="btn_logout">تسجيل الخروج</button>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-start">
+          <button type="button" id="btnOpenSidebar" class="icon-btn mobile-only" aria-label="Open menu">☰</button>
+          <div>
+            <h1 id="pageTitle" class="page-title" data-i18n="nav_dashboard">لوحة الإحصائيات</h1>
+            <p id="pageSubtitle" class="page-subtitle" data-i18n="dash_subtitle">مراقبة حية لـ reyzo-api وقاعدة D1 والـ Presence</p>
+          </div>
+        </div>
+        <div class="topbar-end">
+          <div id="liveStatusPill" class="status-pill status-ok">
+            <span class="dot"></span>
+            <span data-i18n="status_connected">متصل بـ reyzo-api</span>
+          </div>
+          <div class="lang-switcher compact" role="group" aria-label="Language">
+            <button type="button" class="lang-btn" data-lang="ar">AR</button>
+            <button type="button" class="lang-btn" data-lang="en">EN</button>
+            <button type="button" class="lang-btn" data-lang="fr">FR</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="main-content">
+        <!-- VIEW 1: DASHBOARD -->
+        <section id="view-dashboard" class="view-section active">
+          <div class="toolbar">
+            <div class="toolbar-info">
+              <span id="lastUpdatedLabel" class="muted-text">—</span>
+            </div>
+            <div class="toolbar-actions">
+              <label class="toggle-inline">
+                <input type="checkbox" id="autoRefreshToggle" checked />
+                <span data-i18n="dash_auto_refresh">تحديث تلقائي (15ث)</span>
+              </label>
+              <button type="button" id="btnRefreshDash" class="btn btn-secondary" data-i18n="btn_refresh">تحديث</button>
+            </div>
+          </div>
+
+          <div class="section-divider-head">
+            <span class="section-divider-dot"></span>
+            <span data-i18n="dash_sec_overview">المؤشرات الحية والتحكم السريع</span>
+          </div>
+
+          <div class="kpi-grid">
+            <article class="kpi-card kpi-accent-blue">
+              <div class="kpi-label" data-i18n="kpi_total_users">إجمالي المستخدمين</div>
+              <div id="kpiTotalUsers" class="kpi-value">—</div>
+              <div id="kpiNewUsers" class="kpi-meta">—</div>
+            </article>
+            <article class="kpi-card kpi-accent-green">
+              <div class="kpi-label" data-i18n="kpi_online_now">نشطون الآن (DO Presence)</div>
+              <div id="kpiOnlineNow" class="kpi-value accent-green">—</div>
+              <div id="kpiActive24h" class="kpi-meta">—</div>
+            </article>
+            <article class="kpi-card kpi-accent-red">
+              <div class="kpi-label" data-i18n="kpi_active_rooms">الغرف المفتوحة</div>
+              <div id="kpiActiveRooms" class="kpi-value accent-red">—</div>
+              <div id="kpiRoomViewers" class="kpi-meta">—</div>
+            </article>
+            <article class="kpi-card kpi-accent-amber">
+              <div class="kpi-label" data-i18n="kpi_system_state">حالة التطبيق والأمان</div>
+              <div id="kpiBannedUsers" class="kpi-value accent-amber">—</div>
+              <div id="kpiSystemBadges" class="kpi-meta">—</div>
+            </article>
+          </div>
+
+          <!-- Quick Toggles Bar -->
+          <div class="quick-bar">
+            <div class="quick-card">
+              <div>
+                <div class="quick-card-title" data-i18n="quick_maint">وضع الصيانة السريع</div>
+                <div id="quickMaintMeta" class="quick-card-sub" data-i18n="quick_maint_sub">تفعيل أو إيقاف الصيانة فوراً</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="quickMaintToggle" />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="quick-card">
+              <div>
+                <div class="quick-card-title" data-i18n="quick_force_update">التحديث الإجباري</div>
+                <div id="quickForceMeta" class="quick-card-sub" data-i18n="quick_force_sub">إلزام المستخدمين بالتحديث</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="quickForceToggle" />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="quick-card">
+              <div>
+                <div class="quick-card-title" data-i18n="quick_latest_rel">آخر إصدار منشور</div>
+                <div id="quickLatestRelMeta" class="quick-card-sub mono mono-ltr" dir="ltr">v3.3.3 • minCode —</div>
+              </div>
+              <button type="button" class="btn btn-secondary btn-sm" data-jump="config" data-i18n="nav_config">إعدادات التطبيق</button>
+            </div>
+          </div>
+
+          <div class="section-divider-head">
+            <span class="section-divider-dot"></span>
+            <span data-i18n="dash_sec_health">صحة الخادم والتحليلات</span>
+          </div>
+
+          <!-- Cloudflare Usage Monitor Card -->
+          <div class="panel" style="margin-bottom:18px">
+            <div class="panel-header">
+              <h2 data-i18n="cf_usage_title">مراقب استهلاك Cloudflare اليومي</h2>
+              <span id="cfUsageDayBadge" class="count-chip mono-ltr" dir="ltr">Zero-KV</span>
+            </div>
+            <div id="cfUsageAlert" class="usage-alert-banner hidden" data-i18n="cf_usage_alert70">
+              ⚠ تنبيه: أحد حدود Cloudflare المجانية تجاوز 70% من الحصة اليومية!
+            </div>
+            <div class="usage-grid">
+              <div class="usage-meter">
+                <div class="usage-meter-head">
+                  <span dir="ltr">Cloudflare Workers</span>
+                  <span id="usageWorkersPct" class="mono mono-ltr" dir="ltr">0%</span>
+                </div>
+                <div class="usage-bar-track"><div id="usageWorkersBar" class="usage-bar-fill" style="width:0%"></div></div>
+                <div id="usageWorkersMeta" class="muted-text mono mono-ltr" dir="ltr">0 / 100,000 req</div>
+              </div>
+              <div class="usage-meter">
+                <div class="usage-meter-head">
+                  <span dir="ltr">Workers KV</span>
+                  <span id="usageKvPct" class="mono mono-ltr" dir="ltr" style="color:#6ee7b7">0%</span>
+                </div>
+                <div class="usage-bar-track"><div id="usageKvBar" class="usage-bar-fill" style="width:0%"></div></div>
+                <div id="usageKvMeta" class="muted-text" data-i18n="cf_usage_zero_kv">0% KV (بدون KV — معمارية D1 + DO)</div>
+              </div>
+              <div class="usage-meter">
+                <div class="usage-meter-head">
+                  <span dir="ltr">Cloudflare D1 Database</span>
+                  <span id="usageD1Pct" class="mono mono-ltr" dir="ltr">0%</span>
+                </div>
+                <div class="usage-bar-track"><div id="usageD1Bar" class="usage-bar-fill" style="width:0%"></div></div>
+                <div id="usageD1Meta" class="muted-text mono mono-ltr" dir="ltr">0 rows</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Analytics Charts Row -->
+          <div class="charts-grid">
+            <div class="panel">
+              <div class="panel-header">
+                <h2 data-i18n="chart_signups_title">المستخدمون الجدد (آخر 14 يوماً)</h2>
+                <span id="chartSignupsTotal" class="count-chip">0</span>
+              </div>
+              <div id="signupsChartWrap" class="chart-bars-wrap"></div>
+            </div>
+            <div class="panel">
+              <div class="panel-header">
+                <h2 data-i18n="chart_breakdown_title">توزيع الحسابات والغرف</h2>
+              </div>
+              <div id="breakdownChartWrap" class="breakdown-list"></div>
+            </div>
+          </div>
+
+          <div class="section-divider-head">
+            <span class="section-divider-dot"></span>
+            <span data-i18n="dash_sec_activity">النشاط المباشر والسجل</span>
+          </div>
+
+          <div class="split-grid">
+            <div class="panel">
+              <div class="panel-header">
+                <h2 data-i18n="dash_online_list">المتصلون حالياً</h2>
+                <span id="onlineCountBadge" class="count-chip">0</span>
+              </div>
+              <div id="onlineUsersList" class="list-stack">
+                <div class="empty-state" data-i18n="empty_online">لا يوجد مستخدمون متصلون حالياً</div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h2 data-i18n="dash_recent_audit">آخر العمليات الإدارية</h2>
+                <button type="button" class="link-btn" data-jump="audit" data-i18n="btn_view_all">عرض الكل</button>
+              </div>
+              <div id="dashAuditList" class="list-stack">
+                <div class="empty-state" data-i18n="empty_audit">لا توجد عمليات مسجّلة بعد</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: USERS MANAGEMENT -->
+        <section id="view-users" class="view-section hidden">
+          <div class="panel">
+            <div class="filters-bar">
+              <input id="usersSearchInput" type="search" class="search-input" data-i18n-placeholder="users_search_ph" placeholder="بحث بالاسم، اسم المستخدم، أو البريد..." />
+              <select id="usersRoleFilter" class="select-input">
+                <option value="ALL" data-i18n="filter_all_roles">كل الرتب</option>
+                <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+                <option value="ADMIN">ADMIN</option>
+                <option value="MODERATOR">MODERATOR</option>
+                <option value="USER">USER</option>
+              </select>
+              <select id="usersStatusFilter" class="select-input">
+                <option value="ALL" data-i18n="filter_all_status">كل الحالات</option>
+                <option value="ACTIVE" data-i18n="status_active">نشط</option>
+                <option value="BANNED" data-i18n="status_banned">محظور</option>
+              </select>
+              <button type="button" id="btnExportUsersCsv" class="btn btn-ghost btn-sm" data-i18n="btn_export_csv">تصدير CSV</button>
+              <button type="button" id="btnExportUsersJson" class="btn btn-ghost btn-sm" data-i18n="btn_export_json">تصدير JSON</button>
+              <button type="button" id="btnReloadUsers" class="btn btn-secondary" data-i18n="btn_refresh">تحديث</button>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="col_user">المستخدم</th>
+                    <th data-i18n="col_role">الرتبة</th>
+                    <th data-i18n="col_status">الحالة</th>
+                    <th data-i18n="col_auth">المصادقة</th>
+                    <th data-i18n="col_dates">آخر دخول / التسجيل</th>
+                    <th data-i18n="col_actions">إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="usersTableBody">
+                  <tr><td colspan="6" class="empty-cell">...</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="pagination-bar">
+              <span id="usersPaginationInfo" class="muted-text">—</span>
+              <div class="pagination-btns">
+                <button type="button" id="btnUsersPrev" class="btn btn-secondary btn-sm" data-i18n="btn_prev">السابق</button>
+                <button type="button" id="btnUsersNext" class="btn btn-secondary btn-sm" data-i18n="btn_next">التالي</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: REMOTE APP CONFIG (ORGANIZED INTO 4 CLEAN SUB-TABS) -->
+        <section id="view-config" class="view-section hidden">
+          <div class="subtabs-bar">
+            <div class="subtabs-group" role="tablist">
+              <button type="button" class="subtab-btn active" data-config-tab="updates">
+                <span>🚀</span> <span data-i18n="cfg_tab_updates">التحديث والإصدارات</span>
+              </button>
+              <button type="button" class="subtab-btn" data-config-tab="maintenance">
+                <span>🛠</span> <span data-i18n="cfg_tab_maint">الصيانة والإعلانات والبانر</span>
+              </button>
+              <button type="button" class="subtab-btn" data-config-tab="features">
+                <span>🎛</span> <span data-i18n="cfg_tab_features">الميزات والدعم والتواصل</span>
+              </button>
+              <button type="button" class="subtab-btn" data-config-tab="streaming">
+                <span>📡</span> <span data-i18n="cfg_tab_streaming">خادم البث (Xtream)</span>
+              </button>
+            </div>
+          </div>
+
+          <form id="configForm" class="config-form-shell">
+            <!-- TAB 1: UPDATES & RELEASES -->
+            <div id="configTab-updates" class="config-tab-panel config-grid">
+              <div class="panel" style="grid-column:1 / -1">
+                <div class="panel-header">
+                  <h2 data-i18n="cfg_update_title">التحديث الإجباري (Force Update)</h2>
+                  <label class="switch">
+                    <input type="checkbox" id="cfgForceUpdate" />
+                    <span class="slider"></span>
+                  </label>
+                </div>
+
+                <div class="inline-tools-row">
+                  <button type="button" id="btnFetchGithubRelease" class="btn btn-primary btn-sm" data-i18n="btn_fetch_github">جلب آخر إصدار من GitHub</button>
+                  <button type="button" id="btnTestApkUrl" class="btn btn-secondary btn-sm" data-i18n="btn_test_apk">فحص الرابط (Test APK)</button>
+                  <span id="githubSyncBadge" class="test-result-pill hidden"></span>
+                  <span id="apkTestResultBadge" class="test-result-pill hidden"></span>
+                </div>
+
+                <div class="field-row">
+                  <div class="field">
+                    <label for="cfgMinVersionCode" data-i18n="cfg_min_ver_code">أدنى Version Code مسموح</label>
+                    <input id="cfgMinVersionCode" type="number" min="1" value="44" dir="ltr" class="mono-input" />
+                  </div>
+                  <div class="field">
+                    <label for="cfgLatestVersionName" data-i18n="cfg_latest_ver_name">اسم آخر نسخة</label>
+                    <input id="cfgLatestVersionName" type="text" value="3.5.0" placeholder="3.5.0" dir="ltr" class="mono-input" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="cfgUpdateUrl" data-i18n="cfg_update_url">رابط تحميل التحديث (APK / Releases)</label>
+                  <input id="cfgUpdateUrl" type="url" dir="ltr" placeholder="https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/download/v3.5.0/REYZO-v3.5.0.apk" />
+                </div>
+
+                <!-- Delta Patch Update Metadata -->
+                <details class="advanced-box" open style="margin-bottom:14px">
+                  <summary style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                    <span data-i18n="cfg_delta_title">⚡ التحديث الذكي بالفروقات (Delta Patch + Full-APK Fallback)</span>
+                    <span id="deltaPatchSummaryBadge" class="test-result-pill hidden"></span>
+                  </summary>
+                  <p class="helper-note" data-i18n="cfg_delta_desc" style="margin-top:8px">
+                    تُملأ هذه الحقول تلقائياً عند الضغط على «جلب آخر إصدار من GitHub». يحمّل التطبيق ملف الفرق الصغير تلقائياً إذا تطابقت النسخة وبصمة SHA-256، ويرجع تلقائياً للـ APK الكامل عند أي اختلاف.
+                  </p>
+                  <div class="field">
+                    <label for="cfgPatchUrl" data-i18n="cfg_patch_url">رابط ملف الفرق (Delta Patch URL)</label>
+                    <input id="cfgPatchUrl" type="url" dir="ltr" class="mono-input" placeholder="https://github.com/.../REYZO-patch-from-44-to-45.patch" />
+                  </div>
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="cfgPatchFromCode" data-i18n="cfg_patch_from_code">من الإصدار (patch_from_version_code)</label>
+                      <input id="cfgPatchFromCode" type="number" min="0" value="0" dir="ltr" class="mono-input" />
+                    </div>
+                    <div class="field">
+                      <label for="cfgPatchSizeBytes" data-i18n="cfg_patch_size">حجم الـ Patch (بايت)</label>
+                      <input id="cfgPatchSizeBytes" type="number" min="0" value="0" dir="ltr" class="mono-input" />
+                    </div>
+                  </div>
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="cfgFullApkSha256" data-i18n="cfg_full_apk_sha256">بصمة الـ APK الكامل (full_apk_sha256)</label>
+                      <input id="cfgFullApkSha256" type="text" dir="ltr" class="mono-input" placeholder="64 hex chars" />
+                    </div>
+                    <div class="field">
+                      <label for="cfgFullApkSizeBytes" data-i18n="cfg_full_apk_size">حجم الـ APK الكامل (بايت)</label>
+                      <input id="cfgFullApkSizeBytes" type="number" min="0" value="0" dir="ltr" class="mono-input" />
+                    </div>
+                  </div>
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="cfgPatchSha256" data-i18n="cfg_patch_sha256">بصمة ملف الفرق (patch_sha256)</label>
+                      <input id="cfgPatchSha256" type="text" dir="ltr" class="mono-input" placeholder="64 hex chars" />
+                    </div>
+                    <div class="field">
+                      <label for="cfgPatchBaseSha256" data-i18n="cfg_patch_base_sha256">بصمة النسخة السابقة (patch_base_sha256)</label>
+                      <input id="cfgPatchBaseSha256" type="text" dir="ltr" class="mono-input" placeholder="64 hex chars" />
+                    </div>
+                  </div>
+                </details>
+
+                <div class="field">
+                  <label for="cfgUpdateMsg" data-i18n="cfg_update_msg">رسالة التحديث للمستخدم (العربية)</label>
+                  <textarea id="cfgUpdateMsg" rows="2"></textarea>
+                </div>
+                <div class="field">
+                  <label for="cfgChangelogAr" data-i18n="cfg_changelog_ar">ملاحظات التحديث — ما الجديد (العربية)</label>
+                  <textarea id="cfgChangelogAr" rows="2" placeholder="• تحسين مشغّل الغرف والقنوات المباشرة&#10;• إصلاحات عامة..."></textarea>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="cfgChangelogEn" data-i18n="cfg_changelog_en">What's New / Changelog (English)</label>
+                    <textarea id="cfgChangelogEn" rows="2" dir="ltr" placeholder="• Upgraded WatchRoom player overlay&#10;• Performance improvements..."></textarea>
+                  </div>
+                  <div class="field">
+                    <label for="cfgChangelogFr" data-i18n="cfg_changelog_fr">Nouveautés / Changelog (Français)</label>
+                    <textarea id="cfgChangelogFr" rows="2" dir="ltr" placeholder="• Lecteur WatchRoom amélioré&#10;• Améliorations globales..."></textarea>
+                  </div>
+                </div>
+                <details class="advanced-box">
+                  <summary>🌐 English &amp; Français Update Messages (EN / FR)</summary>
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="cfgUpdateMsgEn">Update Message (English)</label>
+                      <textarea id="cfgUpdateMsgEn" rows="2" dir="ltr"></textarea>
+                    </div>
+                    <div class="field">
+                      <label for="cfgUpdateMsgFr">Message de mise à jour (Français)</label>
+                      <textarea id="cfgUpdateMsgFr" rows="2" dir="ltr"></textarea>
+                    </div>
+                  </div>
+                </details>
+              </div>
+
+              <!-- Release History & Quick Rollback -->
+              <div class="panel" style="grid-column:1 / -1">
+                <div class="panel-header">
+                  <h2 data-i18n="release_history_title">سجل الإصدارات والرجوع السريع (Rollback)</h2>
+                  <span id="releaseHistoryCount" class="count-chip">0 / 5</span>
+                </div>
+                <div id="releaseHistoryList" class="release-history-list">
+                  <div class="empty-state" data-i18n="release_history_empty">لا توجد إصدارات محفوظة بعد — سيتم حفظ آخر 5 إصدارات تلقائياً عند التحديث.</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 2: MAINTENANCE, ANNOUNCEMENT & ADS/BANNER -->
+            <div id="configTab-maintenance" class="config-tab-panel config-grid hidden">
+              <!-- Per-Screen Maintenance Mode -->
+              <div class="panel" style="grid-column:1 / -1">
+                <div class="panel-header">
+                  <h2 data-i18n="cfg_section_maint_title">وضع الصيانة للأقسام (Per-Screen Maintenance)</h2>
+                  <span id="sectionMaintActiveBadge" class="count-chip">0 / 5</span>
+                </div>
+                <p class="helper-note" data-i18n="cfg_section_maint_desc">
+                  اقفل قسماً معيناً فقط أثناء صيانته مع بقاء باقي أقسام التطبيق تعمل بشكل طبيعي. يُطبّق القفل والفتح فوراً داخل التطبيق.
+                </p>
+                <div class="flag-list" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px">
+                  <div class="flag-item" style="flex-direction:column;align-items:stretch;gap:10px">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+                      <div>
+                        <div class="flag-title" data-i18n="sm_live_tv">📺 البث المباشر (Live TV)</div>
+                        <div class="flag-desc" data-i18n="sm_live_tv_desc">قفل شاشة القنوات المباشرة مؤقتاً</div>
+                      </div>
+                      <label class="switch"><input type="checkbox" id="smLiveTvEnabled" /><span class="slider"></span></label>
+                    </div>
+                    <input id="smLiveTvMsg" type="text" data-i18n-placeholder="sm_msg_placeholder" placeholder="رسالة صيانة مخصصة (اختياري)..." />
+                  </div>
+
+                  <div class="flag-item" style="flex-direction:column;align-items:stretch;gap:10px">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+                      <div>
+                        <div class="flag-title" data-i18n="sm_movies">🎬 الأفلام (Movies)</div>
+                        <div class="flag-desc" data-i18n="sm_movies_desc">قفل قسم وصفحة الأفلام مؤقتاً</div>
+                      </div>
+                      <label class="switch"><input type="checkbox" id="smMoviesEnabled" /><span class="slider"></span></label>
+                    </div>
+                    <input id="smMoviesMsg" type="text" data-i18n-placeholder="sm_msg_placeholder" placeholder="رسالة صيانة مخصصة (اختياري)..." />
+                  </div>
+
+                  <div class="flag-item" style="flex-direction:column;align-items:stretch;gap:10px">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+                      <div>
+                        <div class="flag-title" data-i18n="sm_series">🎞 المسلسلات (Series)</div>
+                        <div class="flag-desc" data-i18n="sm_series_desc">قفل قسم وصفحة المسلسلات مؤقتاً</div>
+                      </div>
+                      <label class="switch"><input type="checkbox" id="smSeriesEnabled" /><span class="slider"></span></label>
+                    </div>
+                    <input id="smSeriesMsg" type="text" data-i18n-placeholder="sm_msg_placeholder" placeholder="رسالة صيانة مخصصة (اختياري)..." />
+                  </div>
+
+                  <div class="flag-item" style="flex-direction:column;align-items:stretch;gap:10px">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+                      <div>
+                        <div class="flag-title" data-i18n="sm_watch_together">🎉 المشاهدة الجماعية (Watch Together)</div>
+                        <div class="flag-desc" data-i18n="sm_watch_together_desc">قفل الغرف واللوبي مؤقتاً</div>
+                      </div>
+                      <label class="switch"><input type="checkbox" id="smWatchTogetherEnabled" /><span class="slider"></span></label>
+                    </div>
+                    <input id="smWatchTogetherMsg" type="text" data-i18n-placeholder="sm_msg_placeholder" placeholder="رسالة صيانة مخصصة (اختياري)..." />
+                  </div>
+
+                  <div class="flag-item" style="flex-direction:column;align-items:stretch;gap:10px">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+                      <div>
+                        <div class="flag-title" data-i18n="sm_ai_assistant">✦ مساعد REYZO AI</div>
+                        <div class="flag-desc" data-i18n="sm_ai_assistant_desc">قفل شاشة الذكاء الاصطناعي مؤقتاً</div>
+                      </div>
+                      <label class="switch"><input type="checkbox" id="smAiAssistantEnabled" /><span class="slider"></span></label>
+                    </div>
+                    <input id="smAiAssistantMsg" type="text" data-i18n-placeholder="sm_msg_placeholder" placeholder="رسالة صيانة مخصصة (اختياري)..." />
+                  </div>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="panel-header">
+                  <h2 data-i18n="cfg_maintenance_title">وضع الصيانة والإعلان العام</h2>
+                  <label class="switch">
+                    <input type="checkbox" id="cfgMaintenanceMode" />
+                    <span class="slider"></span>
+                  </label>
+                </div>
+                <p class="helper-note" data-i18n="cfg_maintenance_desc">
+                  عند التفعيل، تظهر شاشة صيانة تمنع استخدام التطبيق للمستخدمين العاديين (المشرفون يتجاوزونها تلقائياً).
+                </p>
+                <div class="field">
+                  <label for="cfgMaintenanceMsg" data-i18n="cfg_maintenance_msg">رسالة الصيانة (العربية)</label>
+                  <textarea id="cfgMaintenanceMsg" rows="2"></textarea>
+                </div>
+                <div class="flag-item" style="margin-bottom:12px">
+                  <div>
+                    <div class="flag-title" data-i18n="cfg_announcement_toggle">تفعيل شريط الإعلان العلوي</div>
+                    <div class="flag-desc" data-i18n="cfg_announcement_label">شريط إعلان عام (العربية — اختياري)</div>
+                  </div>
+                  <label class="switch"><input type="checkbox" id="cfgAnnouncementEnabled" /><span class="slider"></span></label>
+                </div>
+                <div class="field">
+                  <label for="cfgAnnouncementText" data-i18n="cfg_announcement_label">شريط إعلان عام (العربية — اختياري)</label>
+                  <input id="cfgAnnouncementText" type="text" placeholder="" />
+                </div>
+                <details class="advanced-box">
+                  <summary>🌐 English &amp; Français (EN / FR)</summary>
+                  <div class="field">
+                    <label for="cfgMaintenanceMsgEn">Maintenance Message (English)</label>
+                    <textarea id="cfgMaintenanceMsgEn" rows="2" dir="ltr"></textarea>
+                  </div>
+                  <div class="field">
+                    <label for="cfgMaintenanceMsgFr">Message de maintenance (Français)</label>
+                    <textarea id="cfgMaintenanceMsgFr" rows="2" dir="ltr"></textarea>
+                  </div>
+                  <div class="field">
+                    <label for="cfgAnnouncementTextEn">Global Announcement (English)</label>
+                    <input id="cfgAnnouncementTextEn" type="text" dir="ltr" />
+                  </div>
+                  <div class="field">
+                    <label for="cfgAnnouncementTextFr">Annonce globale (Français)</label>
+                    <input id="cfgAnnouncementTextFr" type="text" dir="ltr" />
+                  </div>
+                </details>
+              </div>
+
+              <div class="panel">
+                <div class="panel-header">
+                  <h2 data-i18n="cfg_ads_banner_title">الإعلانات والبانر الرئيسي</h2>
+                  <label class="switch">
+                    <input type="checkbox" id="cfgAdsEnabled" />
+                    <span class="slider"></span>
+                  </label>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="cfgAdSeconds" data-i18n="cfg_ad_seconds">مدة الإعلان (ثانية)</label>
+                    <input id="cfgAdSeconds" type="number" min="0" max="60" value="10" dir="ltr" class="mono-input" />
+                  </div>
+                  <div class="field">
+                    <label for="cfgBannerStreamId" data-i18n="cfg_banner_stream">Stream ID للبانر</label>
+                    <input id="cfgBannerStreamId" type="text" dir="ltr" class="mono-input" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="cfgAdUrl" data-i18n="cfg_ad_url">رابط الإعلان</label>
+                  <input id="cfgAdUrl" type="url" dir="ltr" />
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="cfgBannerBadge" data-i18n="cfg_banner_badge">شارة البانر</label>
+                    <input id="cfgBannerBadge" type="text" />
+                  </div>
+                  <div class="field">
+                    <label for="cfgBannerTitle" data-i18n="cfg_banner_title">عنوان البانر</label>
+                    <input id="cfgBannerTitle" type="text" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 3: FEATURE FLAGS & SUPPORT CONTACTS -->
+            <div id="configTab-features" class="config-tab-panel config-grid hidden">
+              <div class="panel">
+                <div class="panel-header">
+                  <h2 data-i18n="cfg_flags_title">التحكم في الميزات عن بُعد (Feature Flags)</h2>
+                </div>
+                <div class="flag-list">
+                  <div class="flag-item">
+                    <div>
+                      <div class="flag-title" data-i18n="flag_watch_together">المشاهدة الجماعية (Watch Together)</div>
+                      <div class="flag-desc" data-i18n="flag_watch_together_desc">تفعيل أو إيقاف الغرف الجماعية مؤقتاً</div>
+                    </div>
+                    <label class="switch"><input type="checkbox" id="flagWatchTogether" /><span class="slider"></span></label>
+                  </div>
+                  <div class="flag-item">
+                    <div>
+                      <div class="flag-title" data-i18n="flag_registration">إنشاء حسابات جديدة</div>
+                      <div class="flag-desc" data-i18n="flag_registration_desc">السماح للمستخدمين الجدد بالتسجيل في التطبيق</div>
+                    </div>
+                    <label class="switch"><input type="checkbox" id="flagRegistration" /><span class="slider"></span></label>
+                  </div>
+                  <div class="flag-item">
+                    <div>
+                      <div class="flag-title" data-i18n="flag_guest">الدخول كزائر (Guest Mode)</div>
+                      <div class="flag-desc" data-i18n="flag_guest_desc">إظهار أو إخفاء زر المتابعة كزائر</div>
+                    </div>
+                    <label class="switch"><input type="checkbox" id="flagGuestMode" /><span class="slider"></span></label>
+                  </div>
+                  <div class="flag-item">
+                    <div>
+                      <div class="flag-title" data-i18n="flag_google">تسجيل الدخول عبر Google</div>
+                      <div class="flag-desc" data-i18n="flag_google_desc">تفعيل أو تعطيل زر المتابعة بحساب Google</div>
+                    </div>
+                    <label class="switch"><input type="checkbox" id="flagGoogleSignIn" /><span class="slider"></span></label>
+                  </div>
+                </div>
+              </div>
+
+              <div class="panel">
+                <div class="panel-header">
+                  <h2 data-i18n="cfg_support_section_title">قنوات الدعم والتواصل الرسمي</h2>
+                </div>
+                <div class="field">
+                  <label for="cfgTelegramChannelUrl" data-i18n="cfg_telegram_url">رابط قناة تيليغرام الرسمية</label>
+                  <input id="cfgTelegramChannelUrl" type="url" dir="ltr" placeholder="https://t.me/reyzo_official" />
+                </div>
+                <div class="field">
+                  <label for="cfgSupportUrl" data-i18n="cfg_support_url">رابط الدعم الفني (Support)</label>
+                  <input id="cfgSupportUrl" type="url" dir="ltr" placeholder="https://t.me/REYZO_Support" />
+                </div>
+                <div class="field">
+                  <label for="cfgSupportEmail" data-i18n="cfg_support_email">بريد الدعم الفني</label>
+                  <input id="cfgSupportEmail" type="email" dir="ltr" placeholder="reyzonsupport@gmail.com" />
+                </div>
+              </div>
+
+              <div class="panel" style="grid-column:1 / -1">
+                <div class="panel-header">
+                  <h2 data-i18n="cfg_ai_title">✦ إعدادات REYZO AI (الذكاء الاصطناعي)</h2>
+                  <label class="switch">
+                    <input type="checkbox" id="cfgAiEnabled" checked />
+                    <span class="slider"></span>
+                  </label>
+                </div>
+                <p class="helper-note" data-i18n="cfg_ai_enable_desc">
+                  يستخدم Cloudflare Workers AI المجاني ويتحوّل تلقائياً إلى Gemini عند إضافة GEMINI_API_KEY
+                </p>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="cfgAiDailyLimit" data-i18n="cfg_ai_daily_limit">الحد اليومي للرسائل لكل مستخدم</label>
+                    <input id="cfgAiDailyLimit" type="number" min="1" max="200" value="20" dir="ltr" class="mono-input" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 4: STREAMING SERVER (XTREAM) -->
+            <div id="configTab-streaming" class="config-tab-panel config-grid hidden">
+              <div class="panel" style="grid-column:1 / -1;max-width:720px">
+                <div class="panel-header">
+                  <h2 data-i18n="cfg_xtream_panel_title">إعدادات خادم البث (Xtream — اختياري)</h2>
+                </div>
+                <p class="helper-note" data-i18n="cfg_xtream_summary">
+                  إعدادات Xtream (اختياري — يُترك فارغاً لاستخدام الخادم الافتراضي)
+                </p>
+                <div id="xtreamSavedNotice" class="clean-report-banner hidden" data-i18n="xtream_saved_badge">
+                  بيانات محفوظة ومشفّرة (اتركها فارغة للإبقاء عليها)
+                </div>
+                <div class="field">
+                  <label for="cfgXtreamHost">Host URL</label>
+                  <input id="cfgXtreamHost" type="url" dir="ltr" placeholder="http://example.com:8080" />
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="cfgXtreamUser">Username (Write-only)</label>
+                    <input id="cfgXtreamUser" type="password" autocomplete="off" dir="ltr" placeholder="••••••••" />
+                  </div>
+                  <div class="field">
+                    <label for="cfgXtreamPass">Password (Write-only)</label>
+                    <input id="cfgXtreamPass" type="password" autocomplete="off" dir="ltr" placeholder="••••••••" />
+                  </div>
+                </div>
+                <button type="button" id="btnClearXtreamCreds" class="btn btn-danger btn-sm" data-i18n="btn_clear_xtream">مسح بيانات الدخول</button>
+              </div>
+            </div>
+
+            <div class="config-save-bar">
+              <span id="configUpdatedMeta" class="muted-text">—</span>
+              <button type="submit" id="btnSaveConfig" class="btn btn-primary" data-i18n="cfg_save_btn">حفظ ونشر الإعدادات فوراً</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- VIEW 4: AUDIT LOGS -->
+        <section id="view-audit" class="view-section hidden">
+          <div class="panel">
+            <div class="filters-bar">
+              <select id="auditActionFilter" class="select-input">
+                <option value="" data-i18n="audit_all_actions">كل العمليات</option>
+                <option value="OWNER_ACTIVATED">OWNER_ACTIVATED</option>
+                <option value="USER_UPDATED">USER_UPDATED</option>
+                <option value="USER_ROLE_CHANGED">USER_ROLE_CHANGED</option>
+                <option value="USER_BANNED">USER_BANNED</option>
+                <option value="USER_UNBANNED">USER_UNBANNED</option>
+                <option value="USER_DELETED">USER_DELETED</option>
+                <option value="USERS_EXPORTED">USERS_EXPORTED</option>
+                <option value="CONFIG_UPDATED">CONFIG_UPDATED</option>
+                <option value="RELEASE_ROLLBACK">RELEASE_ROLLBACK</option>
+                <option value="CATALOG_IMPORTED">CATALOG_IMPORTED</option>
+                <option value="CATALOG_EXPORTED">CATALOG_EXPORTED</option>
+                <option value="CATEGORY_CREATED">CATEGORY_CREATED</option>
+                <option value="CATEGORY_UPDATED">CATEGORY_UPDATED</option>
+                <option value="CATEGORY_DELETED">CATEGORY_DELETED</option>
+                <option value="CHANNEL_CREATED">CHANNEL_CREATED</option>
+                <option value="CHANNEL_UPDATED">CHANNEL_UPDATED</option>
+                <option value="CHANNEL_DELETED">CHANNEL_DELETED</option>
+                <option value="VOD_OVERRIDE_SAVED">VOD_OVERRIDE_SAVED</option>
+                <option value="VOD_OVERRIDE_DELETED">VOD_OVERRIDE_DELETED</option>
+                <option value="ROOM_FORCE_CLOSED">ROOM_FORCE_CLOSED</option>
+                <option value="ROOM_ADMIN_BROADCAST">ROOM_ADMIN_BROADCAST</option>
+                <option value="ROOM_MUTE_ALL">ROOM_MUTE_ALL</option>
+                <option value="ROOM_USER_KICKED">ROOM_USER_KICKED</option>
+                <option value="NOTIFICATION_CREATED">NOTIFICATION_CREATED</option>
+                <option value="NOTIFICATION_UPDATED">NOTIFICATION_UPDATED</option>
+                <option value="NOTIFICATION_DELETED">NOTIFICATION_DELETED</option>
+              </select>
+              <button type="button" id="btnReloadAudit" class="btn btn-secondary" data-i18n="btn_refresh">تحديث</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="audit_col_time">الوقت</th>
+                    <th data-i18n="audit_col_admin">المشرف</th>
+                    <th data-i18n="audit_col_action">العملية</th>
+                    <th data-i18n="audit_col_target">الهدف</th>
+                    <th data-i18n="audit_col_details">التفاصيل</th>
+                  </tr>
+                </thead>
+                <tbody id="auditTableBody">
+                  <tr><td colspan="5" class="empty-cell">...</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="pagination-bar">
+              <span id="auditPaginationInfo" class="muted-text">—</span>
+              <div class="pagination-btns">
+                <button type="button" id="btnAuditPrev" class="btn btn-secondary btn-sm" data-i18n="btn_prev">السابق</button>
+                <button type="button" id="btnAuditNext" class="btn btn-secondary btn-sm" data-i18n="btn_next">التالي</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 5: CONTENT MANAGER (PHASE 2 LIVE) -->
+        <section id="view-content" class="view-section hidden">
+          <div class="subtabs-bar">
+            <div class="subtabs-group" role="tablist">
+              <button type="button" class="subtab-btn active" data-content-tab="categories" data-i18n="tab_categories">أقسام البث المباشر</button>
+              <button type="button" class="subtab-btn" data-content-tab="channels" data-i18n="tab_channels">القنوات المباشرة</button>
+              <button type="button" class="subtab-btn" data-content-tab="vod" data-i18n="tab_vod">الأفلام والمسلسلات (VOD)</button>
+            </div>
+          </div>
+
+          <div class="content-tools-card">
+            <label class="toggle-inline" style="font-size:0.8rem">
+              <input type="checkbox" id="chkReplaceOnImport" checked />
+              <span data-i18n="chk_replace_import">استبدال القنوات القديمة عند الاستيراد</span>
+            </label>
+            <div class="inline-tools-row" style="margin:0">
+              <input type="file" id="importJsonFileInput" accept="application/json,.json,.m3u,.m3u8,audio/x-mpegurl" hidden />
+              <button type="button" id="btnImportJson" class="btn btn-primary btn-sm" data-i18n="btn_import_smart">استيراد JSON / M3U (تنظيف تلقائي)</button>
+              <button type="button" id="btnAutoOrganizeCatalog" class="btn btn-secondary btn-sm" data-i18n="btn_auto_organize">✨ تصنيف وترتيب تلقائي (1..2..3)</button>
+              <button type="button" id="btnBulkReplaceServer" class="btn btn-secondary btn-sm" data-i18n="btn_bulk_replace_server">🔄 استبدال خادم البث للكل</button>
+              <button type="button" id="btnExportCatalog" class="btn btn-ghost btn-sm" data-i18n="btn_export_catalog">تصدير الكتالوج JSON</button>
+            </div>
+          </div>
+          <div id="catalogCleanReport" class="clean-report-banner hidden"></div>
+
+          <!-- Sub-panel 1: Categories -->
+          <div id="contentPanel-categories" class="panel">
+            <div class="filters-bar" style="justify-content:space-between">
+              <button type="button" id="btnAddCategory" class="btn btn-primary" data-i18n="btn_add_category">+ إضافة قسم</button>
+              <button type="button" id="btnReloadCategories" class="btn btn-secondary" data-i18n="btn_refresh">تحديث</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="col_cat_name">اسم القسم</th>
+                    <th data-i18n="col_cat_order">الترتيب</th>
+                    <th data-i18n="col_cat_channels">عدد القنوات</th>
+                    <th data-i18n="col_status">الحالة</th>
+                    <th data-i18n="col_actions">إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="categoriesTableBody">
+                  <tr><td colspan="5" class="empty-cell">...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Sub-panel 2: Channels -->
+          <div id="contentPanel-channels" class="panel hidden">
+            <div class="filters-bar">
+              <input id="channelsSearchInput" type="search" class="search-input" data-i18n-placeholder="ch_search_ph" placeholder="بحث باسم القناة..." />
+              <select id="channelsCatFilter" class="select-input">
+                <option value="ALL" data-i18n="filter_all_cats">كل الأقسام</option>
+              </select>
+              <select id="channelsStatusFilter" class="select-input">
+                <option value="ALL" data-i18n="filter_all_status">كل الحالات</option>
+                <option value="VISIBLE" data-i18n="filter_visible">ظاهرة وتعمل</option>
+                <option value="HIDDEN" data-i18n="filter_hidden">مخفية</option>
+                <option value="BROKEN" data-i18n="filter_broken">معطّلة</option>
+              </select>
+              <button type="button" id="btnReloadChannels" class="btn btn-secondary" data-i18n="btn_refresh">تحديث</button>
+              <button type="button" id="btnAddChannel" class="btn btn-primary" data-i18n="btn_add_channel">+ إضافة قناة</button>
+              <button type="button" id="btnClearAllChannels" class="btn btn-danger" data-i18n="btn_clear_all_channels">🗑 حذف كل القنوات</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="col_ch_name">القناة</th>
+                    <th data-i18n="col_ch_cat">القسم</th>
+                    <th data-i18n="col_ch_sources">المصادر</th>
+                    <th data-i18n="col_status">الحالة</th>
+                    <th data-i18n="col_actions">إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="channelsTableBody">
+                  <tr><td colspan="5" class="empty-cell">...</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="pagination-bar">
+              <span id="channelsPaginationInfo" class="muted-text">—</span>
+              <div class="pagination-btns">
+                <button type="button" id="btnChannelsPrev" class="btn btn-secondary btn-sm" data-i18n="btn_prev">السابق</button>
+                <button type="button" id="btnChannelsNext" class="btn btn-secondary btn-sm" data-i18n="btn_next">التالي</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sub-panel 3: VOD Overrides -->
+          <div id="contentPanel-vod" class="panel hidden">
+            <div class="filters-bar">
+              <input id="vodSearchInput" type="search" class="search-input" data-i18n-placeholder="vod_search_ph" placeholder="بحث بالعنوان أو رقم TMDB..." />
+              <select id="vodTypeFilter" class="select-input">
+                <option value="ALL" data-i18n="filter_all_types">كل الأنواع</option>
+                <option value="movie" data-i18n="type_movie">فيلم</option>
+                <option value="tv" data-i18n="type_tv">مسلسل</option>
+              </select>
+              <button type="button" id="btnReloadVod" class="btn btn-secondary" data-i18n="btn_refresh">تحديث</button>
+              <button type="button" id="btnAddVod" class="btn btn-primary" data-i18n="btn_add_vod">+ إضافة تحكم VOD</button>
+              <button type="button" id="btnClearAllVod" class="btn btn-danger" data-i18n="btn_clear_all_vod">🗑 حذف كل الأفلام والمسلسلات</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="col_vod_title">العمل (TMDB)</th>
+                    <th data-i18n="col_vod_type">النوع</th>
+                    <th data-i18n="col_vod_sources_subs">المصادر والترجمة</th>
+                    <th data-i18n="col_status">الحالة</th>
+                    <th data-i18n="col_actions">إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="vodTableBody">
+                  <tr><td colspan="5" class="empty-cell">...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 6: ACTIVE WATCH ROOMS (PHASE 3 LIVE) -->
+        <section id="view-rooms" class="view-section hidden">
+          <div class="panel">
+            <div class="panel-header">
+              <div style="display:flex;align-items:center;gap:10px">
+                <h2 data-i18n="nav_rooms">الغرف النشطة</h2>
+                <span id="roomsCountBadge" class="count-chip">0</span>
+              </div>
+              <button type="button" id="btnReloadRooms" class="btn btn-secondary" data-i18n="btn_refresh">تحديث</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="rooms_col_room">الغرفة</th>
+                    <th data-i18n="rooms_col_host">المضيف</th>
+                    <th data-i18n="rooms_col_content">المحتوى المعروض</th>
+                    <th data-i18n="rooms_col_viewers">المشاهدون</th>
+                    <th data-i18n="rooms_col_privacy">الخصوصية</th>
+                    <th data-i18n="col_actions">إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="roomsTableBody">
+                  <tr><td colspan="6" class="empty-cell">...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 7: IN-APP NOTIFICATIONS (PHASE 3 LIVE) -->
+        <section id="view-notifications" class="view-section hidden">
+          <div class="panel">
+            <div class="filters-bar" style="justify-content:space-between">
+              <button type="button" id="btnNewNotification" class="btn btn-primary" data-i18n="btn_new_notif">+ إرسال إشعار جديد</button>
+              <button type="button" id="btnReloadNotifications" class="btn btn-secondary" data-i18n="btn_refresh">تحديث</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="notif_col_title">الإشعار</th>
+                    <th data-i18n="notif_col_type">النوع</th>
+                    <th data-i18n="notif_col_target">المستهدف</th>
+                    <th data-i18n="notif_col_reads">القراءات</th>
+                    <th data-i18n="col_status">الحالة</th>
+                    <th data-i18n="col_actions">إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="notificationsTableBody">
+                  <tr><td colspan="6" class="empty-cell">...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ==================== MODALS ==================== -->
+  <!-- Edit User Modal -->
+  <div id="editUserModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 data-i18n="modal_edit_user">تعديل بيانات المستخدم</h3>
+        <button type="button" class="icon-btn" data-close-modal="editUserModal">✕</button>
+      </div>
+      <form id="editUserForm" class="modal-body">
+        <input type="hidden" id="editUserId" />
+        <div class="field">
+          <label for="editFullName" data-i18n="field_fullname">الاسم الكامل</label>
+          <input id="editFullName" type="text" required />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="editUsername" data-i18n="field_username">اسم المستخدم</label>
+            <input id="editUsername" type="text" required dir="ltr" />
+          </div>
+          <div class="field">
+            <label for="editRole" data-i18n="col_role">الرتبة</label>
+            <select id="editRole" class="select-input">
+              <option value="USER">USER</option>
+              <option value="MODERATOR">MODERATOR</option>
+              <option value="ADMIN">ADMIN</option>
+              <option value="SUPER_ADMIN">SUPER_ADMIN</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="editEmail" data-i18n="field_email">البريد الإلكتروني</label>
+          <input id="editEmail" type="email" required dir="ltr" />
+        </div>
+        <div class="field">
+          <label for="editNewPassword" data-i18n="field_reset_pass">تعيين كلمة مرور جديدة (اختياري)</label>
+          <input id="editNewPassword" type="password" minlength="6" placeholder="••••••" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="editUserModal" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" class="btn btn-primary" data-i18n="btn_save">حفظ التعديلات</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Ban User Modal -->
+  <div id="banUserModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="banModalTitle" data-i18n="modal_ban_user">حظر المستخدم</h3>
+        <button type="button" class="icon-btn" data-close-modal="banUserModal">✕</button>
+      </div>
+      <form id="banUserForm" class="modal-body">
+        <input type="hidden" id="banUserId" />
+        <input type="hidden" id="banTargetState" />
+        <p id="banModalTargetInfo" class="helper-note"></p>
+        <div id="banReasonWrap" class="field">
+          <label for="banReasonInput" data-i18n="field_ban_reason">سبب الحظر (يظهر للمستخدم في التطبيق)</label>
+          <textarea id="banReasonInput" rows="3" placeholder="مخالفة شروط الاستخدام..."></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="banUserModal" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" id="btnBanConfirm" class="btn btn-danger" data-i18n="btn_confirm">تأكيد</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Delete User Modal -->
+  <div id="deleteUserModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 data-i18n="modal_delete_user">حذف الحساب نهائياً</h3>
+        <button type="button" class="icon-btn" data-close-modal="deleteUserModal">✕</button>
+      </div>
+      <form id="deleteUserForm" class="modal-body">
+        <input type="hidden" id="deleteUserId" />
+        <p id="deleteModalTargetInfo" class="helper-note"></p>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="deleteUserModal" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" class="btn btn-danger" data-i18n="btn_delete_confirm">حذف نهائي</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Category Modal (Phase 2) -->
+  <div id="categoryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="catModalTitle" data-i18n="modal_cat_add">إضافة قسم بث مباشر</h3>
+        <button type="button" class="icon-btn" data-close-modal="categoryModal">✕</button>
+      </div>
+      <form id="categoryForm" class="modal-body">
+        <input type="hidden" id="catEditId" />
+        <div class="field">
+          <label for="catNameInput" data-i18n="field_cat_name">اسم القسم</label>
+          <input id="catNameInput" type="text" required placeholder="beIN SPORTS" />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="catIconInput" data-i18n="field_icon_url">رابط الأيقونة (اختياري)</label>
+            <input id="catIconInput" type="url" dir="ltr" placeholder="https://..." />
+          </div>
+          <div class="field">
+            <label for="catOrderInput" data-i18n="field_sort_order">رقم الترتيب</label>
+            <input id="catOrderInput" type="number" value="0" dir="ltr" class="mono-input" />
+          </div>
+        </div>
+        <label class="toggle-inline" style="margin-bottom:8px">
+          <input type="checkbox" id="catHiddenInput" />
+          <span data-i18n="field_hide_item">إخفاء من التطبيق</span>
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="categoryModal" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" class="btn btn-primary" data-i18n="btn_save">حفظ التعديلات</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Channel Modal (Phase 2) -->
+  <div id="channelModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="chModalTitle" data-i18n="modal_ch_add">إضافة قناة مباشرة</h3>
+        <button type="button" class="icon-btn" data-close-modal="channelModal">✕</button>
+      </div>
+      <form id="channelForm" class="modal-body">
+        <input type="hidden" id="chEditId" />
+        <div class="field-row">
+          <div class="field">
+            <label for="chNameInput" data-i18n="field_ch_name">اسم القناة</label>
+            <input id="chNameInput" type="text" required placeholder="beIN SPORTS 1 FHD" />
+          </div>
+          <div class="field">
+            <label for="chCategoryId" data-i18n="col_ch_cat">القسم</label>
+            <select id="chCategoryId" class="select-input" required></select>
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="chLogoInput" data-i18n="field_ch_logo">رابط شعار القناة (اختياري)</label>
+            <input id="chLogoInput" type="url" dir="ltr" placeholder="https://.../logo.png" />
+          </div>
+          <div class="field">
+            <label for="chOrderInput" data-i18n="field_sort_order">رقم الترتيب</label>
+            <input id="chOrderInput" type="number" value="0" dir="ltr" class="mono-input" />
+          </div>
+        </div>
+        <div class="field">
+          <label data-i18n="field_ch_sources">روابط ومصادر البث</label>
+          <div id="chSourcesList" class="dynamic-rows"></div>
+          <button type="button" id="btnAddChSource" class="btn btn-secondary btn-sm" data-i18n="btn_add_source">+ إضافة مصدر بث</button>
+        </div>
+        <div class="field-row">
+          <label class="toggle-inline">
+            <input type="checkbox" id="chHiddenInput" />
+            <span data-i18n="field_hide_item">إخفاء من التطبيق</span>
+          </label>
+          <label class="toggle-inline">
+            <input type="checkbox" id="chBrokenInput" />
+            <span data-i18n="field_mark_broken">وسم القناة كمعطّلة</span>
+          </label>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="channelModal" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" class="btn btn-primary" data-i18n="btn_save">حفظ التعديلات</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- VOD Override Modal (Phase 2) -->
+  <div id="vodModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="vodModalTitle" data-i18n="modal_vod_add">إضافة تحكم فيلم/مسلسل (VOD)</h3>
+        <button type="button" class="icon-btn" data-close-modal="vodModal">✕</button>
+      </div>
+      <form id="vodForm" class="modal-body">
+        <div class="field-row">
+          <div class="field">
+            <label for="vodTmdbIdInput" data-i18n="field_tmdb_id">رقم TMDB ID</label>
+            <input id="vodTmdbIdInput" type="text" required dir="ltr" class="mono-input" placeholder="550" />
+          </div>
+          <div class="field">
+            <label for="vodTypeInput" data-i18n="col_vod_type">النوع</label>
+            <select id="vodTypeInput" class="select-input">
+              <option value="movie" data-i18n="type_movie">فيلم</option>
+              <option value="tv" data-i18n="type_tv">مسلسل</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="vodTitleInput" data-i18n="field_vod_title">اسم الفيلم أو المسلسل</label>
+          <input id="vodTitleInput" type="text" required placeholder="Fight Club" />
+        </div>
+        <label class="toggle-inline" style="margin-bottom:14px">
+          <input type="checkbox" id="vodHiddenInput" />
+          <span data-i18n="field_vod_hide">إخفاء هذا الفيلم/المسلسل بالكامل من التطبيق</span>
+        </label>
+        <div class="field">
+          <label data-i18n="field_vod_streams">سيرفرات بث مخصصة (تظهر بأولوية قصوى)</label>
+          <div id="vodStreamsList" class="dynamic-rows"></div>
+          <button type="button" id="btnAddVodStream" class="btn btn-secondary btn-sm" data-i18n="btn_add_source">+ إضافة مصدر بث</button>
+        </div>
+        <div class="field">
+          <label data-i18n="field_vod_subtitles">ملفات الترجمة المخصّصة (Subtitles — SRT / VTT)</label>
+          <div id="vodSubtitlesList" class="dynamic-rows"></div>
+          <button type="button" id="btnAddVodSubtitle" class="btn btn-secondary btn-sm" data-i18n="btn_add_subtitle">+ إضافة ترجمة</button>
+        </div>
+        <div class="field">
+          <label for="vodNoteInput" data-i18n="field_vod_note">ملاحظة إدارية (اختياري)</label>
+          <input id="vodNoteInput" type="text" placeholder="" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="vodModal" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" class="btn btn-primary" data-i18n="btn_save">حفظ التعديلات</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Force Close Room Modal (Phase 3) -->
+  <div id="closeRoomModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 data-i18n="modal_close_room">إغلاق الغرفة إجبارياً</h3>
+        <button type="button" class="icon-btn" data-close-modal="closeRoomModal">✕</button>
+      </div>
+      <form id="closeRoomForm" class="modal-body">
+        <input type="hidden" id="closeRoomCode" />
+        <p id="closeRoomTargetInfo" class="helper-note"></p>
+        <div class="field">
+          <label for="closeRoomReasonInput" data-i18n="field_close_reason">سبب الإغلاق (يظهر لجميع المشاركين فوراً)</label>
+          <textarea id="closeRoomReasonInput" rows="3" placeholder="تم إغلاق الغرفة من قِبل الإدارة..."></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="closeRoomModal" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" class="btn btn-danger" data-i18n="btn_force_close">إغلاق إجباري</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- User Details Modal (v3.3) -->
+  <div id="userDetailsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 data-i18n="modal_user_details">تفاصيل المستخدم</h3>
+        <button type="button" class="icon-btn" data-close-modal="userDetailsModal">✕</button>
+      </div>
+      <div id="userDetailsBody" class="modal-body">
+        <div class="empty-state">...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Live Room Control Modal (v3.3 — Zero-KV RoomHubDO) -->
+  <div id="roomControlModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="roomControlTitle" data-i18n="modal_room_control">التحكم الحي في الغرفة</h3>
+        <button type="button" class="icon-btn" data-close-modal="roomControlModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="roomControlCode" />
+        <div class="inline-tools-row" style="justify-content:space-between">
+          <span id="roomControlSubtitle" class="muted-text mono">—</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" id="btnRoomMuteAll" class="btn btn-secondary btn-sm" data-i18n="btn_mute_all">كتم الصوت للجميع</button>
+            <button type="button" id="btnRoomControlRefresh" class="btn btn-ghost btn-sm" data-i18n="btn_refresh">تحديث</button>
+          </div>
+        </div>
+
+        <form id="roomBroadcastForm" class="field" style="margin-top:10px">
+          <label for="roomBroadcastInput" data-i18n="room_broadcast_title">رسالة نظام من الإدارة (Broadcast)</label>
+          <div class="input-row">
+            <input id="roomBroadcastInput" type="text" maxlength="500" data-i18n-placeholder="room_broadcast_ph" placeholder="اكتب رسالة تنبيه تظهر فوراً في دردشة الغرفة..." />
+            <button type="submit" class="btn btn-primary btn-sm" data-i18n="btn_send_broadcast">إرسال للغرفة</button>
+          </div>
+        </form>
+
+        <div class="field" style="margin-top:14px">
+          <label data-i18n="room_participants_title">الحاضرون في الغرفة</label>
+          <div id="roomParticipantsList" class="list-stack">
+            <div class="empty-state">...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Send Notification Modal (Phase 3 + v3.3 Templates & Live Mobile Preview) -->
+  <div id="notificationModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 data-i18n="modal_notif_title">إرسال إشعار داخل التطبيق</h3>
+        <button type="button" class="icon-btn" data-close-modal="notificationModal">✕</button>
+      </div>
+      <form id="notificationForm" class="modal-body">
+        <!-- Reusable Templates -->
+        <div class="field" style="margin-bottom:8px">
+          <label data-i18n="notif_templates_label">قوالب جاهزة بضغطة زر:</label>
+          <div class="template-chips">
+            <button type="button" class="btn btn-secondary btn-sm" data-notif-tpl="update" data-i18n="tpl_update">🚀 تحديث جديد</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-notif-tpl="match" data-i18n="tpl_match">⚽ مباراة مباشرة</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-notif-tpl="maint" data-i18n="tpl_maint">🛠 تنبيه صيانة</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-notif-tpl="welcome" data-i18n="tpl_welcome">👑 ترحيب</button>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <label for="notifTitleInput" data-i18n="field_notif_title">عنوان الإشعار</label>
+            <input id="notifTitleInput" type="text" required maxlength="140" />
+          </div>
+          <div class="field">
+            <label for="notifTypeInput" data-i18n="field_notif_type">نوع التنبيه</label>
+            <select id="notifTypeInput" class="select-input">
+              <option value="INFO">INFO</option>
+              <option value="PROMO">PROMO</option>
+              <option value="WARNING">WARNING</option>
+              <option value="URGENT">URGENT</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="notifBodyInput" data-i18n="field_notif_body">نص الرسالة</label>
+          <textarea id="notifBodyInput" rows="3" required maxlength="800"></textarea>
+        </div>
+        <details class="advanced-box" style="margin-bottom:14px">
+          <summary>🌐 English &amp; Français Translations (Optional)</summary>
+          <div class="field">
+            <label for="notifTitleEn">Title (English)</label>
+            <input id="notifTitleEn" type="text" dir="ltr" maxlength="140" />
+          </div>
+          <div class="field">
+            <label for="notifBodyEn">Message Body (English)</label>
+            <textarea id="notifBodyEn" rows="2" dir="ltr" maxlength="800"></textarea>
+          </div>
+          <div class="field">
+            <label for="notifTitleFr">Titre (Français)</label>
+            <input id="notifTitleFr" type="text" dir="ltr" maxlength="140" />
+          </div>
+          <div class="field">
+            <label for="notifBodyFr">Message (Français)</label>
+            <textarea id="notifBodyFr" rows="2" dir="ltr" maxlength="800"></textarea>
+          </div>
+        </details>
+
+        <!-- Live Mobile Phone Preview -->
+        <div class="phone-preview-shell">
+          <div class="phone-preview-topbar">
+            <span class="muted-text" style="font-size:0.78rem;font-weight:700" data-i18n="notif_preview_title">معاينة حية على الهاتف</span>
+            <div class="lang-switcher compact" role="group" aria-label="Preview Language">
+              <button type="button" class="btn btn-ghost btn-sm active" data-preview-lang="ar">AR</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-preview-lang="en">EN</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-preview-lang="fr">FR</button>
+            </div>
+          </div>
+          <div id="notifPhoneCard" class="phone-notif-card type-INFO" dir="rtl">
+            <div class="phone-notif-head">
+              <img class="brand-logo-img" style="width:26px;height:26px" src="https://reyzo-api.reyzo-app.workers.dev/assets/reyzo-logo.png" alt="REYZO" />
+              <div style="flex:1">
+                <div id="previewNotifTitle" class="phone-notif-title">REYZO</div>
+              </div>
+              <span id="previewNotifType" class="role-badge badge-info">INFO</span>
+            </div>
+            <div id="previewNotifBody" class="phone-notif-body">...</div>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="notifTargetInput" data-i18n="field_notif_target">المستهدف (اتركه فارغاً للجميع، أو اكتب @username أو الإيميل)</label>
+          <input id="notifTargetInput" type="text" dir="ltr" placeholder="@username or email (optional)" />
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="notifUrlInput" data-i18n="field_notif_url">رابط إجراء عند النقر (اختياري)</label>
+            <input id="notifUrlInput" type="url" dir="ltr" placeholder="https://..." />
+          </div>
+          <div class="field">
+            <label for="notifExpiresInput" data-i18n="field_notif_expires">مدة الصلاحية بالساعات (0 = دائم)</label>
+            <input id="notifExpiresInput" type="number" min="0" value="0" dir="ltr" class="mono-input" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="notificationModal" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" class="btn btn-primary" data-i18n="btn_send_notif">إرسال الإشعار الآن</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: BULK STREAM SERVER REPLACEMENT -->
+  <div id="bulkServerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 data-i18n="modal_bulk_server_title">استبدال خادم البث لكل القنوات</h3>
+        <button type="button" class="icon-btn" data-close-modal="bulkServerModal">✕</button>
+      </div>
+      <form id="bulkServerForm" class="modal-body">
+        <p class="helper-note" data-i18n="bulk_server_desc">
+          إذا توقف خادم البث الحالي أو غيّرت اشتراك Xtream، استبدل الرابط القديم بالجديد دفعة واحدة لكل القنوات.
+        </p>
+        <div class="field">
+          <label data-i18n="bulk_detected_hosts_label">الخوادم المكتشفة حالياً:</label>
+          <div id="bulkDetectedHosts" class="muted-text mono mono-ltr" dir="ltr" style="padding:8px 10px;background:var(--bg-input);border-radius:8px;border:1px solid var(--border-subtle);overflow-wrap:anywhere">—</div>
+        </div>
+        <div class="field">
+          <label for="bulkOldPrefixInput" data-i18n="bulk_old_prefix_label">الخادم / البادئة القديمة (مثال: http://old-host:8080)</label>
+          <input id="bulkOldPrefixInput" type="text" dir="ltr" class="mono-input" required placeholder="http://alfaiptv.live:8080" />
+        </div>
+        <div class="field">
+          <label for="bulkNewPrefixInput" data-i18n="bulk_new_prefix_label">الخادم / البادئة الجديدة (مثال: http://new-host:8080)</label>
+          <input id="bulkNewPrefixInput" type="url" dir="ltr" class="mono-input" required placeholder="http://new-server.com:8080" />
+        </div>
+        <label class="toggle-inline" style="margin-bottom:10px">
+          <input type="checkbox" id="bulkResetBrokenInput" checked />
+          <span data-i18n="bulk_reset_broken_label">إعادة تفعيل القنوات الموسومة كمعطّلة تلقائياً</span>
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="bulkServerModal" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" class="btn btn-primary" data-i18n="btn_apply_bulk_swap">تطبيق الاستبدال على كل القنوات</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRM BULK CLEAR (CHANNELS OR VOD) -->
+  <div id="confirmBulkClearModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="bulkClearModalTitle" data-i18n="modal_clear_all_channels_title">حذف جميع القنوات دفعة واحدة</h3>
+        <button type="button" class="icon-btn" data-close-modal="confirmBulkClearModal">✕</button>
+      </div>
+      <form id="confirmBulkClearForm" class="modal-body">
+        <input type="hidden" id="bulkClearTargetType" value="channels" />
+        <p id="bulkClearModalDesc" class="helper-note" style="color:#fca5a5"></p>
+        <label id="bulkClearIncludeCatsWrap" class="toggle-inline" style="margin-bottom:14px">
+          <input type="checkbox" id="bulkClearIncludeCatsInput" />
+          <span data-i18n="chk_clear_include_cats">حذف جميع الأقسام أيضاً (Live Categories)</span>
+        </label>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close-modal="confirmBulkClearModal" data-i18n="btn_cancel">إلغاء</button>
+          <button type="submit" id="btnConfirmBulkClear" class="btn btn-danger" data-i18n="btn_confirm_clear_all">نعم، احذف الكل الآن</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

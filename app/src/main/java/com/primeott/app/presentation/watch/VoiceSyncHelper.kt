@@ -9,18 +9,24 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
+data class VoiceChunkPacket(
+    val senderId: String,
+    val timestamp: Long,
+    val pcmBytes: ByteArray
+)
+
 /**
  * VoiceSyncHelper - مزامنة الصوت السحابي واللحظي لغرف Watch Together
  */
 object VoiceSyncHelper {
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(5, TimeUnit.SECONDS)
-        .writeTimeout(5, TimeUnit.SECONDS)
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(4, TimeUnit.SECONDS)
+        .writeTimeout(4, TimeUnit.SECONDS)
         .build()
 
-    var baseUrl: String = "https://prime-ott-panel.prime-ott-stream.workers.dev"
+    var baseUrl: String = com.primeott.app.core.AppConfig.REYZO_API_URL
 
     fun pushAudioChunk(
         roomId: String,
@@ -57,8 +63,8 @@ object VoiceSyncHelper {
         excludeUserId: String,
         sinceTs: Long,
         mutedUserIds: Set<String> = emptySet()
-    ): List<Pair<String, ByteArray>> {
-        val list = mutableListOf<Pair<String, ByteArray>>()
+    ): List<VoiceChunkPacket> {
+        val list = mutableListOf<VoiceChunkPacket>()
         try {
             val url = "$baseUrl/voice/pull?roomId=$roomId&since=$sinceTs"
             val req = Request.Builder().url(url).get().build()
@@ -69,11 +75,12 @@ object VoiceSyncHelper {
                 for (i in 0 until arr.length()) {
                     val item = arr.getJSONObject(i)
                     val senderId = item.optString("userId")
+                    val ts = item.optLong("ts", 0L)
                     if (senderId.isNotEmpty() && senderId != excludeUserId && !mutedUserIds.contains(senderId)) {
                         val b64 = item.optString("audio")
                         if (b64.isNotEmpty()) {
                             val bytes = Base64.decode(b64, Base64.NO_WRAP)
-                            list.add(senderId to bytes)
+                            list.add(VoiceChunkPacket(senderId, ts, bytes))
                         }
                     }
                 }

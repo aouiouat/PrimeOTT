@@ -1,5 +1,28 @@
-# Project exclude paths
-/.gradle/
+# Gradle / build outputs
+.gradle/
+build/
 /app/build/
-/app/build/intermediates/javac/debug/compileDebugJavaWithJavac/classes/
-/build/
+/app/release/
+/app/debug/
+*.apk
+*.aab
+*.dm
+
+# Local machine config (SDK path, secrets)
+local.properties
+secrets.properties
+*.jks
+*.keystore
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Cloudflare Wrangler local cache
+.wrangler/
+node_modules/
+.dev.vars
