@@ -557,7 +557,7 @@ class LiveTvFragment : Fragment() {
         )
     }
 
-    private fun updateNowPlayingTelemetry(serverName: String) {
+    private fun updateNowPlayingTelemetry(@Suppress("UNUSED_PARAMETER") serverName: String = "") {
         val b = _binding ?: return
         val detectedQuality = livePlayerEngine?.getCurrentQualityBadge().orEmpty().trim()
         val fallbackChannelQuality = if (detectedQuality.isEmpty()) {
@@ -569,23 +569,27 @@ class LiveTvFragment : Fragment() {
 
         b.tvNowPlayingSub.text = "LIVE"
         if (realQuality.isNotEmpty()) {
-            b.tvNowPlayingQualityPill.visibility = View.VISIBLE
-            b.tvNowPlayingQualityPill.text = realQuality
             val qualityColor = when (realQuality) {
                 "4K" -> Color.parseColor("#FBBF24")
                 "FHD" -> Color.parseColor("#FF525D")
                 "HD" -> Color.parseColor("#F8FAFC")
                 else -> Color.parseColor("#CBD5E1")
             }
+            b.tvNowPlayingQualityPill.visibility = View.VISIBLE
+            b.tvNowPlayingQualityPill.text = realQuality
             b.tvNowPlayingQualityPill.setTextColor(qualityColor)
+
+            b.tvStripQualityText.visibility = View.VISIBLE
+            b.tvStripQualityText.text = realQuality
+            b.tvStripQualityText.setTextColor(qualityColor)
+
             b.tvLiveStreamTelemetry.text = "● LIVE  •  $realQuality"
             b.btnInlineQualityBadge.text = realQuality
-            b.btnStripServerQuality.text = "$realQuality ▾"
         } else {
             b.tvNowPlayingQualityPill.visibility = View.GONE
+            b.tvStripQualityText.visibility = View.GONE
             b.tvLiveStreamTelemetry.text = "● LIVE"
             b.btnInlineQualityBadge.text = "AUTO"
-            b.btnStripServerQuality.text = "⚙"
         }
     }
 
@@ -1252,8 +1256,16 @@ class LiveTvFragment : Fragment() {
 
             val currentServer = currentSources.getOrNull(currentSourceIndex)
             val isAutoSelected = (activeKey == "AUTO")
+            val activeQualityNow = livePlayerEngine?.getCurrentQualityBadge().orEmpty()
+            val autoText = if (isAutoSelected && activeQualityNow.isNotEmpty()) {
+                "✓  Auto ($activeQualityNow)"
+            } else if (isAutoSelected) {
+                "✓  Auto"
+            } else {
+                "Auto"
+            }
             val btnAuto = TextView(ctx).apply {
-                text = if (isAutoSelected) "✓  Auto" else "Auto"
+                text = autoText
                 setTextColor(if (isAutoSelected) Color.WHITE else Color.parseColor("#CBD5E1"))
                 textSize = 13.5f
                 setTypeface(typeface, if (isAutoSelected) Typeface.BOLD else Typeface.NORMAL)
@@ -1266,6 +1278,7 @@ class LiveTvFragment : Fragment() {
                 ).apply { bottomMargin = dp(8) }
                 setOnClickListener {
                     livePlayerEngine?.selectQualityForCurrentServer("AUTO")
+                    updateNowPlayingTelemetry()
                     dialog.dismiss()
                 }
             }
@@ -1288,49 +1301,16 @@ class LiveTvFragment : Fragment() {
                         ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { bottomMargin = dp(8) }
                     setOnClickListener {
-                        livePlayerEngine?.selectQualityForCurrentServer(qKey, customQualityUrl = qOpt.url)
-                        binding.btnInlineQualityBadge.text = qOpt.label
-                        binding.btnStripServerQuality.text = "${qOpt.label} ▾"
+                        livePlayerEngine?.selectQualityForCurrentServer(
+                            qualityKey = qKey,
+                            customQualityUrl = qOpt.url,
+                            qualityLabel = qOpt.label
+                        )
+                        updateNowPlayingTelemetry()
                         dialog.dismiss()
                     }
                 }
                 rightQualitiesCol.addView(btnQ)
-            }
-
-            val isSwForced = livePlayerEngine?.isSoftwareDecoderForced() == true
-            val decoderHeader = TextView(ctx).apply {
-                text = "Video Decoder"
-                setTextColor(Color.parseColor("#94A3B8"))
-                textSize = 11.5f
-                setTypeface(typeface, Typeface.BOLD)
-                setPadding(dp(4), dp(8), dp(4), dp(6))
-            }
-            rightQualitiesCol.addView(decoderHeader)
-
-            listOf(
-                Pair(false, "HW+ Auto (Recommended)"),
-                Pair(true, "SW FFmpeg (Anti-Freeze)")
-            ).forEach { (swMode, decLabel) ->
-                val isSel = (isSwForced == swMode)
-                val btnDec = TextView(ctx).apply {
-                    text = if (isSel) "✓  $decLabel" else decLabel
-                    setTextColor(if (isSel) Color.WHITE else Color.parseColor("#CBD5E1"))
-                    textSize = 12.5f
-                    setTypeface(typeface, if (isSel) Typeface.BOLD else Typeface.NORMAL)
-                    background = makeReeznPillBg(isSel)
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(12), dp(11), dp(12), dp(11))
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = dp(8) }
-                    setOnClickListener {
-                        livePlayerEngine?.setSoftwareDecoderEnabled(swMode)
-                        renderColumns()
-                        dialog.dismiss()
-                    }
-                }
-                rightQualitiesCol.addView(btnDec)
             }
         }
 

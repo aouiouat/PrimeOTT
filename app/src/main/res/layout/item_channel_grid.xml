@@ -8,7 +8,7 @@
     android:background="@drawable/live_bg_channel_card"
     android:clickable="true"
     android:focusable="true"
-    android:minHeight="68dp"
+    android:minHeight="72dp"
     android:paddingHorizontal="9dp"
     android:paddingVertical="10dp">
 
@@ -19,23 +19,23 @@
         android:gravity="center"
         android:orientation="vertical">
 
-        <!-- إطار شعار مصغّر يظهر فقط إذا كان للشناة شعار حقيقي في البانل -->
+        <!-- دائرة شعار القناة من البانل فقط (دائرية 100% دائماً وتختفي عند عدم وجود شعار) -->
         <FrameLayout
             android:id="@+id/flGridLogoContainer"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
             android:layout_marginTop="4dp"
             android:layout_marginBottom="6dp"
-            android:background="@drawable/live_bg_logo_frame"
+            android:background="@drawable/live_bg_logo_circle"
             android:clipToOutline="true"
-            android:padding="4dp"
+            android:padding="2dp"
             android:visibility="gone">
 
             <ImageView
                 android:id="@+id/ivGridLogo"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:scaleType="fitCenter" />
+                android:scaleType="centerCrop" />
         </FrameLayout>
 
         <TextView
@@ -72,12 +72,12 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="top|start"
-        android:background="@drawable/wt_bg_live_pill_green"
+        android:background="@drawable/live_bg_live_pill_on_red"
         android:fontFamily="@font/product_sans_bold"
-        android:paddingHorizontal="5dp"
+        android:paddingHorizontal="6dp"
         android:paddingVertical="1.5dp"
         android:text="● LIVE"
-        android:textColor="#10B981"
+        android:textColor="#34D399"
         android:textSize="7.5sp"
         android:visibility="gone" />
 
@@ -88,5 +88,5 @@
         android:layout_gravity="top|end"
         android:padding="4dp"
         android:src="@drawable/ic_heart_outline"
-        app:tint="#8E98AB" />
+        app:tint="#9AA4B5" />
 </FrameLayout>

@@ -601,6 +601,22 @@
 
 ---
 
+## REYZO v3.4.2 (`versionCode = 41`) — Capsule Pill Live Cards, Circular Panel Logos, Smart Connection-Aware Auto Quality & Custom Vector Controls COMPLETED ✅
+- **Date:** 2026-12-26
+- **Branch:** `cleanup/restructure`
+- **APK Release:** `https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/download/v3.4.2/REYZO-v3.4.2.apk` (موقّع رسمياً بالمفتاح الأصلي عبر GitHub Actions `SHA-1: 7E:A8:94:...`)
+- [x] **1. بطاقات كبسولية دائرية فاخرة للباقات والقنوات مع تباين زجاجي واضح (`live_bg_cat_rail_normal.xml`, `live_bg_cat_rail_active.xml`, `item_category.xml`, `item_channel.xml`, `item_channel_grid.xml`, `LiveTvAdapters.kt`):**
+  - تحويل كل بطاقات الباقات والقنوات إلى شكل كبسولة دائرية كاملة (`999dp`): زجاج داكن مصقول بإطار واضح (`#30FFFFFF`) للبطاقات العادية لتبرز القنوات بوضوح تام فوق الخلفية السوداء، وكبسولة قرمزية مشعة (`#EB0B17 -> #B5060F`) مع نص أبيض واضح عند الاختيار أو التشغيل.
+  - تحويل جميع شعارات البانل (الباقات، القنوات، وبطاقة القناة المشغّلة) إلى دوائر مثالية تلقائياً عبر `Glide.circleCrop()` وإطار دائري (`live_bg_logo_circle.xml`) حتى لو كانت الصورة الأصلية مربعة أو مستطيلة، مع إخفائها تماماً عند غياب الشعار في البانل.
+- [x] **2. اختيار جودة `Auto` ذكي حسب سرعة الإنترنت + إظهار الجودة الحقيقية أسفل المشغّل (`LiveTvPlayerEngine.kt`, `LiveTvFragment.kt`):**
+  - إضافة تقدير سرعة الاتصال (`ConnectivityManager` + نوع الشبكة) لاختيار الجودة الأنسب تلقائياً من جودات البانل المتعددة (`4K / FHD / HD / SD / LOW`) في وضع `Auto`، مع خفض تلقائي ذكي للجودة عند التقطيع المستمر (> 5 ثوانٍ) أو الفشل.
+  - قراءة وإظهار جودة القناة الحقيقية فوراً بجانب شارة `● LIVE` أسفل المشغّل ومن مسارات `IMedia.VideoTrack` و`currentVideoTrack` وجدول جودات البانل، مع إظهار الجودة المختارة داخل `Auto (FHD)` في نافذة الجودات.
+- [x] **3. أيقونات Vector مخصّصة للجودة وإعادة التحميل + إزالة خيار `Video Decoder` اليدوي (`ic_live_quality.xml`, `ic_live_reload.xml`, `fragment_live_tv.xml`, `LiveTvFragment.kt`):**
+  - استبدال إيموجي الإعدادات `⚙` ورمز `↻` بأيقونات Vector نظيفة مخصّصة (`ic_live_quality` + شارة الجودة الفعلية، و`ic_live_reload`).
+  - إزالة قسم `Video Decoder` اليدوي من واجهة المستخدم مع الإبقاء على التحويل الهجين الذكي التلقائي (`HW -> SW`) في الخلفية ليعمل بسلاسة على جميع الأجهزة.
+
+---
+
 ## Automated Official-Key APK Signing & Release CI/CD (GitHub Actions) COMPLETED ✅
 - **Workflow File:** `.github/workflows/release-apk.yml` (**Build & Publish Signed REYZO APK**)
 - **Verified Original Keystore SHA-1 Gate:** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73` (الـ workflow يتحقق تلقائياً عبر `apksigner` ويفشل فوراً إذا لم تطابق البصمة المفتاح الأصلي).

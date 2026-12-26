@@ -5,44 +5,42 @@
     android:layout_width="match_parent"
     android:layout_height="46dp"
     android:layout_marginHorizontal="4dp"
-    android:layout_marginVertical="2.5dp"
+    android:layout_marginVertical="3dp"
     android:background="@drawable/live_bg_cat_rail_normal"
     android:clickable="true"
     android:focusable="true"
     android:gravity="center_vertical"
     android:layoutDirection="ltr"
     android:orientation="horizontal"
-    android:paddingStart="6dp"
-    android:paddingEnd="4dp">
+    android:paddingStart="9dp"
+    android:paddingEnd="7dp">
 
-    <!-- مؤشر قرمزي للقناة قيد التشغيل -->
+    <!-- محتفظ به مخفياً لتوافق Binding؛ التمييز الآن عبر الكبسولة الحمراء الكاملة مثل التصميم المعتمد -->
     <View
         android:id="@+id/viewPlayingBar"
-        android:layout_width="2.5dp"
-        android:layout_height="20dp"
-        android:layout_marginEnd="6dp"
-        android:background="@drawable/live_bg_cat_pill_active"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
         android:visibility="gone" />
 
-    <!-- إطار مصغّر لشعار القناة من البانل فقط (يختفي تماماً عند عدم وجود شعار في البانل) -->
+    <!-- دائرة شعار القناة من البانل فقط (دائرية 100% دائماً حتى لو كانت الصورة مربعة؛ وتختفي عند عدم وجود شعار) -->
     <FrameLayout
         android:id="@+id/flChannelLogoContainer"
-        android:layout_width="26dp"
-        android:layout_height="26dp"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
         android:layout_marginEnd="8dp"
-        android:background="@drawable/live_bg_logo_frame"
+        android:background="@drawable/live_bg_logo_circle"
         android:clipToOutline="true"
-        android:padding="3dp"
+        android:padding="1.5dp"
         android:visibility="gone">
 
         <ImageView
             android:id="@+id/ivChannelLogo"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:scaleType="fitCenter" />
+            android:scaleType="centerCrop" />
     </FrameLayout>
 
-    <!-- اسم القناة بخط أصغر ومتناسق مع حركة Marquee تلقائية للأسماء الطويلة -->
+    <!-- اسم القناة بخط أنيق مع حركة Marquee تلقائية للأسماء الطويلة -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
@@ -77,16 +75,16 @@
             android:visibility="gone" />
     </LinearLayout>
 
-    <!-- شارة LIVE زمردية متناسقة مع Watch Together 3.3.7 عند التشغيل -->
+    <!-- شارة LIVE عالية التباين فوق الكبسولة الحمراء عند التشغيل -->
     <LinearLayout
         android:id="@+id/badgeLiveNow"
         android:layout_width="wrap_content"
-        android:layout_height="18dp"
-        android:layout_marginStart="4dp"
-        android:layout_marginEnd="2dp"
-        android:background="@drawable/wt_bg_live_pill_green"
+        android:layout_height="19dp"
+        android:layout_marginStart="5dp"
+        android:layout_marginEnd="3dp"
+        android:background="@drawable/live_bg_live_pill_on_red"
         android:gravity="center"
-        android:paddingHorizontal="6dp"
+        android:paddingHorizontal="7dp"
         android:visibility="gone">
 
         <TextView
@@ -94,11 +92,11 @@
             android:layout_height="wrap_content"
             android:fontFamily="@font/product_sans_bold"
             android:text="● LIVE"
-            android:textColor="#10B981"
+            android:textColor="#34D399"
             android:textSize="8sp" />
     </LinearLayout>
 
-    <!-- زر المفضلة المصغّر -->
+    <!-- زر المفضلة -->
     <ImageView
         android:id="@+id/btnChannelFavorite"
         android:layout_width="30dp"
@@ -107,5 +105,5 @@
         android:focusable="true"
         android:padding="7dp"
         android:src="@drawable/ic_heart_outline"
-        app:tint="#8E98AB" />
+        app:tint="#9AA4B5" />
 </LinearLayout>

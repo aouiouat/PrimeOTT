@@ -29,14 +29,15 @@ internal fun detectChannelQualityHint(ch: Channel): String {
         upper.contains("4K") || upper.contains("UHD") || upper.contains("2160") -> "4K"
         upper.contains("FHD") || upper.contains("1080") -> "FHD"
         upper.contains("HD") || upper.contains("720") -> "HD"
-        upper.contains("SD") || upper.contains("LOW") -> "SD"
+        upper.contains("SD") || upper.contains("480") -> "SD"
+        upper.contains("LOW") || upper.contains("360") -> "LOW"
         else -> ""
     }
 }
 
 /**
- * تحميل شعار الباقة أو القناة من لوحة التحكم فقط:
- * - إذا وُجد رابط شعار صحيح في البانل يُعرض بحجم أنيق و fitCenter.
+ * تحميل شعار الباقة أو القناة من لوحة التحكم فقط مع قصّه تلقائياً إلى دائرة كاملة (.circleCrop()):
+ * - حتى لو كانت الصورة مربعة أو مستطيلة في البانل تظهر دائرية متناسقة 100%.
  * - إذا لم يوجد شعار في البانل أو فشل تحميله، يُخفى إطار الشعار بالكامل (View.GONE) بدون أي أيقونة افتراضية.
  */
 internal fun loadPanelLogoOrHide(container: View, imageView: ImageView, rawUrl: String?) {
@@ -53,7 +54,7 @@ internal fun loadPanelLogoOrHide(container: View, imageView: ImageView, rawUrl: 
     Glide.with(ctx)
         .load(cleanUrl)
         .diskCacheStrategy(DiskCacheStrategy.ALL)
-        .fitCenter()
+        .circleCrop()
         .listener(object : RequestListener<Drawable> {
             override fun onLoadFailed(
                 e: GlideException?,
@@ -120,7 +121,7 @@ class CategoriesAdapter(
         com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
             view = binding.root,
             scaleOnFocus = 1.03f,
-            cornerRadiusDp = 10f,
+            cornerRadiusDp = 22f,
             makeFocusable = true
         )
         return VH(binding)
@@ -146,16 +147,15 @@ class CategoriesAdapter(
 
         loadPanelLogoOrHide(b.flCategoryLogoContainer, b.ivCategoryIcon, item.iconUrl)
 
+        b.viewCategoryAccentBar.visibility = View.GONE
         if (isSelected) {
             b.categoryRoot.setBackgroundResource(R.drawable.live_bg_cat_rail_active)
-            b.viewCategoryAccentBar.visibility = View.VISIBLE
-            b.tvCategoryName.setTextColor(Color.parseColor("#FF424E"))
-            b.tvCategoryCount.setTextColor(Color.parseColor("#FCA5A5"))
+            b.tvCategoryName.setTextColor(Color.WHITE)
+            b.tvCategoryCount.setTextColor(Color.parseColor("#FFE4E7"))
         } else {
             b.categoryRoot.setBackgroundResource(R.drawable.live_bg_cat_rail_normal)
-            b.viewCategoryAccentBar.visibility = View.INVISIBLE
-            b.tvCategoryName.setTextColor(Color.parseColor("#E8EDF5"))
-            b.tvCategoryCount.setTextColor(Color.parseColor("#6B7280"))
+            b.tvCategoryName.setTextColor(Color.parseColor("#E6ECF5"))
+            b.tvCategoryCount.setTextColor(Color.parseColor("#8B95A8"))
         }
 
         b.root.setOnClickListener {
@@ -224,7 +224,7 @@ class ChannelsAdapter(
             com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
                 view = b.root,
                 scaleOnFocus = 1.03f,
-                cornerRadiusDp = 14f,
+                cornerRadiusDp = 18f,
                 makeFocusable = true
             )
             GridVH(b)
@@ -234,7 +234,7 @@ class ChannelsAdapter(
             com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
                 view = b.root,
                 scaleOnFocus = 1.02f,
-                cornerRadiusDp = 10f,
+                cornerRadiusDp = 23f,
                 makeFocusable = true
             )
             ListVH(b)
@@ -254,24 +254,27 @@ class ChannelsAdapter(
                 b.tvChannelName.text = ch.name
                 b.tvChannelName.isSelected = true
                 b.tvChannelMeta.visibility = View.GONE
+                b.viewPlayingBar.visibility = View.GONE
 
                 loadPanelLogoOrHide(b.flChannelLogoContainer, b.ivChannelLogo, ch.logoUrl)
 
                 b.btnChannelFavorite.setImageResource(
                     if (ch.isFavorite) R.drawable.ic_heart_filled else R.drawable.ic_heart_outline
                 )
-                b.btnChannelFavorite.setColorFilter(
-                    if (ch.isFavorite) Color.parseColor("#E50914") else Color.parseColor("#7D8798")
-                )
+                val favColor = when {
+                    isPlaying && ch.isFavorite -> Color.WHITE
+                    isPlaying -> Color.parseColor("#FFD9DC")
+                    ch.isFavorite -> Color.parseColor("#E50914")
+                    else -> Color.parseColor("#9AA4B5")
+                }
+                b.btnChannelFavorite.setColorFilter(favColor)
 
                 if (isPlaying) {
                     b.channelCardRoot.setBackgroundResource(R.drawable.live_bg_cat_rail_active)
-                    b.viewPlayingBar.visibility = View.VISIBLE
                     b.badgeLiveNow.visibility = View.VISIBLE
                     b.tvChannelName.setTextColor(Color.WHITE)
                 } else {
                     b.channelCardRoot.setBackgroundResource(R.drawable.live_bg_cat_rail_normal)
-                    b.viewPlayingBar.visibility = View.GONE
                     b.badgeLiveNow.visibility = View.GONE
                     b.tvChannelName.setTextColor(Color.parseColor("#F1F5F9"))
                 }
@@ -301,20 +304,24 @@ class ChannelsAdapter(
                 b.btnGridFavorite.setImageResource(
                     if (ch.isFavorite) R.drawable.ic_heart_filled else R.drawable.ic_heart_outline
                 )
-                b.btnGridFavorite.setColorFilter(
-                    if (ch.isFavorite) Color.parseColor("#E50914") else Color.parseColor("#7D8798")
-                )
+                val gridFavColor = when {
+                    isPlaying && ch.isFavorite -> Color.WHITE
+                    isPlaying -> Color.parseColor("#FFD9DC")
+                    ch.isFavorite -> Color.parseColor("#E50914")
+                    else -> Color.parseColor("#9AA4B5")
+                }
+                b.btnGridFavorite.setColorFilter(gridFavColor)
 
                 if (isPlaying) {
                     b.channelGridRoot.setBackgroundResource(R.drawable.live_bg_channel_card_active)
                     b.tvGridPlayingBadge.visibility = View.VISIBLE
                     b.tvGridChannelName.setTextColor(Color.WHITE)
-                    b.tvGridChannelMeta.setTextColor(Color.parseColor("#FCA5A5"))
+                    b.tvGridChannelMeta.setTextColor(Color.parseColor("#FFE4E7"))
                 } else {
                     b.channelGridRoot.setBackgroundResource(R.drawable.live_bg_channel_card)
                     b.tvGridPlayingBadge.visibility = View.GONE
                     b.tvGridChannelName.setTextColor(Color.parseColor("#F1F5F9"))
-                    b.tvGridChannelMeta.setTextColor(Color.parseColor("#8E98AB"))
+                    b.tvGridChannelMeta.setTextColor(Color.parseColor("#9AA4B5"))
                 }
 
                 b.root.setOnClickListener {
