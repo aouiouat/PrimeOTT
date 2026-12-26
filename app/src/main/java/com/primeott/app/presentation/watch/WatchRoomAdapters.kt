@@ -494,6 +494,240 @@ class QuickPartyPicksAdapter(
     override fun getItemCount(): Int = items.size
 }
 
+/**
+ * Horizontal "Popular Live TV Channels" carousel for 1-tap Match / Live Party launch.
+ */
+class QuickLiveChannelsAdapter(
+    private val context: Context,
+    private val items: MutableList<MediaStreamOption>,
+    private val onChannelClick: (MediaStreamOption) -> Unit
+) : RecyclerView.Adapter<QuickLiveChannelsAdapter.VH>() {
+
+    private val fontBold = runCatching { ResourcesCompat.getFont(context, R.font.product_sans_bold) }.getOrNull()
+    private fun dp(v: Int) = WatchRoomUtils.dp(context, v)
+
+    inner class VH(
+        val card: LinearLayout,
+        val tvName: TextView,
+        val tvCta: TextView
+    ) : RecyclerView.ViewHolder(card)
+
+    fun submitList(newItems: List<MediaStreamOption>) {
+        items.clear()
+        items.addAll(newItems)
+        notifyDataSetChanged()
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.wt_bg_live_quick_card)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            layoutParams = RecyclerView.LayoutParams(dp(158), ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(10)
+            }
+            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
+                view = this,
+                scaleOnFocus = 1.05f,
+                cornerRadiusDp = 16f,
+                makeFocusable = true
+            )
+        }
+
+        val topRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val tvLivePill = TextView(context).apply {
+            text = "● LIVE"
+            setTextColor(Color.parseColor("#FF5C66"))
+            textSize = 9.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(999).toFloat()
+                setColor(Color.parseColor("#33E50914"))
+            }
+            setPadding(dp(7), dp(2), dp(7), dp(2))
+        }
+        val spacer = View(context).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) }
+        val ivTv = ImageView(context).apply {
+            setImageResource(R.drawable.ic_wt_tv)
+            setColorFilter(Color.parseColor("#94A3B8"))
+            layoutParams = LinearLayout.LayoutParams(dp(14), dp(14))
+        }
+        topRow.addView(tvLivePill)
+        topRow.addView(spacer)
+        topRow.addView(ivTv)
+
+        val tvName = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 12.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, dp(8), 0, dp(8))
+        }
+
+        val tvCta = TextView(context).apply {
+            text = "▶ ${context.getString(R.string.wt_quick_party_cta)}"
+            setTextColor(Color.WHITE)
+            textSize = 10.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_btn_crimson)
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+
+        card.addView(topRow)
+        card.addView(tvName)
+        card.addView(tvCta)
+
+        return VH(card, tvName, tvCta)
+    }
+
+    override fun onBindViewHolder(holder: VH, position: Int) {
+        val ch = items[position]
+        holder.tvName.text = ch.title
+        holder.card.setOnClickListener { onChannelClick(ch) }
+        holder.tvCta.setOnClickListener { onChannelClick(ch) }
+    }
+
+    override fun getItemCount(): Int = items.size
+}
+
+/**
+ * Universal Lobby Search results adapter: lets users launch a Watch Party directly
+ * from matching Movies or Live TV Channels typed into the lobby search bar.
+ */
+class LobbyInstantSearchAdapter(
+    private val context: Context,
+    private val items: MutableList<MediaStreamOption>,
+    private val onLaunchClick: (MediaStreamOption) -> Unit
+) : RecyclerView.Adapter<LobbyInstantSearchAdapter.VH>() {
+
+    private val fontBold = runCatching { ResourcesCompat.getFont(context, R.font.product_sans_bold) }.getOrNull()
+    private val fontRegular = runCatching { ResourcesCompat.getFont(context, R.font.product_sans_egular) }.getOrNull()
+    private fun dp(v: Int) = WatchRoomUtils.dp(context, v)
+
+    inner class VH(
+        val row: LinearLayout,
+        val ivThumb: ImageView,
+        val tvTitle: TextView,
+        val tvSub: TextView,
+        val btnLaunch: TextView
+    ) : RecyclerView.ViewHolder(row)
+
+    fun submitList(newItems: List<MediaStreamOption>) {
+        items.clear()
+        items.addAll(newItems)
+        notifyDataSetChanged()
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.wt_bg_glass_card)
+            setPadding(dp(10), dp(9), dp(12), dp(9))
+            layoutParams = RecyclerView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(8) }
+            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
+                view = this,
+                scaleOnFocus = 1.02f,
+                cornerRadiusDp = 18f,
+                makeFocusable = true
+            )
+        }
+
+        val thumbRadius = dp(10).toFloat()
+        val ivThumb = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setBackgroundColor(Color.parseColor("#1A1C26"))
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, thumbRadius)
+                }
+            }
+            clipToOutline = true
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(54)).apply { marginEnd = dp(11) }
+        }
+
+        val textCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val tvTitle = TextView(context).apply {
+            setTextColor(Color.WHITE)
+            textSize = 13.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val tvSub = TextView(context).apply {
+            setTextColor(Color.parseColor("#94A3B8"))
+            textSize = 11.5f
+            typeface = fontRegular ?: Typeface.DEFAULT
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, dp(2), 0, 0)
+        }
+        textCol.addView(tvTitle)
+        textCol.addView(tvSub)
+
+        val btnLaunch = TextView(context).apply {
+            text = "▶ ${context.getString(R.string.wt_quick_party_cta)}"
+            setTextColor(Color.WHITE)
+            textSize = 11.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.wt_bg_btn_crimson)
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(8)
+            }
+        }
+
+        row.addView(ivThumb)
+        row.addView(textCol)
+        row.addView(btnLaunch)
+        return VH(row, ivThumb, tvTitle, tvSub, btnLaunch)
+    }
+
+    override fun onBindViewHolder(holder: VH, position: Int) {
+        val m = items[position]
+        holder.tvTitle.text = m.title
+        if (m.isMovie) {
+            holder.tvSub.text = "🎬 ${m.subtitle.ifBlank { context.getString(R.string.wt_badge_movie) }}"
+            holder.tvSub.setTextColor(Color.parseColor("#FCA5A5"))
+            if (m.posterUrl.isNotBlank()) {
+                holder.ivThumb.setPadding(0, 0, 0, 0)
+                holder.ivThumb.scaleType = ImageView.ScaleType.CENTER_CROP
+                Glide.with(context).load(m.posterUrl).centerCrop().into(holder.ivThumb)
+            } else {
+                Glide.with(context).clear(holder.ivThumb)
+                holder.ivThumb.scaleType = ImageView.ScaleType.CENTER_INSIDE
+                holder.ivThumb.setPadding(dp(10), dp(10), dp(10), dp(10))
+                holder.ivThumb.setImageResource(R.drawable.ic_wt_movie)
+            }
+        } else {
+            holder.tvSub.text = "● LIVE • ${context.getString(R.string.wt_badge_channel)}"
+            holder.tvSub.setTextColor(Color.parseColor("#6EE7B7"))
+            Glide.with(context).clear(holder.ivThumb)
+            holder.ivThumb.scaleType = ImageView.ScaleType.CENTER_INSIDE
+            holder.ivThumb.setPadding(dp(10), dp(10), dp(10), dp(10))
+            holder.ivThumb.setImageResource(R.drawable.ic_wt_tv)
+        }
+        holder.row.setOnClickListener { onLaunchClick(m) }
+        holder.btnLaunch.setOnClickListener { onLaunchClick(m) }
+    }
+
+    override fun getItemCount(): Int = items.size
+}
+
 class ChatAdapter(
     private val context: Context,
     private val localUserId: String,

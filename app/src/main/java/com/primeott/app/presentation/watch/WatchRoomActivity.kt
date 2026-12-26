@@ -43,6 +43,7 @@ import com.primeott.app.presentation.player.PrimePlayerEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import java.util.Locale
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -170,6 +171,8 @@ class WatchTogetherController(
     }
 
     private var isGuestLocked = false
+    private val knownFriendHandles = mutableSetOf<String>()
+    private val sentFriendRequestHandles = mutableSetOf<String>()
 
     fun init() {
         initIdentityAndPreferences()
@@ -1026,6 +1029,16 @@ class WatchTogetherController(
         (hostActivity as? com.primeott.app.MainActivity)?.setBottomNavVisible(false)
         syncClient.connectWebSocket(room.roomCode)
         initVoiceEngineForRoom(room.roomCode)
+        controllerScope.launch {
+            val snap = runCatching { com.primeott.app.presentation.friends.FriendsManager.fetchFriendsData(hostContext) }.getOrNull()
+            if (snap != null) {
+                knownFriendHandles.clear()
+                snap.friends.forEach { f ->
+                    if (f.username.isNotBlank()) knownFriendHandles.add(f.username.trim().lowercase(Locale.US))
+                    if (f.displayName.isNotBlank()) knownFriendHandles.add(f.displayName.trim().lowercase(Locale.US))
+                }
+            }
+        }
 
         val isLandscapeNow = hostContext.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val isPhoneLandscape = isLandscapeNow && hostContext.resources.configuration.smallestScreenWidthDp < 600
@@ -1316,6 +1329,9 @@ class WatchTogetherController(
                         isMovie = false
                     )
                 )
+            }
+            if (::lobbyManager.isInitialized) {
+                lobbyManager.updateQuickLiveChannels(allChannelsList)
             }
         }
     }
@@ -1853,10 +1869,38 @@ class WatchTogetherController(
         val isMeHost = room.hostId == localUserId
         val isLocallyMuted = voiceChatManager?.isParticipantMutedLocally(target.userId) == true
 
+        val handleKey = target.userHandle.trim().lowercase(Locale.US)
+        val nameKey = target.userName.trim().lowercase(Locale.US)
+        val targetIdentifier = handleKey.ifBlank { nameKey }
+
+        val friendStatus = when {
+            (handleKey.isNotEmpty() && knownFriendHandles.contains(handleKey)) ||
+                (nameKey.isNotEmpty() && knownFriendHandles.contains(nameKey)) -> "friend"
+            (handleKey.isNotEmpty() && sentFriendRequestHandles.contains(handleKey)) ||
+                (nameKey.isNotEmpty() && sentFriendRequestHandles.contains(nameKey)) -> "pending"
+            else -> "none"
+        }
+
         dialogsManager.showParticipantManagementDialog(
             target = target,
             isMeHost = isMeHost,
             isLocallyMuted = isLocallyMuted,
+            friendStatus = friendStatus,
+            onAddFriend = if (targetIdentifier.isNotBlank()) {
+                {
+                    sentFriendRequestHandles.add(targetIdentifier)
+                    controllerScope.launch {
+                        val (ok, msg) = com.primeott.app.presentation.friends.FriendsManager.sendFriendRequest(
+                            hostContext,
+                            targetIdentifier
+                        )
+                        if (!ok) {
+                            sentFriendRequestHandles.remove(targetIdentifier)
+                        }
+                        Toast.makeText(hostContext, msg, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } else null,
             onToggleLocalMute = {
                 voiceChatManager?.setParticipantMutedLocally(target.userId, !isLocallyMuted)
             },
@@ -1878,6 +1922,9 @@ class WatchTogetherController(
 
     private fun copyInviteCodeAndLink(shareSheet: Boolean) {
         val room = currentRoom ?: return
+        if (::lobbyManager.isInitialized) {
+            lobbyManager.markCodeAsOwnOrDismissed(room.roomCode)
+        }
         val inviteLink = "${com.primeott.app.core.AppConfig.SOCIAL_API_URL.trimEnd('/')}/join/${room.roomCode}"
         val inviteText = hostContext.getString(
             R.string.wt_share_invite_text,
@@ -1916,6 +1963,9 @@ class WatchTogetherController(
         if (playerUI.isFullscreenPlayer) playerUI.toggleFullscreen(false)
         val room = currentRoom
         if (room != null) {
+            if (::lobbyManager.isInitialized) {
+                lobbyManager.markCodeAsOwnOrDismissed(room.roomCode)
+            }
             val isClosing = closePermanently
             if (isClosing) {
                 syncClient.broadcastRoomEvent(room.roomCode, "ROOM_CLOSED", JSONObject())

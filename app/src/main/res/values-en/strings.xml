@@ -510,4 +510,24 @@
     <string name="wt_launching_party_toast">Opening room for %1$s...</string>
     <string name="wt_pulse_friends_and_rooms">%1$d online • %2$d active rooms</string>
     <string name="wt_pulse_friends_online">%1$d friends online now</string>
+
+    <!-- v3.3.6 Watch Together 10/10 Polish & In-Room Add Friend -->
+    <string name="wt_search_instant_launch">Launch Watch Party Instantly</string>
+    <string name="wt_hero_code_link">Have a room code? Join now</string>
+    <string name="wt_quick_live_title">Live Matches &amp; Channels</string>
+    <string name="wt_quick_live_badge">● LIVE TV</string>
+    <string name="wt_room_already_friends">✓ Already Friends</string>
+    <string name="wt_room_friend_pending">⏳ Friend Request Sent</string>
+    <string name="wt_room_add_friend_btn">➕ Add as Friend</string>
+    <string name="wt_friend_status_online">Online now</string>
+    <string name="wt_friend_status_offline">Offline</string>
+    <string name="wt_friend_quick_invite_btn">🎬 Invite %1$s to a New Room</string>
+    <string name="wt_friend_quick_manage_btn">Manage Friends</string>
+    <string name="wt_creating_and_inviting_toast">Creating room &amp; inviting %1$s...</string>
+    <string name="wt_invite_sent_to_friend">✓ Room invite sent to %1$s</string>
+    <string name="wt_pulse_room_one">1 active room</string>
+    <string name="wt_pulse_rooms_many">%1$d active rooms</string>
+    <string name="wt_pulse_friend_short_one">1 friend online</string>
+    <string name="wt_pulse_friends_short_many">%1$d online</string>
+    <string name="wt_pulse_friend_online_one">1 friend online now</string>
 </resources>

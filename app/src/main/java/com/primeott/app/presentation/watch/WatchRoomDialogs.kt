@@ -630,16 +630,137 @@ class WatchRoomDialogs(
         target: ParticipantModel,
         isMeHost: Boolean,
         isLocallyMuted: Boolean,
+        friendStatus: String = "none", // "none" | "pending" | "friend"
+        onAddFriend: (() -> Unit)? = null,
         onToggleLocalMute: () -> Unit,
         onKickParticipant: () -> Unit
     ) {
         val (sheet, root) = createStyledSheet()
-        root.addView(
-            makeSheetTitle(
-                target.userName,
-                hostContext.getString(if (target.role == "HOST") R.string.wt_role_host_label else R.string.wt_role_viewer_label)
-            )
+
+        // Rich header with circular avatar + name + @handle + role
+        val headerRow = LinearLayout(hostContext).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(16))
+        }
+
+        val avatarFrame = FrameLayout(hostContext).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(12) }
+        }
+        val tvInit = TextView(hostContext).apply {
+            setBackgroundResource(R.drawable.wt_bg_avatar_circle)
+            setTextColor(Color.WHITE)
+            textSize = 17f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            layoutParams = FrameLayout.LayoutParams(dp(48), dp(48))
+        }
+        val ivPhoto = ImageView(hostContext).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            visibility = View.GONE
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setOval(0, 0, view.width, view.height)
+                }
+            }
+            clipToOutline = true
+            layoutParams = FrameLayout.LayoutParams(dp(48), dp(48))
+        }
+        val fallbackChar = target.userName.trim().take(1).uppercase(java.util.Locale.getDefault()).ifEmpty { "R" }
+        com.primeott.app.presentation.auth.AvatarStorageHelper.loadBase64OrRemoteAvatar(
+            context = hostContext,
+            userKey = target.userHandle.ifBlank { target.userName.lowercase(java.util.Locale.US) },
+            avatarBase64 = target.avatarBase64,
+            ivPhoto = ivPhoto,
+            tvFallback = tvInit,
+            fallbackText = fallbackChar
         )
+        avatarFrame.addView(tvInit)
+        avatarFrame.addView(ivPhoto)
+
+        val infoCol = LinearLayout(hostContext).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        infoCol.addView(TextView(hostContext).apply {
+            text = target.userName
+            setTextColor(Color.WHITE)
+            textSize = 17.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            maxLines = 1
+        })
+        val roleText = hostContext.getString(if (target.role == "HOST") R.string.wt_role_host_label else R.string.wt_role_viewer_label)
+        val subLine = if (target.userHandle.isNotBlank()) "@${target.userHandle} • $roleText" else roleText
+        infoCol.addView(TextView(hostContext).apply {
+            text = subLine
+            setTextColor(Color.parseColor("#94A3B8"))
+            textSize = 12f
+            typeface = fontRegular ?: Typeface.DEFAULT
+            setPadding(0, dp(2), 0, 0)
+        })
+
+        headerRow.addView(avatarFrame)
+        headerRow.addView(infoCol)
+        root.addView(headerRow)
+
+        // In-Room Add Friend Action Button
+        if (onAddFriend != null) {
+            when (friendStatus) {
+                "friend" -> {
+                    root.addView(TextView(hostContext).apply {
+                        text = hostContext.getString(R.string.wt_room_already_friends)
+                        setTextColor(Color.parseColor("#86EFAC"))
+                        textSize = 13.5f
+                        typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                        gravity = Gravity.CENTER
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                            cornerRadius = dp(14).toFloat()
+                            setColor(Color.parseColor("#2422C55E"))
+                            setStroke(dp(1), Color.parseColor("#5522C55E"))
+                        }
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply {
+                            bottomMargin = dp(4)
+                        }
+                    })
+                }
+                "pending" -> {
+                    root.addView(TextView(hostContext).apply {
+                        text = hostContext.getString(R.string.wt_room_friend_pending)
+                        setTextColor(Color.parseColor("#FDE68A"))
+                        textSize = 13.5f
+                        typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                        gravity = Gravity.CENTER
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                            cornerRadius = dp(14).toFloat()
+                            setColor(Color.parseColor("#24F59E0B"))
+                            setStroke(dp(1), Color.parseColor("#55F59E0B"))
+                        }
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply {
+                            bottomMargin = dp(4)
+                        }
+                    })
+                }
+                else -> {
+                    root.addView(TextView(hostContext).apply {
+                        text = hostContext.getString(R.string.wt_room_add_friend_btn)
+                        setTextColor(Color.WHITE)
+                        textSize = 14f
+                        typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                        gravity = Gravity.CENTER
+                        setBackgroundResource(R.drawable.wt_bg_btn_green)
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply {
+                            bottomMargin = dp(4)
+                        }
+                        setOnClickListener {
+                            sheet.dismiss()
+                            onAddFriend()
+                        }
+                    })
+                }
+            }
+        }
 
         root.addView(
             makeSecondaryButton(
@@ -656,6 +777,102 @@ class WatchRoomDialogs(
                 onKickParticipant()
             })
         }
+        sheet.show()
+    }
+
+    /**
+     * Quick-Action Sheet when tapping a friend in the Watch Together Lobby Friends Strip.
+     */
+    fun showFriendQuickActionSheet(
+        friend: com.primeott.app.presentation.friends.FriendEntry,
+        avatarDrawable: android.graphics.drawable.Drawable,
+        onInviteToNewRoom: () -> Unit,
+        onOpenFriendsHub: () -> Unit
+    ) {
+        val (sheet, root) = createStyledSheet()
+        val displayName = friend.displayName.ifBlank { friend.username }
+
+        val headerRow = LinearLayout(hostContext).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(16))
+        }
+
+        val avatarFrame = FrameLayout(hostContext).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(50), dp(50)).apply { marginEnd = dp(12) }
+        }
+        val tvInit = TextView(hostContext).apply {
+            background = avatarDrawable
+            setTextColor(Color.WHITE)
+            textSize = 18f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            layoutParams = FrameLayout.LayoutParams(dp(50), dp(50))
+        }
+        val ivPhoto = ImageView(hostContext).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            visibility = View.GONE
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setOval(0, 0, view.width, view.height)
+                }
+            }
+            clipToOutline = true
+            layoutParams = FrameLayout.LayoutParams(dp(50), dp(50))
+        }
+        com.primeott.app.presentation.auth.AvatarStorageHelper.loadBase64OrRemoteAvatar(
+            context = hostContext,
+            userKey = friend.username.lowercase(java.util.Locale.US),
+            avatarBase64 = friend.avatarBase64,
+            ivPhoto = ivPhoto,
+            tvFallback = tvInit,
+            fallbackText = displayName.trim().take(1).uppercase(java.util.Locale.getDefault()).ifEmpty { "R" }
+        )
+        avatarFrame.addView(tvInit)
+        avatarFrame.addView(ivPhoto)
+
+        val infoCol = LinearLayout(hostContext).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        infoCol.addView(TextView(hostContext).apply {
+            text = displayName
+            setTextColor(Color.WHITE)
+            textSize = 18f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            maxLines = 1
+        })
+        val statusText = if (friend.isOnline) {
+            "● ${hostContext.getString(R.string.wt_friend_status_online)}"
+        } else {
+            hostContext.getString(R.string.wt_friend_status_offline)
+        }
+        infoCol.addView(TextView(hostContext).apply {
+            text = "@${friend.username} • $statusText"
+            setTextColor(Color.parseColor(if (friend.isOnline) "#86EFAC" else "#94A3B8"))
+            textSize = 12f
+            typeface = fontRegular ?: Typeface.DEFAULT
+            setPadding(0, dp(2), 0, 0)
+        })
+
+        headerRow.addView(avatarFrame)
+        headerRow.addView(infoCol)
+        root.addView(headerRow)
+
+        root.addView(
+            makePrimaryButton(hostContext.getString(R.string.wt_friend_quick_invite_btn, displayName.substringBefore(" "))) {
+                sheet.dismiss()
+                onInviteToNewRoom()
+            }
+        )
+
+        root.addView(
+            makeSecondaryButton(hostContext.getString(R.string.wt_friend_quick_manage_btn)) {
+                sheet.dismiss()
+                onOpenFriendsHub()
+            }
+        )
+
         sheet.show()
     }
 

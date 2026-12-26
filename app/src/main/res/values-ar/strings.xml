@@ -509,5 +509,25 @@
     <string name="wt_quick_party_cta">سهرة</string>
     <string name="wt_launching_party_toast">جاري فتح غرفة %1$s...</string>
     <string name="wt_pulse_friends_and_rooms">%1$d متصل • %2$d غرفة نشطة</string>
-    <string name="wt_pulse_friends_online">%1$d من أصدقائك متصل الآن</string>
+    <string name="wt_pulse_friends_online">%1$d أصدقاء متصلون الآن</string>
+
+    <!-- v3.3.6 Watch Together 10/10 Polish & In-Room Add Friend -->
+    <string name="wt_search_instant_launch">تشغيل فوري في غرفة سهرة</string>
+    <string name="wt_hero_code_link">لديك رمز غرفة؟ انضم الآن</string>
+    <string name="wt_quick_live_title">قنوات ومباريات مباشرة</string>
+    <string name="wt_quick_live_badge">● بث حي</string>
+    <string name="wt_room_already_friends">✓ أنتما أصدقاء بالفعل</string>
+    <string name="wt_room_friend_pending">⏳ تم إرسال طلب الصداقة</string>
+    <string name="wt_room_add_friend_btn">➕ إضافة إلى الأصدقاء</string>
+    <string name="wt_friend_status_online">متصل الآن</string>
+    <string name="wt_friend_status_offline">غير متصل</string>
+    <string name="wt_friend_quick_invite_btn">🎬 دعوة %1$s إلى غرفة جديدة</string>
+    <string name="wt_friend_quick_manage_btn">إدارة قائمة الأصدقاء</string>
+    <string name="wt_creating_and_inviting_toast">جاري إنشاء الغرفة ودعوة %1$s...</string>
+    <string name="wt_invite_sent_to_friend">✓ تم إرسال الدعوة إلى %1$s</string>
+    <string name="wt_pulse_room_one">غرفة واحدة نشطة</string>
+    <string name="wt_pulse_rooms_many">%1$d غرف نشطة</string>
+    <string name="wt_pulse_friend_short_one">صديق واحد متصل</string>
+    <string name="wt_pulse_friends_short_many">%1$d متصلون</string>
+    <string name="wt_pulse_friend_online_one">صديق واحد متصل الآن</string>
 </resources>

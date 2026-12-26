@@ -483,6 +483,26 @@
 
 ---
 
+## REYZO v3.3.6 (`versionCode = 35`) — Watch Together 10/10 Polish & In-Room Add Friend ✅
+- **Date:** 2026-12-26
+- **Branch:** `cleanup/restructure`
+- **APK Release:** `https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/download/v3.3.6/REYZO-v3.3.6.apk` (موقّع رسمياً بالمفتاح الأصلي عبر GitHub Actions `SHA-1: 7E:A8:94:...`)
+- [x] **1. إضافة صديق مباشرة من داخل الغرفة (`WatchRoomDialogs.showParticipantManagementDialog` + `WatchRoomActivity.openParticipantDialog`):**
+  - عند الضغط على صورة أي مشارك أو رسالته في الدردشة أو اسمه في قائمة الحاضرين، تظهر بطاقة تفاعلية فاخرة تحتوي صورته و`@handle` وزر **`➕ إضافة إلى الأصدقاء`** الذكي (يعرف تلقائياً إذا كان صديقاً بالفعل `✓` أو تم إرسال طلب `⏳`) ويرسل طلب الصداقة فوراً عبر `FriendsManager.sendFriendRequest`.
+- [x] **2. إظهار «Idées de soirée» فوق الطية + تدرج تلاشي سفلي ناعم (`wt_bg_bottom_fade.xml`):**
+  - ضغط وتنسيق بطاقة VIP Cinema Hero + إزالة تكرار زر الكود الثالث وأيقونة الأصدقاء المكررة في الهيدر + إخفاء شرائح الفلترة تلقائياً عند وجود 0 غرف نشطة.
+  - إضافة طبقة تلاشي سوداء ناعمة (Velvet Bottom Fade) فوق شريط التنقل العائم.
+- [x] **3. شريط أصدقاء تفاعلي بألوان أفاتار متدرجة + دعوة بنقرة واحدة (`showFriendQuickActionSheet`):**
+  - ألوان تدرّج فاخرة ومميزة لكل صديق بدون صورة + نقطة اتصال خضراء بحد أسود حاد (`wt_bg_online_dot_cutout.xml`) + نبض حي متحرك.
+  - الضغط على أي صديق متصل يفتح قائمة سريعة بـ **`🎬 دعوة <الاسم> إلى غرفة جديدة`** ينشئ الغرفة ويرسل له الدعوة تلقائياً بنقرة واحدة.
+- [x] **4. بحث شامل فوري + صف «قنوات ومباريات مباشرة» بنقرة واحدة (`QuickLiveChannelsAdapter`, `LobbyInstantSearchAdapter`):**
+  - شريط البحث يبحث لحظياً في الغرف النشطة + أفلام TMDB + القنوات المباشرة مع زر **`▶ Party`** للتشغيل الفوري.
+  - صف أفقي جديد لأهم القنوات الرياضية والمباشرة (`beIN`, `SSC`, `CANAL+`...) يفتح غرفة بث مباشر بنقرة واحدة.
+- [x] **5. دقة المفرد/الجمع باللغات الثلاث (520 مفتاح ترجمة) + ذكاء ذاكرة الحافظة:**
+  - إصلاح `1 ami` / `1 friend` / `صديق واحد` مقابل الجمع في كل اللغات + عدم اقتراح رمز الغرفة التي أنشأها أو غادرها المستخدم للتو.
+
+---
+
 ## Automated Official-Key APK Signing & Release CI/CD (GitHub Actions) COMPLETED ✅
 - **Workflow File:** `.github/workflows/release-apk.yml` (**Build & Publish Signed REYZO APK**)
 - **Verified Original Keystore SHA-1 Gate:** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73` (الـ workflow يتحقق تلقائياً عبر `apksigner` ويفشل فوراً إذا لم تطابق البصمة المفتاح الأصلي).
