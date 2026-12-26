@@ -14,6 +14,7 @@ object SmartCacheManager {
 
     private const val KEY_CATALOG_DATA = "catalog_v2_json"
     private const val KEY_CATALOG_TS = "catalog_v2_ts"
+    private const val KEY_CATALOG_VERSION = "catalog_v2_version"
 
     private const val KEY_CONFIG_PREFIX = "app_config_json_"
     private const val KEY_CONFIG_TS_PREFIX = "app_config_ts_"
@@ -21,17 +22,17 @@ object SmartCacheManager {
     private const val KEY_VOD_OV_DATA = "vod_overrides_json"
     private const val KEY_VOD_OV_TS = "vod_overrides_ts"
 
-    /** Fresh window: 3 hours for Live Catalog (0 Cloudflare hits inside this window) */
-    const val CATALOG_FRESH_TTL_MS = 3L * 60L * 60L * 1000L
+    /** Fresh window: 20s for Live Catalog (instant sync via catalog_version, offline fallback kept for 24h) */
+    const val CATALOG_FRESH_TTL_MS = 20_000L
 
-    /** Stale-while-revalidate window: 24 hours (instant render + silent background refresh) */
+    /** Stale-while-revalidate / offline fallback window: 24 hours */
     const val CATALOG_STALE_TTL_MS = 24L * 60L * 60L * 1000L
 
-    /** Fresh window: 1 hour for full App Config (live pulse still enforces bans/maintenance instantly) */
-    const val CONFIG_FRESH_TTL_MS = 60L * 60L * 1000L
+    /** Fresh window: 60s for full App Config */
+    const val CONFIG_FRESH_TTL_MS = 60_000L
 
-    /** Fresh window: 3 hours for VOD Overrides */
-    const val VOD_OV_FRESH_TTL_MS = 3L * 60L * 60L * 1000L
+    /** Fresh window: 20s for VOD Overrides */
+    const val VOD_OV_FRESH_TTL_MS = 20_000L
 
     @Volatile
     private var appContext: Context? = null
@@ -66,6 +67,22 @@ object SmartCacheManager {
     private fun prefs(context: Context? = null): SharedPreferences? {
         val ctx = context?.applicationContext ?: appContext ?: return null
         return ctx.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+    }
+
+    fun saveCatalogVersion(version: String, context: Context? = null) {
+        if (version.isBlank()) return
+        prefs(context)?.edit()?.putString(KEY_CATALOG_VERSION, version)?.apply()
+    }
+
+    fun getCatalogVersion(context: Context? = null): String {
+        return prefs(context)?.getString(KEY_CATALOG_VERSION, "") ?: ""
+    }
+
+    fun invalidateCatalogAndVod(context: Context? = null) {
+        prefs(context)?.edit()
+            ?.putLong(KEY_CATALOG_TS, 0L)
+            ?.putLong(KEY_VOD_OV_TS, 0L)
+            ?.apply()
     }
 
     fun saveCatalog(json: String, context: Context? = null) {

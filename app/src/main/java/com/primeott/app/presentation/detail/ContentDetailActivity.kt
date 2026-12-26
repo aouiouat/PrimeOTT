@@ -219,6 +219,7 @@ class ContentDetailActivity : AppCompatActivity() {
     private lateinit var btnDownloadBox: FrameLayout
     private lateinit var ivDownloadIcon: ImageView
     private lateinit var tvDownloadProgressPct: TextView
+    private lateinit var btnAiDetailSummary: TextView
 
     private lateinit var seriesContainer: LinearLayout
     private lateinit var seasonTabsRow: LinearLayout
@@ -631,6 +632,13 @@ class ContentDetailActivity : AppCompatActivity() {
         btnDownloadBox = findViewById(R.id.btnDownloadBox)
         ivDownloadIcon = findViewById(R.id.ivDownloadIcon)
         tvDownloadProgressPct = findViewById(R.id.tvDownloadProgressPct)
+        btnAiDetailSummary = findViewById(R.id.btnAiDetailSummary)
+        btnAiDetailSummary.visibility = if (SessionManager.AI_ENABLED) View.VISIBLE else View.GONE
+        com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
+            btnAiDetailSummary, scaleOnFocus = 1.03f, cornerRadiusDp = 22f, makeFocusable = true
+        )
+        btnAiDetailSummary.setOnClickListener { showAiDetailSummarySheet() }
+        AnimUtils.attachPressBounce(btnAiDetailSummary)
 
         seriesContainer = findViewById(R.id.seriesContainer)
         seasonTabsRow = findViewById(R.id.seasonTabsRow)
@@ -3113,6 +3121,290 @@ class ContentDetailActivity : AppCompatActivity() {
         val resId = if (isFav) R.drawable.ic_heart_filled else R.drawable.ic_heart_outline
         btnFavBox.setImageResource(resId)
         btnFavBox.setColorFilter(if (isFav) "#FF2E3B".toColorInt() else Color.WHITE)
+    }
+
+    private fun showAiDetailSummarySheet() {
+        val vod = currentVod ?: return
+        if (!SessionManager.AI_ENABLED) {
+            Toast.makeText(this, getString(R.string.ai_disabled_msg), Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val sheet = com.google.android.material.bottomsheet.BottomSheetDialog(this).apply {
+            setOnShowListener {
+                findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+                    ?.setBackgroundColor(Color.TRANSPARENT)
+            }
+        }
+        val layoutDir = com.primeott.app.presentation.common.LocaleHelper.layoutDirection(this)
+        val fontBold = runCatching { androidx.core.content.res.ResourcesCompat.getFont(this, R.font.product_sans_bold) }.getOrNull()
+        val fontReg = runCatching { androidx.core.content.res.ResourcesCompat.getFont(this, R.font.product_sans_egular) }.getOrNull()
+
+        val scroll = android.widget.ScrollView(this).apply {
+            layoutDirection = layoutDir
+            isVerticalScrollBarEnabled = false
+            setBackgroundResource(R.drawable.wt_bg_dialog_card)
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = layoutDir
+            setPadding(dp(18), dp(14), dp(18), dp(24))
+        }
+        scroll.addView(root)
+
+        // Drag handle
+        root.addView(View(this).apply {
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#475569"))
+                cornerRadius = dp(4).toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(4)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(14)
+            }
+        })
+
+        // Header
+        root.addView(TextView(this).apply {
+            text = getString(R.string.ai_detail_sheet_title)
+            setTextColor(Color.WHITE)
+            textSize = 17.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+        })
+        root.addView(TextView(this).apply {
+            text = vod.title
+            setTextColor(Color.parseColor("#F5D0FE"))
+            textSize = 13f
+            typeface = fontReg ?: Typeface.DEFAULT
+            setPadding(0, dp(2), 0, dp(14))
+        })
+
+        // Dynamic body container (starts with spinner)
+        val bodyBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        val loadingRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(R.drawable.bg_ai_card_oled)
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+        }
+        loadingRow.addView(ProgressBar(this).apply {
+            isIndeterminate = true
+            indeterminateTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#E50914"))
+            layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(12) }
+        })
+        loadingRow.addView(TextView(this).apply {
+            text = getString(R.string.ai_detail_loading)
+            setTextColor(Color.parseColor("#E2E8F0"))
+            textSize = 13.5f
+            typeface = fontReg ?: Typeface.DEFAULT
+        })
+        bodyBox.addView(loadingRow)
+        root.addView(bodyBox)
+
+        sheet.setContentView(scroll)
+        sheet.show()
+
+        val details = fullDetails
+        val genresText = details?.genres?.joinToString(", ").orEmpty()
+        val overviewText = details?.overview?.ifBlank { vod.description } ?: vod.description
+        val yearText = details?.year?.ifBlank { vod.year } ?: vod.year
+
+        lifecycleScope.launch {
+            val res = com.primeott.app.data.repository.ReyzoAiRepository.fetchDetailSummary(
+                context = this@ContentDetailActivity,
+                tmdbId = vod.id,
+                mediaType = if (vod.isSeries) "tv" else "movie",
+                title = vod.title,
+                overview = overviewText,
+                genres = genresText,
+                year = yearText
+            )
+            if (isFinishing || isDestroyed || !sheet.isShowing) return@launch
+            bodyBox.removeAllViews()
+
+            if (!res.success) {
+                bodyBox.addView(TextView(this@ContentDetailActivity).apply {
+                    text = res.errorMessage.ifBlank { getString(R.string.ai_error_generic) }
+                    setTextColor(Color.parseColor("#FCA5A5"))
+                    textSize = 13.5f
+                    typeface = fontReg ?: Typeface.DEFAULT
+                    setBackgroundResource(R.drawable.bg_ai_card_oled)
+                    setPadding(dp(14), dp(14), dp(14), dp(14))
+                })
+                return@launch
+            }
+
+            // 1. Family-Friendly Badge Card
+            val (famLabel, famBg, famTextColor) = when (res.familyFriendly) {
+                "yes" -> Triple(getString(R.string.ai_family_yes), "#2210B981", "#6EE7B7")
+                "no" -> Triple(getString(R.string.ai_family_no), "#26EF4444", "#FCA5A5")
+                else -> Triple(getString(R.string.ai_family_moderate), "#26F59E0B", "#FDE68A")
+            }
+            val famCard = LinearLayout(this@ContentDetailActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor(famBg))
+                    cornerRadius = dp(14).toFloat()
+                    setStroke(dp(1), Color.parseColor(famTextColor))
+                }
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(12)
+                }
+            }
+            famCard.addView(TextView(this@ContentDetailActivity).apply {
+                text = famLabel
+                setTextColor(Color.parseColor(famTextColor))
+                textSize = 13.5f
+                typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            })
+            if (res.familyNote.isNotBlank()) {
+                famCard.addView(TextView(this@ContentDetailActivity).apply {
+                    text = res.familyNote
+                    setTextColor(Color.parseColor("#F1F5F9"))
+                    textSize = 12.5f
+                    typeface = fontReg ?: Typeface.DEFAULT
+                    setPadding(0, dp(3), 0, 0)
+                })
+            }
+            bodyBox.addView(famCard)
+
+            // 2. Spoiler-Free Summary
+            if (res.summaryNoSpoiler.isNotBlank()) {
+                bodyBox.addView(TextView(this@ContentDetailActivity).apply {
+                    text = getString(R.string.ai_detail_summary_label)
+                    setTextColor(Color.parseColor("#94A3B8"))
+                    textSize = 12f
+                    typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                    setPadding(0, 0, 0, dp(6))
+                })
+                bodyBox.addView(TextView(this@ContentDetailActivity).apply {
+                    text = res.summaryNoSpoiler
+                    setTextColor(Color.WHITE)
+                    textSize = 14f
+                    typeface = fontReg ?: Typeface.DEFAULT
+                    setLineSpacing(dp(3).toFloat(), 1f)
+                    setBackgroundResource(R.drawable.bg_ai_card_oled)
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = dp(12)
+                    }
+                })
+            }
+
+            // 3. Vibe Tags
+            if (res.vibeTags.isNotEmpty()) {
+                val tagsScroll = android.widget.HorizontalScrollView(this@ContentDetailActivity).apply {
+                    isHorizontalScrollBarEnabled = false
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = dp(14)
+                    }
+                }
+                val tagsRow = LinearLayout(this@ContentDetailActivity).apply { orientation = LinearLayout.HORIZONTAL }
+                res.vibeTags.forEach { tag ->
+                    tagsRow.addView(TextView(this@ContentDetailActivity).apply {
+                        text = "✦ $tag"
+                        setTextColor(Color.parseColor("#E9D5FF"))
+                        textSize = 11.5f
+                        typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                        background = GradientDrawable().apply {
+                            setColor(Color.parseColor("#249333EA"))
+                            cornerRadius = dp(999).toFloat()
+                            setStroke(dp(1), Color.parseColor("#55C084FC"))
+                        }
+                        setPadding(dp(11), dp(5), dp(11), dp(5))
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                            marginEnd = dp(8)
+                        }
+                    })
+                }
+                tagsScroll.addView(tagsRow)
+                bodyBox.addView(tagsScroll)
+            }
+
+            // 4. 3 Similar Playable TMDB Titles
+            if (res.similar.isNotEmpty()) {
+                bodyBox.addView(TextView(this@ContentDetailActivity).apply {
+                    text = getString(R.string.ai_detail_similar_label)
+                    setTextColor(Color.WHITE)
+                    textSize = 15f
+                    typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                    setPadding(0, dp(2), 0, dp(10))
+                })
+                res.similar.take(3).forEach { sim ->
+                    val simCard = LinearLayout(this@ContentDetailActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        setBackgroundResource(R.drawable.bg_ai_card_oled)
+                        setPadding(dp(10), dp(8), dp(10), dp(8))
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                            bottomMargin = dp(8)
+                        }
+                        com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(this, 1.03f, 14f, true)
+                    }
+                    val iv = ImageView(this@ContentDetailActivity).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        setBackgroundColor(Color.parseColor("#181A24"))
+                        layoutParams = LinearLayout.LayoutParams(dp(54), dp(78)).apply { marginEnd = dp(10) }
+                    }
+                    if (sim.posterUrl.isNotBlank()) {
+                        Glide.with(this@ContentDetailActivity).load(sim.posterUrl).centerCrop().into(iv)
+                    }
+                    simCard.addView(iv)
+
+                    val col = LinearLayout(this@ContentDetailActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    }
+                    val rateStr = if (sim.rating > 0.0) " ★ ${String.format(java.util.Locale.US, "%.1f", sim.rating)}" else ""
+                    col.addView(TextView(this@ContentDetailActivity).apply {
+                        text = "${sim.title}${if (sim.year.isNotBlank()) " (${sim.year})" else ""}$rateStr"
+                        setTextColor(Color.WHITE)
+                        textSize = 14f
+                        typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                    })
+                    if (sim.reason.isNotBlank()) {
+                        col.addView(TextView(this@ContentDetailActivity).apply {
+                            text = sim.reason
+                            setTextColor(Color.parseColor("#CBD5E1"))
+                            textSize = 12f
+                            typeface = fontReg ?: Typeface.DEFAULT
+                            maxLines = 2
+                            ellipsize = TextUtils.TruncateAt.END
+                            setPadding(0, dp(2), 0, 0)
+                        })
+                    }
+                    simCard.addView(col)
+
+                    simCard.addView(TextView(this@ContentDetailActivity).apply {
+                        text = getString(R.string.ai_btn_watch_now)
+                        setTextColor(Color.WHITE)
+                        textSize = 11.5f
+                        typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                        setBackgroundResource(R.drawable.wt_bg_btn_crimson)
+                        setPadding(dp(10), dp(7), dp(10), dp(7))
+                        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                            marginStart = dp(8)
+                        }
+                    })
+
+                    simCard.setOnClickListener {
+                        sheet.dismiss()
+                        val targetVod = sim.toVodItem()
+                        PrimeVodExtractor.prefetchForVod(targetVod)
+                        startActivity(Intent(this@ContentDetailActivity, ContentDetailActivity::class.java).apply {
+                            putExtra(EXTRA_VOD, targetVod)
+                        })
+                    }
+                    bodyBox.addView(simCard)
+                }
+            }
+        }
     }
 
     private fun createWatchTogetherRoom() {

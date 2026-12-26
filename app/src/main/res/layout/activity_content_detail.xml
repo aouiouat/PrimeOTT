@@ -263,6 +263,25 @@
                         </FrameLayout>
                     </LinearLayout>
 
+                    <!-- ✦ REYZO AI: Spoiler-Free Summary & Similar Movies -->
+                    <TextView
+                        android:id="@+id/btnAiDetailSummary"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:layout_marginBottom="14dp"
+                        android:background="@drawable/bg_ai_pill_glow"
+                        android:clickable="true"
+                        android:elevation="3dp"
+                        android:focusable="true"
+                        android:fontFamily="@font/product_sans_bold"
+                        android:gravity="center"
+                        android:maxLines="1"
+                        android:paddingHorizontal="16dp"
+                        android:singleLine="true"
+                        android:text="@string/ai_detail_btn"
+                        android:textColor="#FFFFFF"
+                        android:textSize="13.5sp" />
+
                     <!-- قسم المواسم والحلقات (للمسلسلات فقط) -->
                     <LinearLayout
                         android:id="@+id/seriesContainer"

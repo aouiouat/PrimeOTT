@@ -1405,7 +1405,56 @@ class LiveTvFragment : Fragment() {
         dialog.window?.setLayout(widthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
+    private val catalogSyncListener: () -> Unit = {
+        if (isAdded && _binding != null) {
+            reloadCatalogInstantly(forceNetwork = true)
+        }
+    }
+
+    private fun checkInstantCatalogSync() {
+        if (!isAdded || _binding == null) return
+        viewLifecycleOwner.lifecycleScope.launch {
+            val changed = OttRepository.checkCatalogVersionAndRefreshIfNeeded()
+            if (changed && isAdded && _binding != null) {
+                reloadCatalogInstantly(forceNetwork = false)
+            }
+        }
+    }
+
+    private fun reloadCatalogInstantly(forceNetwork: Boolean) {
+        if (!isAdded || _binding == null) return
+        viewLifecycleOwner.lifecycleScope.launch {
+            allCategories = OttRepository.fetchLiveCategories(forceRefresh = forceNetwork)
+            allChannelsGlobal = OttRepository.fetchChannelsByCategory("ALL")
+            val b = _binding ?: return@launch
+            b.catalogLoadingSpinner.visibility = View.GONE
+            b.tvCategoriesCountBadge.text = "${allCategories.size}"
+
+            val countsByCat = HashMap<String, Int>()
+            allChannelsGlobal.forEach { ch ->
+                countsByCat[ch.categoryId] = (countsByCat[ch.categoryId] ?: 0) + 1
+            }
+
+            if (allCategories.isNotEmpty()) {
+                val keepCurrent = allCategories.any { it.id == selectedCategoryId }
+                if (!keepCurrent) {
+                    selectedCategoryId = allCategories.first().id
+                }
+                categoriesAdapter.submitCategories(allCategories, countsByCat, selectedCategoryId)
+                updateQuickFilterTabsUi()
+                loadChannelsForCategory(selectedCategoryId, autoPlayFirst = currentPlayingChannel == null)
+            } else {
+                selectedCategoryId = ""
+                categoriesAdapter.submitCategories(emptyList(), emptyMap(), "")
+                currentCategoryChannels = emptyList()
+                updateQuickFilterTabsUi()
+                renderChannelsList()
+            }
+        }
+    }
+
     private fun loadInitialPackagesAndChannels() {
+        SessionManager.addCatalogSyncListener(catalogSyncListener)
         binding.catalogLoadingSpinner.visibility = View.VISIBLE
         viewLifecycleOwner.lifecycleScope.launch {
             allCategories = OttRepository.fetchLiveCategories()
@@ -1427,6 +1476,8 @@ class LiveTvFragment : Fragment() {
                 updateQuickFilterTabsUi()
                 loadChannelsForCategory("ALL", autoPlayFirst = true)
             }
+            // Instant check against D1 catalog_version on open
+            checkInstantCatalogSync()
         }
     }
 
@@ -1538,6 +1589,7 @@ class LiveTvFragment : Fragment() {
             livePlayerEngine?.pauseAndReleaseSocket()
             _binding?.btnInlinePlayPause?.setImageDrawable(VectorIcons.createPlayPauseIcon(requireContext(), isPlaying = false))
         } else {
+            checkInstantCatalogSync()
             if (currentPlayingChannel != null && livePlayerEngine?.isPlaying() == false) {
                 livePlayerEngine?.resume()
                 _binding?.btnInlinePlayPause?.setImageDrawable(VectorIcons.createPlayPauseIcon(requireContext(), isPlaying = true))
@@ -1554,6 +1606,7 @@ class LiveTvFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         if (!isHidden) {
+            checkInstantCatalogSync()
             if (currentPlayingChannel != null && livePlayerEngine?.isPlaying() == false) {
                 livePlayerEngine?.resume()
                 _binding?.btnInlinePlayPause?.setImageDrawable(VectorIcons.createPlayPauseIcon(requireContext(), isPlaying = true))
@@ -1576,6 +1629,7 @@ class LiveTvFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        SessionManager.removeCatalogSyncListener(catalogSyncListener)
         _binding?.inlineControlsOverlay?.removeCallbacks(autoHideRunnable)
         _binding?.inlinePlayerContainer?.removeCallbacks(hideGestureCardRunnable)
         _binding?.tvLiveSizeHud?.removeCallbacks(hideSizeHudRunnable)

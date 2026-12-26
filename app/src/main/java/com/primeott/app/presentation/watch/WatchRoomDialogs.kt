@@ -496,6 +496,132 @@ class WatchRoomDialogs(
         val etSearch = makeInput(hostContext.getString(R.string.wt_picker_search_hint))
         root.addView(etSearch)
 
+        // ✦ REYZO AI: Instant 3 Party Movie Picks inside Watch Together Movie Picker
+        val aiPartyContainer = LinearLayout(hostContext).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(10)
+            }
+        }
+        val btnAiPartyPick = TextView(hostContext).apply {
+            text = hostContext.getString(R.string.ai_wt_party_pick_btn)
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.bg_ai_pill_glow)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            visibility = if (showingMovies && com.primeott.app.data.remote.SessionManager.AI_ENABLED) View.VISIBLE else View.GONE
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(10)
+            }
+            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(this, 1.04f, 18f, true)
+        }
+        btnAiPartyPick.setOnClickListener {
+            if (!com.primeott.app.data.remote.SessionManager.AI_ENABLED) {
+                Toast.makeText(hostContext, hostContext.getString(R.string.ai_disabled_msg), Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            btnAiPartyPick.isEnabled = false
+            btnAiPartyPick.text = hostContext.getString(R.string.ai_wt_party_loading)
+            aiPartyContainer.visibility = View.GONE
+            aiPartyContainer.removeAllViews()
+
+            scope.launch {
+                val res = com.primeott.app.data.repository.ReyzoAiRepository.sendChat(
+                    context = hostContext,
+                    mode = "party",
+                    message = hostContext.getString(R.string.ai_mood_party_prompt)
+                )
+                btnAiPartyPick.isEnabled = true
+                btnAiPartyPick.text = hostContext.getString(R.string.ai_wt_party_pick_btn)
+                if (res.success && res.recommendations.isNotEmpty()) {
+                    aiPartyContainer.removeAllViews()
+                    res.recommendations.take(3).forEach { rec ->
+                        val pickCard = LinearLayout(hostContext).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            setBackgroundResource(R.drawable.bg_ai_card_oled)
+                            setPadding(dp(10), dp(8), dp(10), dp(8))
+                            layoutParams = LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT
+                            ).apply { bottomMargin = dp(6) }
+                            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(this, 1.03f, 14f, true)
+                        }
+                        val iv = ImageView(hostContext).apply {
+                            scaleType = ImageView.ScaleType.CENTER_CROP
+                            setBackgroundColor(Color.parseColor("#181A24"))
+                            layoutParams = LinearLayout.LayoutParams(dp(44), dp(62)).apply { marginEnd = dp(10) }
+                        }
+                        if (rec.posterUrl.isNotBlank()) {
+                            com.bumptech.glide.Glide.with(hostContext).load(rec.posterUrl).centerCrop().into(iv)
+                        }
+                        pickCard.addView(iv)
+
+                        val col = LinearLayout(hostContext).apply {
+                            orientation = LinearLayout.VERTICAL
+                            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                        }
+                        val ratingStr = if (rec.rating > 0.0) " ★ ${String.format(java.util.Locale.US, "%.1f", rec.rating)}" else ""
+                        col.addView(TextView(hostContext).apply {
+                            text = "${rec.title}${if (rec.year.isNotBlank()) " (${rec.year})" else ""}$ratingStr"
+                            setTextColor(Color.WHITE)
+                            textSize = 13.5f
+                            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                            maxLines = 1
+                            ellipsize = android.text.TextUtils.TruncateAt.END
+                        })
+                        if (rec.reason.isNotBlank()) {
+                            col.addView(TextView(hostContext).apply {
+                                text = rec.reason
+                                setTextColor(Color.parseColor("#CBD5E1"))
+                                textSize = 11.5f
+                                typeface = Typeface.DEFAULT
+                                maxLines = 2
+                                ellipsize = android.text.TextUtils.TruncateAt.END
+                            })
+                        }
+                        pickCard.addView(col)
+
+                        pickCard.addView(TextView(hostContext).apply {
+                            text = "▶"
+                            setTextColor(Color.WHITE)
+                            textSize = 13f
+                            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+                            gravity = Gravity.CENTER
+                            setBackgroundResource(R.drawable.wt_bg_btn_crimson)
+                            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginStart = dp(8) }
+                        })
+
+                        pickCard.setOnClickListener {
+                            sheet.dismiss()
+                            onMediaSelected(
+                                MediaStreamOption(
+                                    id = rec.tmdbId,
+                                    title = rec.title,
+                                    subtitle = hostContext.getString(R.string.wt_media_movie_sub, rec.year, String.format(java.util.Locale.US, "%.1f", rec.rating)),
+                                    streamUrl = "",
+                                    posterUrl = rec.posterUrl,
+                                    rating = if (rec.rating > 0.0) String.format(java.util.Locale.US, "%.1f", rec.rating) else "7.5",
+                                    year = rec.year,
+                                    isMovie = rec.mediaType != "tv"
+                                )
+                            )
+                        }
+                        aiPartyContainer.addView(pickCard)
+                    }
+                    aiPartyContainer.visibility = View.VISIBLE
+                } else {
+                    val msg = res.errorMessage.ifBlank { hostContext.getString(R.string.ai_error_generic) }
+                    Toast.makeText(hostContext, msg, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        root.addView(btnAiPartyPick)
+        root.addView(aiPartyContainer)
+
         val displayed = mutableListOf<MediaStreamOption>().apply { addAll(allMoviesList) }
         val adapter = MediaPickerAdapter(hostContext, displayed) { chosen ->
             sheet.dismiss()
@@ -505,7 +631,7 @@ class WatchRoomDialogs(
         val rv = RecyclerView(hostContext).apply {
             layoutManager = GridLayoutManager(hostContext, com.primeott.app.presentation.common.DeviceDisplayUtils.vodGridSpanCount(hostContext))
             this.adapter = adapter
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (screenH * 0.54).toInt())
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (screenH * 0.50).toInt())
         }
         root.addView(rv)
 
@@ -513,6 +639,8 @@ class WatchRoomDialogs(
         val refreshList = {
             val q = etSearch.text.toString().trim()
             searchJob?.cancel()
+            btnAiPartyPick.visibility = if (showingMovies && com.primeott.app.data.remote.SessionManager.AI_ENABLED) View.VISIBLE else View.GONE
+            if (!showingMovies) aiPartyContainer.visibility = View.GONE
             tabMovies.setBackgroundResource(if (showingMovies) R.drawable.wt_bg_chip_active else R.drawable.wt_bg_chip_inactive)
             tabMovies.setTextColor(if (showingMovies) Color.WHITE else Color.parseColor("#B0BACB"))
             tabChannels.setBackgroundResource(if (!showingMovies) R.drawable.wt_bg_chip_active else R.drawable.wt_bg_chip_inactive)

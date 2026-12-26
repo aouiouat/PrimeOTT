@@ -303,6 +303,27 @@ private fun showLuxurySearchDialog(
     }
 
     topRow.addView(tvTitle)
+    if (SessionManager.AI_ENABLED) {
+        val btnSearchAi = TextView(ctx).apply {
+            text = ctx.getString(R.string.ai_title)
+            setTextColor(Color.WHITE)
+            textSize = 11.5f
+            typeface = headerFont
+            gravity = Gravity.CENTER
+            setBackgroundResource(R.drawable.bg_ai_pill_glow)
+            setPadding((11 * d).toInt(), (6 * d).toInt(), (11 * d).toInt(), (6 * d).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = (8 * d).toInt() }
+            com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(this, 1.05f, 16f, true)
+            setOnClickListener {
+                dialog.dismiss()
+                ctx.startActivity(com.primeott.app.presentation.ai.ReyzoAiActivity.createIntent(ctx))
+            }
+        }
+        topRow.addView(btnSearchAi)
+    }
     topRow.addView(btnClose)
     rootCard.addView(topRow)
 
@@ -661,8 +682,23 @@ class HomeFragment : Fragment() {
             startActivity(StreamingPlatformActivity.createIntent(ctx, platform.id))
         }
 
+        binding.rvHomeAiForYou.layoutManager =
+            LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false)
+
         loadRecentHistorySection(binding)
         loadFavoritesSection(binding)
+        loadAiForYouSection(binding, forceRefresh = false)
+
+        binding.btnHomeAi.visibility = if (SessionManager.AI_ENABLED) View.VISIBLE else View.GONE
+        com.primeott.app.presentation.common.DeviceDisplayUtils.attachTvFocusEffect(
+            binding.btnHomeAi, scaleOnFocus = 1.07f, cornerRadiusDp = 18f, makeFocusable = true
+        )
+        binding.btnHomeAi.setOnClickListener {
+            startActivity(com.primeott.app.presentation.ai.ReyzoAiActivity.createIntent(ctx))
+        }
+        binding.btnRefreshAiForYou.setOnClickListener {
+            loadAiForYouSection(binding, forceRefresh = true)
+        }
 
         binding.recentHeaderRow.setOnClickListener {
             showWatchHistoryFullDialog()
@@ -1243,6 +1279,35 @@ class HomeFragment : Fragment() {
             binding.favHeaderRow.visibility = View.VISIBLE
             binding.rvHomeFavorites.visibility = View.VISIBLE
             binding.rvHomeFavorites.adapter = VodGridAdapter(favList, isGrid = false) { vod ->
+                openVodDetail(vod)
+            }
+        }
+    }
+
+    private fun loadAiForYouSection(binding: FragmentHomeBinding, forceRefresh: Boolean) {
+        if (!SessionManager.AI_ENABLED) {
+            binding.aiForYouHeaderRow.visibility = View.GONE
+            binding.rvHomeAiForYou.visibility = View.GONE
+            return
+        }
+        viewLifecycleOwner.lifecycleScope.launch {
+            val ctx = context ?: return@launch
+            if (forceRefresh) {
+                binding.btnRefreshAiForYou.alpha = 0.45f
+            }
+            val recs = com.primeott.app.data.repository.ReyzoAiRepository.fetchPersonalizedForYou(ctx, forceRefresh)
+            binding.btnRefreshAiForYou.alpha = 1f
+            if (!isAdded || recs.isEmpty()) {
+                if (binding.rvHomeAiForYou.adapter == null) {
+                    binding.aiForYouHeaderRow.visibility = View.GONE
+                    binding.rvHomeAiForYou.visibility = View.GONE
+                }
+                return@launch
+            }
+            val vodList = recs.map { it.toVodItem() }
+            binding.aiForYouHeaderRow.visibility = View.VISIBLE
+            binding.rvHomeAiForYou.visibility = View.VISIBLE
+            binding.rvHomeAiForYou.adapter = VodGridAdapter(vodList, isGrid = false) { vod ->
                 openVodDetail(vod)
             }
         }

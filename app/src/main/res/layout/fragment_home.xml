@@ -61,6 +61,22 @@
                 android:textColor="#FFFFFF"
                 android:textSize="23sp" />
 
+            <TextView
+                android:id="@+id/btnHomeAi"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_ai_pill_glow"
+                android:clickable="true"
+                android:elevation="3dp"
+                android:focusable="true"
+                android:fontFamily="@font/product_sans_bold"
+                android:gravity="center"
+                android:paddingHorizontal="13dp"
+                android:text="@string/ai_btn_short"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp" />
+
             <ImageView
                 android:id="@+id/btnHomeSearch"
                 android:layout_width="38dp"
@@ -276,6 +292,54 @@
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rvHomeFavorites"
+            android:layout_width="match_parent"
+            android:layout_height="205dp"
+            android:layout_marginTop="10dp"
+            android:clipToPadding="false"
+            android:paddingHorizontal="10dp"
+            android:visibility="gone" />
+
+        <!-- 4c. REYZO AI Personalized Picks ("AI Picked For You") -->
+        <LinearLayout
+            android:id="@+id/aiForYouHeaderRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="20dp"
+            android:gravity="center_vertical"
+            android:layoutDirection="locale"
+            android:orientation="horizontal"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="4dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvAiForYouHeader"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-condensed"
+                android:letterSpacing="0.04"
+                android:text="@string/ai_for_you_header"
+                android:textColor="#F5D0FE"
+                android:textSize="18.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnRefreshAiForYou"
+                android:layout_width="32dp"
+                android:layout_height="28dp"
+                android:background="@drawable/wt_bg_btn_glass"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/product_sans_bold"
+                android:gravity="center"
+                android:text="↻"
+                android:textColor="#F8FAFC"
+                android:textSize="14sp" />
+        </LinearLayout>
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvHomeAiForYou"
             android:layout_width="match_parent"
             android:layout_height="205dp"
             android:layout_marginTop="10dp"

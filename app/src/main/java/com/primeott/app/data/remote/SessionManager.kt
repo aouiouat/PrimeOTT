@@ -73,6 +73,27 @@ object SessionManager {
     var REGISTRATION_ENABLED = true
     var GUEST_MODE_ENABLED = true
     var GOOGLE_SIGNIN_ENABLED = true
+    var AI_ENABLED = true
+    var AI_DAILY_LIMIT = 20
+    @Volatile
+    var REMOTE_CATALOG_VERSION = ""
+
+    private val catalogSyncListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+
+    fun addCatalogSyncListener(listener: () -> Unit) {
+        if (!catalogSyncListeners.contains(listener)) catalogSyncListeners.add(listener)
+    }
+
+    fun removeCatalogSyncListener(listener: () -> Unit) {
+        catalogSyncListeners.remove(listener)
+    }
+
+    fun notifyCatalogSyncListeners() {
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        mainHandler.post {
+            catalogSyncListeners.forEach { runCatching { it() } }
+        }
+    }
 
     // Live Account Status (from auth & heartbeat)
     var ACCOUNT_BANNED = false
@@ -97,6 +118,25 @@ object SessionManager {
         }
         if (root.has("announcement_text")) {
             ANNOUNCEMENT_TEXT = root.optString("announcement_text", "")
+        }
+        if (root.has("ai_enabled")) {
+            AI_ENABLED = root.optBoolean("ai_enabled", true)
+        }
+        if (root.has("ai_daily_limit")) {
+            AI_DAILY_LIMIT = root.optInt("ai_daily_limit", 20).coerceIn(1, 200)
+        }
+        val incomingCatVer = root.optString("catalog_version", "").trim()
+        if (incomingCatVer.isNotEmpty()) {
+            val savedDiskVer = com.primeott.app.data.local.SmartCacheManager.getCatalogVersion()
+            val prevVer = REMOTE_CATALOG_VERSION.ifBlank { savedDiskVer }
+            REMOTE_CATALOG_VERSION = incomingCatVer
+            if (prevVer.isNotEmpty() && prevVer != incomingCatVer) {
+                com.primeott.app.data.local.SmartCacheManager.invalidateCatalogAndVod()
+                com.primeott.app.data.local.SmartCacheManager.saveCatalogVersion(incomingCatVer)
+                notifyCatalogSyncListeners()
+            } else if (savedDiskVer.isEmpty()) {
+                com.primeott.app.data.local.SmartCacheManager.saveCatalogVersion(incomingCatVer)
+            }
         }
         val tg = root.optString("telegram_channel_url", "").trim()
         if (tg.startsWith("http://") || tg.startsWith("https://")) {

@@ -919,9 +919,46 @@ object OttRepository {
             }
         }
 
+        val ver = root.optString("catalog_version", "").trim()
+        if (ver.isNotEmpty()) {
+            SessionManager.REMOTE_CATALOG_VERSION = ver
+            com.primeott.app.data.local.SmartCacheManager.saveCatalogVersion(ver)
+        }
         cachedCustomChannels = chList
         cachedCategories = catList
         return catList
+    }
+
+    /**
+     * Ultra-lightweight Instant Sync probe against GET /api/v2/catalog-version.
+     * Returns true if catalog_version changed (and catalog + VOD overrides were force-refreshed).
+     */
+    suspend fun checkCatalogVersionAndRefreshIfNeeded(): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val verUrl = "${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}/api/v2/catalog-version"
+            val jsonStr = runCatching { fastGet(verUrl) }.getOrDefault("")
+            if (!jsonStr.trim().startsWith("{")) return@withContext false
+            val obj = JSONObject(jsonStr)
+            val remoteVer = obj.optString("catalog_version", "").trim()
+            if (remoteVer.isEmpty()) return@withContext false
+            val localVer = com.primeott.app.data.local.SmartCacheManager.getCatalogVersion()
+                .ifBlank { SessionManager.REMOTE_CATALOG_VERSION }
+            if (localVer.isNotEmpty() && localVer == remoteVer) {
+                return@withContext false
+            }
+            com.primeott.app.data.local.SmartCacheManager.invalidateCatalogAndVod()
+            fetchLiveCategories(forceRefresh = true)
+            val ovUrl = "${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}/api/v2/vod-overrides"
+            val ovJson = runCatching { fastGet(ovUrl) }.getOrDefault("")
+            if (applyVodOverridesJsonString(ovJson)) {
+                com.primeott.app.data.local.SmartCacheManager.saveVodOverrides(ovJson)
+            }
+            SessionManager.REMOTE_CATALOG_VERSION = remoteVer
+            com.primeott.app.data.local.SmartCacheManager.saveCatalogVersion(remoteVer)
+            return@withContext true
+        } catch (_: Exception) {
+            return@withContext false
+        }
     }
 
     suspend fun syncWithCloudflare(
@@ -931,7 +968,7 @@ object OttRepository {
         val cleanLang = lang.trim().lowercase(Locale.US).take(2).ifBlank { "ar" }
         val cacheMgr = com.primeott.app.data.local.SmartCacheManager
 
-        // 1. App Config — Smart Cache (1h fresh, instant hydrate + silent background refresh if stale)
+        // 1. App Config — Smart Cache (60s fresh, instant hydrate + silent background refresh if stale)
         val cachedCfg = cacheMgr.getConfig(cleanLang)
         if (cachedCfg != null) {
             applyConfigJsonString(cachedCfg.payload)
@@ -962,7 +999,7 @@ object OttRepository {
             }
         }
 
-        // 2. Hidden VOD Overrides — Smart Cache (3h fresh)
+        // 2. Hidden VOD Overrides — Smart Cache (20s fresh, version-invalidated)
         val cachedOv = cacheMgr.getVodOverrides()
         if (cachedOv != null) {
             applyVodOverridesJsonString(cachedOv.payload)
@@ -999,35 +1036,16 @@ object OttRepository {
         val cached = cacheMgr.getCatalog()
 
         // Instant hydration from disk if memory cache is empty
-        if (cachedCategories.isEmpty() && cached != null) {
+        if (cachedCategories.isEmpty() && cached != null && !forceRefresh) {
             applyCatalogJsonString(cached.payload)
         }
 
-        // Fresh cache (< 3h): return immediately with zero Cloudflare requests!
-        if (!forceRefresh && cached != null && cached.isFresh && cachedCategories.isNotEmpty()) {
+        // Fresh cache (< 20s and version unchanged): return immediately
+        if (!forceRefresh && cached != null && cached.isFresh) {
             return@withContext cachedCategories
         }
 
-        // Stale-while-revalidate (3h..24h): return instantly and refresh silently in background
-        if (!forceRefresh && cached != null && cached.isUsableStale && cachedCategories.isNotEmpty()) {
-            if (bgRefreshInFlight.compareAndSet(false, true)) {
-                kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
-                    try {
-                        val primaryUrl = "${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}/api/v2/catalog"
-                        val freshJson = runCatching { fastGet(primaryUrl) }.getOrDefault("")
-                        if (applyCatalogJsonString(freshJson) != null) {
-                            cacheMgr.saveCatalog(freshJson)
-                        }
-                    } catch (_: Exception) {
-                    } finally {
-                        bgRefreshInFlight.set(false)
-                    }
-                }
-            }
-            return@withContext cachedCategories
-        }
-
-        // Network fetch (cold start or explicit force refresh), with offline fallback to cachedCategories
+        // Network fetch (instant sync or cold start), with offline fallback to cachedCategories
         try {
             val primaryUrl = "${com.primeott.app.core.AppConfig.REYZO_API_URL.trimEnd('/')}/api/v2/catalog"
             val jsonStr = runCatching { fastGet(primaryUrl) }.getOrDefault("")

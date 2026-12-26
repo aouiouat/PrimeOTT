@@ -548,4 +548,44 @@
     <string name="live_size_zoom">Zoom</string>
     <string name="live_size_16_9">16:9</string>
     <string name="live_size_4_3">4:3</string>
+
+    <!-- REYZO AI (v3.4.0) -->
+    <string name="ai_title">✦ REYZO AI</string>
+    <string name="ai_btn_short">✦ AI</string>
+    <string name="ai_subtitle">Votre assistant cinéma &amp; TV en direct</string>
+    <string name="ai_welcome_msg">Bienvenue sur REYZO AI ✦\nDécrivez un film dont vous avez oublié le titre, choisissez votre humeur ou demandez les chaînes sport en direct !</string>
+    <string name="ai_input_hint">Décrivez un film ou votre humeur...</string>
+    <string name="ai_thinking">REYZO AI prépare vos recommandations...</string>
+    <string name="ai_quota_left">%1$d / %2$d</string>
+    <string name="ai_mood_twist">🤯 Fin choquante</string>
+    <string name="ai_mood_twist_prompt">Recommande-moi des films avec une fin choquante et inoubliable</string>
+    <string name="ai_mood_party">🔥 Soirée entre amis</string>
+    <string name="ai_mood_party_prompt">Recommande-moi des films géniaux et captivants pour une soirée entre amis</string>
+    <string name="ai_mood_comedy">😂 Léger &amp; drôle</string>
+    <string name="ai_mood_comedy_prompt">Je veux un film drôle et léger pour passer un bon moment</string>
+    <string name="ai_mood_horror">😱 Vraie horreur</string>
+    <string name="ai_mood_horror_prompt">Recommande-moi les meilleurs films d\'horreur vraiment effrayants</string>
+    <string name="ai_mood_gems">💎 Pépites cachées</string>
+    <string name="ai_mood_gems_prompt">Recommande-moi des pépites cachées et films sous-estimés</string>
+    <string name="ai_mood_describe">🔎 Décrire un film</string>
+    <string name="ai_mood_live">📺 Chaînes sport</string>
+    <string name="ai_mood_live_prompt">Montre-moi les chaînes de sport et beIN en direct disponibles</string>
+    <string name="ai_btn_watch_now">▶ Regarder</string>
+    <string name="ai_btn_watch_together">🎉 Soirée</string>
+    <string name="ai_btn_watch_live">▶ Direct</string>
+    <string name="ai_detail_btn">✦ Résumé sans spoiler &amp; similaires</string>
+    <string name="ai_detail_sheet_title">✦ Analyse REYZO AI sans spoiler</string>
+    <string name="ai_detail_loading">Génération du résumé sans spoiler et des films similaires...</string>
+    <string name="ai_detail_summary_label">Résumé sans spoiler</string>
+    <string name="ai_detail_similar_label">Films similaires à découvrir</string>
+    <string name="ai_family_yes">✅ Adapté à la famille</string>
+    <string name="ai_family_moderate">⚠️ Ados / Modéré (+13)</string>
+    <string name="ai_family_no">🔞 Public averti</string>
+    <string name="ai_wt_party_pick_btn">✨ Suggérer un film de soirée</string>
+    <string name="ai_wt_party_loading">Sélection de 3 films parfaits pour votre soirée...</string>
+    <string name="ai_for_you_header">✦ Sélectionné pour vous par l\'IA</string>
+    <string name="ai_disabled_msg">REYZO AI est temporairement désactivé par l\'administration.</string>
+    <string name="ai_error_generic">Impossible de joindre REYZO AI pour le moment, réessayez.</string>
+    <string name="ai_describe_hint">Décrivez une scène ou l\'histoire du film oublié et je le retrouve !</string>
+    <string name="ai_new_chat">Nouvelle discussion</string>
 </resources>

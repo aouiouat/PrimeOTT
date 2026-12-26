@@ -556,6 +556,31 @@
 
 ---
 
+## REYZO v3.4.0 (`versionCode = 39`) — Instant Catalog Sync, Bulk Clear Safety Tools, VOD Sources & Subtitles Panel Fix & Full REYZO AI Suite ✅
+- **Date:** 2026-12-26
+- **Branch:** `cleanup/restructure`
+- **Official Signed APK Release:** `https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/download/v3.4.0/REYZO-v3.4.0.apk`
+- **Signing SHA-1 (Official Original Key via GitHub Actions):** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73`
+- **Backend Deployed:** `reyzo-api` v3.4.0 (`1208ecfb-5eff-4e76-b653-4cce3aaedc21`) على `https://reyzo-api.reyzo-app.workers.dev` (Zero-KV D1 + Durable Objects + Cloudflare Workers AI + Gemini 2.5 Flash Auto-Upgrade)
+- **Admin Panel Deployed:** `reyzo-admin` على `https://reyzo-admin.pages.dev` (`8cf307f8.reyzo-admin.pages.dev`)
+- [x] **1. Instant Sync (`catalog_version`) & Zero-Stale Cache (`reyzo-api`, `SmartCacheManager.kt`, `SessionManager.kt`, `OttRepository.kt`, `LiveTvFragment.kt`):**
+  - تنفيذ ترحيل D1 `005_instant_sync_subtitles_and_ai.sql` على `reyzo-db` (`15 tables`).
+  - تفعيل ترويسة `Cache-Control: no-store, no-cache, must-revalidate` في `reyzo-api` + إضافة `GET /api/v2/catalog-version` وتحديث `catalog_version` فورياً في D1 عند كل إضافة/تعديل/حذف/استيراد/مسح.
+  - تمرير `catalog_version` تلقائياً ضمن نبضة `/friends/heartbeat` كل `6s` وفي `/api/app/config`، وتقليص نافذة الكاش الطازج في `SmartCacheManager` إلى `20s` مع مستمع حي (`SessionManager.addCatalogSyncListener`) وفحص فوري عند فتح `LiveTvFragment` لتحديث القنوات والأفلام لحظياً دون إعادة تشغيل التطبيق.
+- [x] **2. Bulk Clear Safety Tools + VOD Movie Sources & Subtitles Fix (`reyzo-api/src/content.js`, `reyzo-admin/index.html`, `content-ui.js`, `api.js`, `styles.css`, `i18n.js`):**
+  - إضافة **`DELETE /api/admin/channels/clear-all`** (مع خيار مسح الأقسام أيضاً) و**`DELETE /api/admin/vod-overrides/clear-all`** مع نافذة تأكيد أمان (`confirmBulkClearModal`) وتحديث فوري لـ `catalog_version`.
+  - إضافة عمود `custom_subtitles_json` في `vod_overrides` وإعادة إظهار حقول **مصادر الأفلام (`vodStreamsList`)** و**الترجمة المخصّصة (`vodSubtitlesList` — SRT/VTT باللغات AR/FR/EN/ES/TR/DE)** كاملة في نافذة VOD بالبانل، مع إرجاع ترجمات الإدارة بأولوية قصوى في `GET /api/v2/subtitles` و`GET /api/v2/vod-stream`.
+- [x] **3. Full `REYZO AI` Suite — Backend + Admin + Android (`reyzo-api/src/ai.js`, `ReyzoAiRepository.kt`, `ReyzoAiActivity.kt`, `AppSectionsFragments.kt`, `ContentDetailActivity.kt`, `WatchRoomDialogs.kt`):**
+  - **Backend Zero-KV على D1:** محرّك **Cloudflare Workers AI** (`Llama 3.3 70B` / `Qwen 2.5`) افتراضياً مجاناً، مع تحوّل تلقائي إلى **Gemini 2.5 Flash** فور وجود `GEMINI_API_KEY` في Cloudflare Secrets، مع حد استخدام يومي لكل مستخدم في D1 (`ai_usage_daily`)، كاش ذكي (`ai_response_cache`)، مطابقة حقيقية مع **TMDB**، ميزة **«صف الفيلم اللي نسيت اسمه»** (تفهَم الدارجة الجزائرية والعربية والفرنسية والإنجليزية)، ومطابقة **القنوات المباشرة** من كتالوج D1.
+  - **Admin Panel:** إضافة بطاقة تحكم **`✦ REYZO AI`** في إعدادات التطبيق لتفعيل/تعطيل الميزة وتحديد الحد اليومي للرسائل لكل مستخدم.
+  - **Android OLED UI (AR/FR/EN + Phone & Android TV D-Pad):**
+    - زر متوهّج **`✦ AI`** في هيدر الرئيسية وداخل نافذة البحث يفتح شاشة محادثة **`ReyzoAiActivity`** بأزرار المزاج السريعة + بطاقات TMDB حقيقية بزرّي **`▶ شاهد الآن`** و**`🎉 سهرة جماعية`** + بطاقات القنوات المباشرة **`▶ شاهد البث`**.
+    - صف **`✦ مختار لك بالذكاء الاصطناعي`** في الشاشة الرئيسية يقرأ المفضلة والمشاهدات الأخيرة محلياً.
+    - زر **`✦ ملخص بدون حرق وأفلام مشابهة`** داخل `ContentDetailActivity` يعرض ملخصاً بدون حرق + تقييم ملاءمة العائلة + 3 أفلام مشابهة حقيقية قابلة للتشغيل الفوري.
+    - زر **`✨ اقترح فيلم للسهرة`** داخل منتقي الأفلام في `Watch Together` يعطي 3 ترشيحات سهرة فورية للاختيار بضغطة واحدة.
+
+---
+
 ## Automated Official-Key APK Signing & Release CI/CD (GitHub Actions) COMPLETED ✅
 - **Workflow File:** `.github/workflows/release-apk.yml` (**Build & Publish Signed REYZO APK**)
 - **Verified Original Keystore SHA-1 Gate:** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73` (الـ workflow يتحقق تلقائياً عبر `apksigner` ويفشل فوراً إذا لم تطابق البصمة المفتاح الأصلي).
