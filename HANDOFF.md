@@ -445,10 +445,14 @@
 
 ---
 
-## Cloudflare Live Usage Monitor, Bulk IPTV Server Swap & Live TV Player Polish COMPLETED ✅
+## REYZO v3.3.4 — Cloudflare Live Usage Monitor, Bulk IPTV Server Swap & Live TV Player Polish COMPLETED ✅
 - **Branch:** `cleanup/restructure`
+- **Current App Version:** `v3.3.4` (`versionCode = 33`)
 - **Admin Panel URL (Production):** https://reyzo-admin.pages.dev
 - **API URL (Cloudflare Workers):** `https://reyzo-api.reyzo-app.workers.dev`
+- **APK Signing SHA-1 (Official Signed Original Key via GitHub Actions):** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73`
+- **Direct APK Link (Official Signed GitHub Release — جاهز لـ `update_url`):** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/download/v3.3.4/REYZO-v3.3.4.apk
+- **GitHub Release:** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/tag/v3.3.4
 - [x] **1. Real Cloudflare Daily Usage Monitor (`reyzo-api/src/admin.js`, `reyzo-api/src/index.js`, `reyzo-admin/app.js`, `index.html`, `styles.css`):**
   - ربط `reyzo-api` مباشرة مع **Cloudflare GraphQL Analytics API** (`workersInvocationsAdaptive` + `d1AnalyticsAdaptiveGroups`) عبر أسرار Worker المشفّرة (`CF_ACCOUNT_ID` و`CF_API_TOKEN`) مع كاش `25s` لجلب الطلبات الحقيقية اليومية لـ Workers وقراءات/كتابات D1، بالتوازي مع عدّاد يومي دائم محفوظ في جدول D1 (`daily_usage_metrics`) وتخزين `RoomHubDO` (مع إبقاء **Workers KV** على `0%` — Zero-KV).
   - إصلاح اتجاه الأرقام في الواجهة العربية RTL (`dir="ltr"` + `.mono-ltr` + `toLocaleString("en-US")`) لتظهر بدقة (`313 / 100,000 req` و`482 rows • 26,613 reads • 10 writes`) بدون انقلاب.
