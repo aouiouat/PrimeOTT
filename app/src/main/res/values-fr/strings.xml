@@ -605,4 +605,20 @@
     <string name="ai_voice_transcribing">Transcription vocale…</string>
     <string name="ai_voice_perm_needed">Autorisez le microphone pour parler à REYZO AI</string>
     <string name="ai_voice_tap_stop">Envoyer ✓</string>
+
+    <!-- v3.5.0 Delta Patch Updates & Per-Screen Maintenance -->
+    <string name="updater_delta_badge">⚡ Mise à jour intelligente Delta</string>
+    <string name="updater_delta_badge_size">⚡ Mise à jour rapide • %1$s Mo seulement</string>
+    <string name="updater_downloading_patch">Téléchargement du patch intelligent...</string>
+    <string name="updater_applying_patch">Application du patch sur votre appareil...</string>
+    <string name="updater_verifying_sha">Vérification d\'intégrité (SHA-256)...</string>
+    <string name="section_maint_title">Section en maintenance</string>
+    <string name="section_maint_default_msg">La section %1$s est actuellement en maintenance pour améliorer votre expérience. Vous pouvez continuer à utiliser les autres sections normalement.</string>
+    <string name="section_maint_retry">Réessayer / Actualiser</string>
+    <string name="section_maint_back">Retour</string>
+    <string name="section_name_live_tv">TV en direct</string>
+    <string name="section_name_movies">Films</string>
+    <string name="section_name_series">Séries</string>
+    <string name="section_name_watch_together">Watch Together</string>
+    <string name="section_name_ai">REYZO AI</string>
 </resources>

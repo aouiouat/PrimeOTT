@@ -58,6 +58,13 @@ object SessionManager {
     var REMOTE_UPDATE_URL = ""
     var REMOTE_UPDATE_MSG = ""
     var REMOTE_UPDATE_CHANGELOG = ""
+    var FULL_APK_SHA256 = ""
+    var FULL_APK_SIZE_BYTES = 0L
+    var PATCH_URL = ""
+    var PATCH_FROM_VERSION_CODE = 0
+    var PATCH_SHA256 = ""
+    var PATCH_BASE_SHA256 = ""
+    var PATCH_SIZE_BYTES = 0L
     var LIVEKIT_URL = ""
     var TELEGRAM_CHANNEL_URL = "https://t.me/reyzo_official"
     var SUPPORT_URL = "https://t.me/REYZO_Support"
@@ -77,6 +84,43 @@ object SessionManager {
     var AI_DAILY_LIMIT = 20
     @Volatile
     var REMOTE_CATALOG_VERSION = ""
+
+    data class SectionMaintenanceState(
+        val enabled: Boolean = false,
+        val message: String = ""
+    )
+
+    const val SECTION_LIVE_TV = "live_tv"
+    const val SECTION_MOVIES = "movies"
+    const val SECTION_SERIES = "series"
+    const val SECTION_WATCH_TOGETHER = "watch_together"
+    const val SECTION_AI_ASSISTANT = "ai_assistant"
+
+    private val sectionMaintenanceMap = java.util.concurrent.ConcurrentHashMap<String, SectionMaintenanceState>()
+    private val liveConfigListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+
+    fun getSectionMaintenance(sectionKey: String): SectionMaintenanceState {
+        return sectionMaintenanceMap[sectionKey] ?: SectionMaintenanceState(false, "")
+    }
+
+    fun isSectionInMaintenance(sectionKey: String): Boolean {
+        return sectionMaintenanceMap[sectionKey]?.enabled == true
+    }
+
+    fun addLiveConfigListener(listener: () -> Unit) {
+        if (!liveConfigListeners.contains(listener)) liveConfigListeners.add(listener)
+    }
+
+    fun removeLiveConfigListener(listener: () -> Unit) {
+        liveConfigListeners.remove(listener)
+    }
+
+    fun notifyLiveConfigListeners() {
+        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        mainHandler.post {
+            liveConfigListeners.forEach { runCatching { it() } }
+        }
+    }
 
     private val catalogSyncListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
 
@@ -103,18 +147,53 @@ object SessionManager {
 
     fun applyLiveConfigJson(root: JSONObject?) {
         if (root == null) return
+        var sectionMaintenanceChanged = false
         root.optJSONObject("maintenance")?.let { m ->
             MAINTENANCE_MODE = m.optBoolean("enabled", false)
             MAINTENANCE_MESSAGE = m.optString("message", "")
+        }
+        val sectionsObj = root.optJSONObject("section_maintenance")
+            ?: root.optJSONObject("maintenance")?.optJSONObject("sections")
+        if (sectionsObj != null) {
+            val keys = listOf(
+                SECTION_LIVE_TV,
+                SECTION_MOVIES,
+                SECTION_SERIES,
+                SECTION_WATCH_TOGETHER,
+                SECTION_AI_ASSISTANT
+            )
+            for (k in keys) {
+                val entry = sectionsObj.optJSONObject(k)
+                val next = if (entry != null) {
+                    SectionMaintenanceState(
+                        enabled = entry.optBoolean("enabled", false),
+                        message = entry.optString("message", "").trim()
+                    )
+                } else {
+                    SectionMaintenanceState(enabled = sectionsObj.optBoolean(k, false), message = "")
+                }
+                val prev = sectionMaintenanceMap[k]
+                if (prev != next) {
+                    sectionMaintenanceMap[k] = next
+                    sectionMaintenanceChanged = true
+                }
+            }
         }
         root.optJSONObject("update")?.let { u ->
             FORCE_UPDATE = u.optBoolean("force", false)
             MIN_VERSION_CODE = u.optInt("min_version_code", 1)
             REMOTE_UPDATE_VERSION = MIN_VERSION_CODE
             LATEST_VERSION_NAME = u.optString("latest_version_name", "")
-            REMOTE_UPDATE_URL = u.optString("url", "")
+            REMOTE_UPDATE_URL = u.optString("full_apk_url", "").ifBlank { u.optString("url", "") }
             REMOTE_UPDATE_MSG = u.optString("message", "")
             REMOTE_UPDATE_CHANGELOG = u.optString("changelog", "").trim()
+            FULL_APK_SHA256 = u.optString("full_apk_sha256", "").trim().lowercase()
+            FULL_APK_SIZE_BYTES = u.optLong("full_apk_size_bytes", 0L).coerceAtLeast(0L)
+            PATCH_URL = u.optString("patch_url", "").trim()
+            PATCH_FROM_VERSION_CODE = u.optInt("patch_from_version_code", 0).coerceAtLeast(0)
+            PATCH_SHA256 = u.optString("patch_sha256", "").trim().lowercase()
+            PATCH_BASE_SHA256 = u.optString("patch_base_sha256", "").trim().lowercase()
+            PATCH_SIZE_BYTES = u.optLong("patch_size_bytes", 0L).coerceAtLeast(0L)
         }
         if (root.has("announcement_text")) {
             ANNOUNCEMENT_TEXT = root.optString("announcement_text", "")
@@ -155,6 +234,9 @@ object SessionManager {
             REGISTRATION_ENABLED = ff.optBoolean("registration_enabled", true)
             GUEST_MODE_ENABLED = ff.optBoolean("guest_mode_enabled", true)
             GOOGLE_SIGNIN_ENABLED = ff.optBoolean("google_signin_enabled", true)
+        }
+        if (sectionMaintenanceChanged) {
+            notifyLiveConfigListeners()
         }
     }
 

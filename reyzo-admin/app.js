@@ -642,6 +642,37 @@ function renderReleaseHistory(list) {
   `).join("");
 }
 
+function updateDeltaPatchSummaryBadge() {
+  const badge = $("deltaPatchSummaryBadge");
+  if (!badge) return;
+  const patchUrl = ($("cfgPatchUrl")?.value || "").trim();
+  const patchBytes = parseInt($("cfgPatchSizeBytes")?.value || "0", 10) || 0;
+  const fullBytes = parseInt($("cfgFullApkSizeBytes")?.value || "0", 10) || 0;
+  const fromCode = parseInt($("cfgPatchFromCode")?.value || "0", 10) || 0;
+  if (patchUrl && patchBytes > 0) {
+    const patchMb = (patchBytes / (1024 * 1024)).toFixed(1);
+    let txt = `⚡ ${patchMb} MB`;
+    if (fromCode > 0) txt += ` (from #${fromCode})`;
+    if (fullBytes > patchBytes) {
+      const pctSaved = Math.round((1 - patchBytes / fullBytes) * 100);
+      txt += ` • -${pctSaved}%`;
+    }
+    badge.className = "test-result-pill ok";
+    badge.textContent = txt;
+  } else {
+    badge.className = "test-result-pill hidden";
+    badge.textContent = "";
+  }
+}
+
+function updateSectionMaintBadge() {
+  const badge = $("sectionMaintActiveBadge");
+  if (!badge) return;
+  const ids = ["smLiveTvEnabled", "smMoviesEnabled", "smSeriesEnabled", "smWatchTogetherEnabled", "smAiAssistantEnabled"];
+  const activeCount = ids.reduce((acc, id) => acc + ($(id)?.checked ? 1 : 0), 0);
+  badge.textContent = `${activeCount} / 5`;
+}
+
 function populateConfigForm(c) {
   $("cfgMaintenanceMode").checked = !!c.maintenance_mode;
   $("cfgMaintenanceMsg").value = c.maintenance_message || "";
@@ -652,10 +683,33 @@ function populateConfigForm(c) {
   if ($("cfgAnnouncementTextEn")) $("cfgAnnouncementTextEn").value = c.announcement_text_en || "";
   if ($("cfgAnnouncementTextFr")) $("cfgAnnouncementTextFr").value = c.announcement_text_fr || "";
 
+  // Per-Screen Maintenance
+  const sm = c.section_maintenance || {};
+  const setSm = (key, chkId, msgId) => {
+    const entry = sm[key] || {};
+    if ($(chkId)) $(chkId).checked = !!entry.enabled;
+    if ($(msgId)) $(msgId).value = entry.message || "";
+  };
+  setSm("live_tv", "smLiveTvEnabled", "smLiveTvMsg");
+  setSm("movies", "smMoviesEnabled", "smMoviesMsg");
+  setSm("series", "smSeriesEnabled", "smSeriesMsg");
+  setSm("watch_together", "smWatchTogetherEnabled", "smWatchTogetherMsg");
+  setSm("ai_assistant", "smAiAssistantEnabled", "smAiAssistantMsg");
+  updateSectionMaintBadge();
+
   $("cfgForceUpdate").checked = !!c.force_update;
-  $("cfgMinVersionCode").value = String(c.min_version_code || 31);
-  $("cfgLatestVersionName").value = c.latest_version_name || "3.3.2";
+  $("cfgMinVersionCode").value = String(c.min_version_code || 44);
+  $("cfgLatestVersionName").value = c.latest_version_name || "3.5.0";
   $("cfgUpdateUrl").value = c.update_url || "";
+  if ($("cfgFullApkSha256")) $("cfgFullApkSha256").value = c.full_apk_sha256 || "";
+  if ($("cfgFullApkSizeBytes")) $("cfgFullApkSizeBytes").value = String(c.full_apk_size_bytes || 0);
+  if ($("cfgPatchUrl")) $("cfgPatchUrl").value = c.patch_url || "";
+  if ($("cfgPatchFromCode")) $("cfgPatchFromCode").value = String(c.patch_from_version_code || 0);
+  if ($("cfgPatchSizeBytes")) $("cfgPatchSizeBytes").value = String(c.patch_size_bytes || 0);
+  if ($("cfgPatchSha256")) $("cfgPatchSha256").value = c.patch_sha256 || "";
+  if ($("cfgPatchBaseSha256")) $("cfgPatchBaseSha256").value = c.patch_base_sha256 || "";
+  updateDeltaPatchSummaryBadge();
+
   $("cfgUpdateMsg").value = c.update_message || "";
   if ($("cfgUpdateMsgEn")) $("cfgUpdateMsgEn").value = c.update_message_en || "";
   if ($("cfgUpdateMsgFr")) $("cfgUpdateMsgFr").value = c.update_message_fr || "";
@@ -714,6 +768,28 @@ async function saveConfig(e) {
       maintenance_message: $("cfgMaintenanceMsg").value.trim(),
       maintenance_message_en: $("cfgMaintenanceMsgEn")?.value.trim() || "",
       maintenance_message_fr: $("cfgMaintenanceMsgFr")?.value.trim() || "",
+      section_maintenance: {
+        live_tv: {
+          enabled: !!$("smLiveTvEnabled")?.checked,
+          message: $("smLiveTvMsg")?.value.trim() || ""
+        },
+        movies: {
+          enabled: !!$("smMoviesEnabled")?.checked,
+          message: $("smMoviesMsg")?.value.trim() || ""
+        },
+        series: {
+          enabled: !!$("smSeriesEnabled")?.checked,
+          message: $("smSeriesMsg")?.value.trim() || ""
+        },
+        watch_together: {
+          enabled: !!$("smWatchTogetherEnabled")?.checked,
+          message: $("smWatchTogetherMsg")?.value.trim() || ""
+        },
+        ai_assistant: {
+          enabled: !!$("smAiAssistantEnabled")?.checked,
+          message: $("smAiAssistantMsg")?.value.trim() || ""
+        }
+      },
       announcement_enabled: $("cfgAnnouncementEnabled") ? $("cfgAnnouncementEnabled").checked : true,
       announcement_text: $("cfgAnnouncementText").value.trim(),
       announcement_text_en: $("cfgAnnouncementTextEn")?.value.trim() || "",
@@ -722,6 +798,13 @@ async function saveConfig(e) {
       min_version_code: parseInt($("cfgMinVersionCode").value, 10) || 1,
       latest_version_name: $("cfgLatestVersionName").value.trim(),
       update_url: $("cfgUpdateUrl").value.trim(),
+      full_apk_sha256: $("cfgFullApkSha256")?.value.trim().toLowerCase() || "",
+      full_apk_size_bytes: parseInt($("cfgFullApkSizeBytes")?.value || "0", 10) || 0,
+      patch_url: $("cfgPatchUrl")?.value.trim() || "",
+      patch_from_version_code: parseInt($("cfgPatchFromCode")?.value || "0", 10) || 0,
+      patch_size_bytes: parseInt($("cfgPatchSizeBytes")?.value || "0", 10) || 0,
+      patch_sha256: $("cfgPatchSha256")?.value.trim().toLowerCase() || "",
+      patch_base_sha256: $("cfgPatchBaseSha256")?.value.trim().toLowerCase() || "",
       update_message: $("cfgUpdateMsg").value.trim(),
       update_message_en: $("cfgUpdateMsgEn")?.value.trim() || "",
       update_message_fr: $("cfgUpdateMsgFr")?.value.trim() || "",
@@ -1056,6 +1139,14 @@ function bindEvents() {
   // Remote config submit + GitHub sync + APK URL tester + Rollback + Clear Xtream
   $("configForm").addEventListener("submit", saveConfig);
 
+  // Per-Screen Maintenance live badge counter
+  ["smLiveTvEnabled", "smMoviesEnabled", "smSeriesEnabled", "smWatchTogetherEnabled", "smAiAssistantEnabled"].forEach((id) => {
+    $(id)?.addEventListener("change", updateSectionMaintBadge);
+  });
+  ["cfgPatchUrl", "cfgPatchFromCode", "cfgPatchSizeBytes", "cfgFullApkSizeBytes"].forEach((id) => {
+    $(id)?.addEventListener("input", updateDeltaPatchSummaryBadge);
+  });
+
   $("btnFetchGithubRelease")?.addEventListener("click", async () => {
     const btn = $("btnFetchGithubRelease");
     const syncBadge = $("githubSyncBadge");
@@ -1070,11 +1161,23 @@ function bindEvents() {
       if (res.versionName) $("cfgLatestVersionName").value = res.versionName;
       if (res.apkUrl) $("cfgUpdateUrl").value = res.apkUrl;
       if (res.suggestedVersionCode) $("cfgMinVersionCode").value = String(res.suggestedVersionCode);
+      if ($("cfgFullApkSha256")) $("cfgFullApkSha256").value = res.fullApkSha256 || "";
+      if ($("cfgFullApkSizeBytes")) $("cfgFullApkSizeBytes").value = String(res.fullApkSizeBytes || 0);
+      if ($("cfgPatchUrl")) $("cfgPatchUrl").value = res.patchUrl || "";
+      if ($("cfgPatchFromCode")) $("cfgPatchFromCode").value = String(res.patchFromVersionCode || 0);
+      if ($("cfgPatchSizeBytes")) $("cfgPatchSizeBytes").value = String(res.patchSizeBytes || 0);
+      if ($("cfgPatchSha256")) $("cfgPatchSha256").value = res.patchSha256 || "";
+      if ($("cfgPatchBaseSha256")) $("cfgPatchBaseSha256").value = res.patchBaseSha256 || "";
+      updateDeltaPatchSummaryBadge();
+
       const verLabel = res.tag || (res.versionName ? `v${res.versionName}` : "latest");
       const vcSuffix = res.suggestedVersionCode ? ` • code ${res.suggestedVersionCode}` : "";
+      const patchSuffix = res.patchUrl && res.patchSizeBytes
+        ? ` • ⚡ ${(res.patchSizeBytes / (1024 * 1024)).toFixed(1)}MB patch`
+        : "";
       if (syncBadge) {
         syncBadge.className = "test-result-pill ok";
-        syncBadge.textContent = `✓ ${verLabel}${vcSuffix}`;
+        syncBadge.textContent = `✓ ${verLabel}${vcSuffix}${patchSuffix}`;
       }
       showToast(t("toast_github_synced", { v: verLabel }), "success");
 

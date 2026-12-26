@@ -16,6 +16,7 @@ import {
   buildStructuredConfig,
   resolveLocalizedConfig,
   handlePublicAppConfig,
+  handlePublicUpdateCheck,
   handleAdminRoutes
 } from "./admin.js";
 import {
@@ -1474,9 +1475,12 @@ export default {
       sendEmail
     };
 
-    // 0b. Public Remote App Config (100% standalone D1 app_config)
+    // 0b. Public Remote App Config & Delta Update Check (100% standalone D1 app_config)
     if (path === "/api/app/config" && request.method === "GET") {
       return handlePublicAppConfig(request, env, adminHelpers);
+    }
+    if (path === "/api/update" && request.method === "GET") {
+      return handlePublicUpdateCheck(request, env, adminHelpers);
     }
 
     // 0c. Public Live Catalog, VOD Overrides/Streams, Subtitles & Activation (/api/v2/*, /api/app/activate)

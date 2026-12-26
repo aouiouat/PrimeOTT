@@ -2450,6 +2450,7 @@ class WatchTogetherController(
 class WatchRoomActivity : AppCompatActivity() {
 
     private var controller: WatchTogetherController? = null
+    private var maintenanceOverlay: com.primeott.app.presentation.common.SectionMaintenanceOverlay? = null
 
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(com.primeott.app.presentation.common.LocaleHelper.applyLocale(newBase))
@@ -2469,10 +2470,21 @@ class WatchRoomActivity : AppCompatActivity() {
             it.init()
             it.handleIntent(intent)
         }
+        val contentHost = findViewById<ViewGroup>(android.R.id.content)
+        if (contentHost != null) {
+            maintenanceOverlay = com.primeott.app.presentation.common.SectionMaintenanceOverlay(
+                context = this,
+                sectionKey = SessionManager.SECTION_WATCH_TOGETHER,
+                bottomClearanceDp = 24,
+                showBackButton = true,
+                onBackClicked = { finish() }
+            ).also { it.attachTo(contentHost) }
+        }
     }
 
     override fun onResume() {
         super.onResume()
+        maintenanceOverlay?.refresh()
         controller?.onLobbyVisibilityChanged(true)
     }
 
@@ -2500,6 +2512,10 @@ class WatchRoomActivity : AppCompatActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (SessionManager.isSectionInMaintenance(SessionManager.SECTION_WATCH_TOGETHER)) {
+            finish()
+            return
+        }
         if (controller?.currentRoom != null) {
             controller?.confirmLeaveRoom()
         } else {
@@ -2538,6 +2554,8 @@ class WatchRoomActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        maintenanceOverlay?.detach()
+        maintenanceOverlay = null
         controller?.release()
         super.onDestroy()
     }

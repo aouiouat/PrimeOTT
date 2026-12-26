@@ -1608,16 +1608,38 @@ class VodFragment : Fragment() {
     private var selectedGenreCode = "ALL"
     private val usedInitialPages = mutableSetOf<Int>()
 
+    private var vodMaintenanceOverlay: com.primeott.app.presentation.common.SectionMaintenanceOverlay? = null
+    private var innerVodView: View? = null
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
-        return inflater.inflate(R.layout.fragment_vod_grid, container, false)
+        val wrapper = FrameLayout(requireContext()).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+        val content = inflater.inflate(R.layout.fragment_vod_grid, wrapper, false)
+        innerVodView = content
+        wrapper.addView(content)
+        return wrapper
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        val binding = FragmentVodGridBinding.bind(view)
+        val content = innerVodView ?: view
+        val binding = FragmentVodGridBinding.bind(content)
         val isSeries = arguments?.getBoolean("IS_SERIES") ?: false
         val tabTag = if (isSeries) "SERIES" else "MOVIES"
         val ctx = requireContext()
+
+        if (view is ViewGroup) {
+            vodMaintenanceOverlay = com.primeott.app.presentation.common.SectionMaintenanceOverlay(
+                context = ctx,
+                sectionKey = if (isSeries) SessionManager.SECTION_SERIES else SessionManager.SECTION_MOVIES,
+                bottomClearanceDp = 92,
+                showBackButton = false
+            ).also { it.attachTo(view) }
+        }
 
         binding.tvSectionHeader.text = buildTwoToneHeaderTitle(
             if (isSeries) "TV SHOWS" else "MOVIES"
@@ -1931,6 +1953,23 @@ class VodFragment : Fragment() {
         }
 
         popup.showAsDropDown(anchor, 0, (6 * d).toInt(), Gravity.END)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!isHidden) vodMaintenanceOverlay?.refresh()
+    }
+
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (!hidden) vodMaintenanceOverlay?.refresh()
+    }
+
+    override fun onDestroyView() {
+        vodMaintenanceOverlay?.detach()
+        vodMaintenanceOverlay = null
+        innerVodView = null
+        super.onDestroyView()
     }
 }
 

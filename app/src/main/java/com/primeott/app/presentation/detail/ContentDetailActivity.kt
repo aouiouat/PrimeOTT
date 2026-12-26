@@ -295,6 +295,22 @@ class ContentDetailActivity : AppCompatActivity() {
 
         setContentView(R.layout.activity_content_detail)
 
+        val detailHost = findViewById<ViewGroup>(android.R.id.content)
+        if (detailHost != null) {
+            detailMaintenanceOverlay = com.primeott.app.presentation.common.SectionMaintenanceOverlay(
+                context = this,
+                sectionKey = if (item.isSeries) SessionManager.SECTION_SERIES else SessionManager.SECTION_MOVIES,
+                bottomClearanceDp = 24,
+                showBackButton = true,
+                onBackClicked = { finish() },
+                onStateChanged = { locked ->
+                    if (locked && ::playerEngine.isInitialized) {
+                        playerEngine.pauseAndReleaseSocket()
+                    }
+                }
+            ).also { it.attachTo(detailHost) }
+        }
+
         moviePlayerController = MovieInlinePlayerController(
             activity = this,
             scope = lifecycleScope,
@@ -3552,13 +3568,18 @@ class ContentDetailActivity : AppCompatActivity() {
         }
     }
 
+    private var detailMaintenanceOverlay: com.primeott.app.presentation.common.SectionMaintenanceOverlay? = null
+
     override fun onResume() {
         super.onResume()
+        detailMaintenanceOverlay?.refresh()
         val isPlayingNow = playerEngine.player?.isPlaying == true
         moviePlayerController.updatePlayPauseVectorIcon(isPlayingNow)
     }
 
     override fun onDestroy() {
+        detailMaintenanceOverlay?.detach()
+        detailMaintenanceOverlay = null
         if (::btnAiDetailSummary.isInitialized) {
             cancelAiButtonAutoPeek()
         }

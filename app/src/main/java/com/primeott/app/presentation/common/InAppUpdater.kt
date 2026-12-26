@@ -2,6 +2,7 @@ package com.primeott.app.presentation.common
 
 import android.app.Activity
 import android.app.Dialog
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -22,7 +23,9 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
+import com.primeott.app.BuildConfig
 import com.primeott.app.R
+import com.primeott.app.data.remote.SessionManager
 import com.primeott.app.data.repository.OttRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,10 +40,17 @@ import java.io.FileOutputStream
 import java.util.Locale
 
 /**
- * InAppUpdater — تنزيل وتثبيت تحديثات REYZO APK مباشرة من داخل التطبيق
- * مع شريط تقدم حي، دعم حل روابط GitHub Releases تلقائياً، وطلب إذن التثبيت على أندرويد 8+ بأمان.
+ * InAppUpdater — تنزيل وتثبيت تحديثات REYZO مباشرة من داخل التطبيق:
+ * 1. المسار الذكي السريع (Delta Patch): يتحقق من رقم النسخة وبصمة SHA-256 للـ APK المثبّت،
+ *    يحمّل ملف الفرق الصغير (.patch)، يدمجه محلياً عبر Native C++ bspatch (libreyzopatch.so)،
+ *    ويتحقق من مطابقة SHA-256 للـ APK الناتج قبل التثبيت.
+ * 2. المسار الاحتياطي التلقائي (Silent Full-APK Fallback): عند أي اختلاف أو فشل، يمسح الملفات
+ *    المؤقتة ويحمّل الـ APK الكامل تلقائياً بدون إزعاج المستخدم.
  */
 object InAppUpdater {
+
+    private const val UPDATES_DIR_NAME = "updates"
+    private const val MIN_PATCH_FREE_BYTES = 140L * 1024L * 1024L
 
     private var activeDialog: Dialog? = null
     private var activeStatusView: TextView? = null
@@ -63,10 +73,6 @@ object InAppUpdater {
     @Volatile
     private var isForceFlow: Boolean = false
 
-    /**
-     * True whenever the updater owns an active UI dialog, download, or pending install permission flow.
-     * Callers (such as MainActivity's force-update gate) MUST check this before opening another dialog.
-     */
     fun isUpdateFlowActive(): Boolean {
         val dialogAlive = isUpdateDialogShowing && activeDialog?.isShowing == true
         return dialogAlive || isDownloadingUpdate || isAwaitingInstallPermission
@@ -75,12 +81,23 @@ object InAppUpdater {
     fun isForceFlowActive(): Boolean = isForceFlow && isUpdateFlowActive()
 
     /**
-     * Called from Activity.onResume().
-     * When returning from Settings (ACTION_MANAGE_UNKNOWN_APP_SOURCES), automatically launches the
-     * APK installer for the already-downloaded file without restarting the download or opening a new dialog.
-     *
-     * @return true if an update flow is active or just resumed installation.
+     * Removes temporary .patch / .apk files from cacheDir/updates when no update is active.
+     * Safe to call on app startup (after a successful update) or after failures.
      */
+    fun cleanupTempUpdateFiles(context: Context, keepFile: File? = null) {
+        if (isUpdateFlowActive() && keepFile == null) return
+        runCatching {
+            val updatesDir = File(context.cacheDir, UPDATES_DIR_NAME)
+            if (updatesDir.exists() && updatesDir.isDirectory) {
+                updatesDir.listFiles()?.forEach { f ->
+                    if (keepFile == null || f.absolutePath != keepFile.absolutePath) {
+                        runCatching { f.delete() }
+                    }
+                }
+            }
+        }
+    }
+
     fun resumePendingInstallIfAllowed(activity: Activity): Boolean {
         if (activity.isFinishing || activity.isDestroyed) return false
         if (!isAwaitingInstallPermission) {
@@ -99,7 +116,6 @@ object InAppUpdater {
             launchApkInstaller(activity, file)
             return true
         }
-        // User returned from Settings without enabling install permission: keep existing dialog ready.
         isAwaitingInstallPermission = false
         return isUpdateFlowActive()
     }
@@ -119,7 +135,6 @@ object InAppUpdater {
             return
         }
 
-        // Prevent duplicate dialogs or restarting an active download/permission flow.
         if (isAwaitingInstallPermission) {
             resumePendingInstallIfAllowed(activity)
             return
@@ -131,7 +146,6 @@ object InAppUpdater {
             return
         }
 
-        // Clean up any stale non-showing dialog reference without wiping a valid pre-downloaded APK.
         runCatching { activeDialog?.dismiss() }
         activeDialog = null
         activeStatusView = null
@@ -188,7 +202,29 @@ object InAppUpdater {
         }
         card.addView(tvTitle)
 
-        val changelogText = com.primeott.app.data.remote.SessionManager.REMOTE_UPDATE_CHANGELOG.trim()
+        // Smart Delta Patch pill (shown only when eligible for tiny delta download)
+        val tvDeltaPill = TextView(activity).apply {
+            visibility = View.GONE
+            setTextColor(Color.parseColor("#34D399"))
+            textSize = 11.5f
+            typeface = fontBold ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#2210B981"))
+                cornerRadius = dp(999).toFloat()
+                setStroke(dp(1), Color.parseColor("#6610B981"))
+            }
+            setPadding(dp(12), dp(5), dp(12), dp(5))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(8)
+            }
+        }
+        card.addView(tvDeltaPill)
+
+        val changelogText = SessionManager.REMOTE_UPDATE_CHANGELOG.trim()
         if (changelogText.isNotEmpty()) {
             val tvChangelog = TextView(activity).apply {
                 text = changelogText
@@ -294,6 +330,7 @@ object InAppUpdater {
                 downloadJob = null
                 isDownloadingUpdate = false
                 isAwaitingInstallPermission = false
+                cleanupTempUpdateFiles(activity)
                 dialog.dismiss()
                 if (isForce) {
                     activity.finishAffinity()
@@ -350,7 +387,7 @@ object InAppUpdater {
             }
         }
 
-        // Reuse already-downloaded valid APK for the same URL without re-downloading!
+        // Reuse already-verified valid APK for the same URL without re-downloading!
         val cachedApk = pendingInstallApk
         if (cachedApk != null && cachedApk.exists() && cachedApk.length() >= 100_000L && pendingInstallUrl == cleanUrl) {
             showReadyToInstall(cachedApk, triggerImmediately = true)
@@ -362,6 +399,7 @@ object InAppUpdater {
             isDownloadingUpdate = true
             btnPrimary.visibility = View.GONE
             btnBrowser.visibility = View.GONE
+            tvDeltaPill.visibility = View.GONE
             progressBar.visibility = View.VISIBLE
             progressBar.isIndeterminate = true
             tvStatus.text = activity.getString(R.string.updater_preparing)
@@ -370,6 +408,67 @@ object InAppUpdater {
             downloadJob?.cancel()
             downloadJob = CoroutineScope(Dispatchers.Main).launch {
                 try {
+                    // ==================== 1. FAST PATH: DELTA PATCH UPDATE ====================
+                    val deltaPlan = withContext(Dispatchers.IO) { checkDeltaEligibility(activity) }
+                    if (!isActive || activity.isFinishing || activity.isDestroyed) {
+                        isDownloadingUpdate = false
+                        return@launch
+                    }
+
+                    if (deltaPlan != null) {
+                        val patchMb = if (deltaPlan.expectedSizeBytes > 0L) {
+                            deltaPlan.expectedSizeBytes / (1024.0 * 1024.0)
+                        } else 0.0
+                        tvDeltaPill.visibility = View.VISIBLE
+                        tvDeltaPill.text = if (patchMb > 0.0) {
+                            activity.getString(R.string.updater_delta_badge_size, String.format(Locale.US, "%.1f", patchMb))
+                        } else {
+                            activity.getString(R.string.updater_delta_badge)
+                        }
+                        tvStatus.text = activity.getString(R.string.updater_downloading_patch)
+
+                        val patchedApk = executeDeltaPatchFlow(
+                            activity = activity,
+                            plan = deltaPlan,
+                            onDownloadProgress = { pct, dlMb, totMb ->
+                                if (activity.isFinishing || activity.isDestroyed) return@executeDeltaPatchFlow
+                                if (pct >= 0) {
+                                    progressBar.isIndeterminate = false
+                                    progressBar.progress = pct
+                                    tvDetails.text = String.format(Locale.US, "%d%%  •  %.1f / %.1f MB", pct, dlMb, totMb)
+                                } else {
+                                    progressBar.isIndeterminate = true
+                                    tvDetails.text = String.format(Locale.US, "%.1f MB", dlMb)
+                                }
+                            },
+                            onApplyingPatch = {
+                                if (activity.isFinishing || activity.isDestroyed) return@executeDeltaPatchFlow
+                                progressBar.isIndeterminate = true
+                                tvStatus.text = activity.getString(R.string.updater_applying_patch)
+                                tvDetails.text = activity.getString(R.string.updater_verifying_sha)
+                            }
+                        )
+
+                        if (!isActive || activity.isFinishing || activity.isDestroyed) {
+                            isDownloadingUpdate = false
+                            cleanupTempUpdateFiles(activity)
+                            return@launch
+                        }
+
+                        if (patchedApk != null && patchedApk.exists() && patchedApk.length() >= 100_000L) {
+                            showReadyToInstall(patchedApk, triggerImmediately = true)
+                            return@launch
+                        }
+
+                        // Silent automatic fallback to Full APK after wiping any temporary patch artifacts
+                        cleanupTempUpdateFiles(activity)
+                        tvDeltaPill.visibility = View.GONE
+                        progressBar.isIndeterminate = true
+                        tvStatus.text = activity.getString(R.string.updater_preparing)
+                        tvDetails.text = "..."
+                    }
+
+                    // ==================== 2. FULL-APK DOWNLOAD / AUTOMATIC FALLBACK ====================
                     val resolvedApkUrl = withContext(Dispatchers.IO) { resolveDirectApkUrl(cleanUrl) }
                     if (!isActive || activity.isFinishing || activity.isDestroyed) {
                         isDownloadingUpdate = false
@@ -389,11 +488,15 @@ object InAppUpdater {
                     }
 
                     tvStatus.text = activity.getString(R.string.updater_downloading)
-                    val downloadedFile = downloadApkWithProgress(
-                        activity = activity,
-                        apkUrl = resolvedApkUrl,
+                    val updatesDir = File(activity.cacheDir, UPDATES_DIR_NAME).apply { mkdirs() }
+                    updatesDir.listFiles()?.forEach { runCatching { it.delete() } }
+                    val fullOutFile = File(updatesDir, "reyzo_update.apk")
+
+                    val downloadedFile = downloadFileWithProgress(
+                        url = resolvedApkUrl,
+                        outFile = fullOutFile,
                         onProgress = { pct, downloadedMb, totalMb ->
-                            if (activity.isFinishing || activity.isDestroyed) return@downloadApkWithProgress
+                            if (activity.isFinishing || activity.isDestroyed) return@downloadFileWithProgress
                             if (pct >= 0) {
                                 progressBar.isIndeterminate = false
                                 progressBar.progress = pct
@@ -411,10 +514,26 @@ object InAppUpdater {
 
                     if (!isActive || activity.isFinishing || activity.isDestroyed) {
                         isDownloadingUpdate = false
+                        cleanupTempUpdateFiles(activity)
                         return@launch
                     }
 
-                    if (downloadedFile == null || !downloadedFile.exists() || downloadedFile.length() < 100_000L) {
+                    // Verify full APK SHA-256 if provided by server
+                    val expectedFullSha = SessionManager.FULL_APK_SHA256.trim().lowercase(Locale.US)
+                    val shaValid = if (downloadedFile != null && downloadedFile.exists() && downloadedFile.length() >= 100_000L) {
+                        if (expectedFullSha.length == 64) {
+                            tvStatus.text = activity.getString(R.string.updater_verifying_sha)
+                            val actualSha = withContext(Dispatchers.IO) { DeltaPatchEngine.computeFileSha256(downloadedFile) }
+                            actualSha.equals(expectedFullSha, ignoreCase = true)
+                        } else {
+                            true
+                        }
+                    } else {
+                        false
+                    }
+
+                    if (!shaValid || downloadedFile == null) {
+                        cleanupTempUpdateFiles(activity)
                         isDownloadingUpdate = false
                         progressBar.visibility = View.GONE
                         tvStatus.text = activity.getString(R.string.updater_err_failed)
@@ -428,12 +547,117 @@ object InAppUpdater {
 
                     showReadyToInstall(downloadedFile, triggerImmediately = true)
                 } catch (_: Exception) {
+                    cleanupTempUpdateFiles(activity)
                     isDownloadingUpdate = false
                 }
             }
         }
 
         beginDownload()
+    }
+
+    private data class DeltaPlan(
+        val baseApkFile: File,
+        val patchUrl: String,
+        val patchSha256: String,
+        val fullApkSha256: String,
+        val expectedSizeBytes: Long
+    )
+
+    private fun checkDeltaEligibility(context: Context): DeltaPlan? {
+        return try {
+            val patchUrl = SessionManager.PATCH_URL.trim()
+            val fromCode = SessionManager.PATCH_FROM_VERSION_CODE
+            val patchSha = SessionManager.PATCH_SHA256.trim().lowercase(Locale.US)
+            val baseSha = SessionManager.PATCH_BASE_SHA256.trim().lowercase(Locale.US)
+            val fullSha = SessionManager.FULL_APK_SHA256.trim().lowercase(Locale.US)
+            val patchSize = SessionManager.PATCH_SIZE_BYTES
+
+            if (patchUrl.isEmpty() || !patchUrl.startsWith("http")) return null
+            if (fromCode <= 0 || BuildConfig.VERSION_CODE != fromCode) return null
+            if (patchSha.length != 64 || baseSha.length != 64 || fullSha.length != 64) return null
+
+            val sourcePath = context.applicationInfo?.sourceDir ?: return null
+            val baseApk = File(sourcePath)
+            if (!baseApk.exists() || !baseApk.canRead() || baseApk.length() < 100_000L) return null
+
+            // Check storage space in cacheDir (need room for patch + reconstructed APK + margin)
+            val requiredSpace = maxOf(
+                MIN_PATCH_FREE_BYTES,
+                baseApk.length() * 2L + patchSize + (20L * 1024L * 1024L)
+            )
+            if (context.cacheDir.usableSpace < requiredSpace) return null
+
+            // Verify installed APK matches exact base SHA-256 bit-for-bit
+            val installedSha = DeltaPatchEngine.computeFileSha256(baseApk)
+            if (!installedSha.equals(baseSha, ignoreCase = true)) return null
+
+            DeltaPlan(
+                baseApkFile = baseApk,
+                patchUrl = patchUrl,
+                patchSha256 = patchSha,
+                fullApkSha256 = fullSha,
+                expectedSizeBytes = patchSize
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun executeDeltaPatchFlow(
+        activity: Activity,
+        plan: DeltaPlan,
+        onDownloadProgress: (percent: Int, downloadedMb: Double, totalMb: Double) -> Unit,
+        onApplyingPatch: () -> Unit
+    ): File? = withContext(Dispatchers.IO) {
+        val updatesDir = File(activity.cacheDir, UPDATES_DIR_NAME).apply { mkdirs() }
+        updatesDir.listFiles()?.forEach { runCatching { it.delete() } }
+
+        val patchFile = File(updatesDir, "reyzo_delta.patch")
+        val patchedApk = File(updatesDir, "update-patched.apk")
+
+        try {
+            // 1. Download small .patch file
+            val dl = downloadFileWithProgress(
+                url = plan.patchUrl,
+                outFile = patchFile,
+                onProgress = onDownloadProgress
+            ) ?: return@withContext null
+
+            if (!dl.exists() || dl.length() < 32L) {
+                runCatching { patchFile.delete() }
+                return@withContext null
+            }
+
+            // 2. Verify patch SHA-256
+            withContext(Dispatchers.Main) { onApplyingPatch() }
+            val actualPatchSha = DeltaPatchEngine.computeFileSha256(patchFile)
+            if (!actualPatchSha.equals(plan.patchSha256, ignoreCase = true)) {
+                runCatching { patchFile.delete() }
+                return@withContext null
+            }
+
+            // 3. Apply binary BSDIFF40 patch onto installed sourceDir APK
+            val applied = DeltaPatchEngine.applyPatch(plan.baseApkFile, patchFile, patchedApk)
+            runCatching { patchFile.delete() }
+            if (!applied || !patchedApk.exists() || patchedApk.length() < 100_000L) {
+                runCatching { patchedApk.delete() }
+                return@withContext null
+            }
+
+            // 4. Verify reconstructed APK matches full_apk_sha256 bit-for-bit!
+            val actualFullSha = DeltaPatchEngine.computeFileSha256(patchedApk)
+            if (!actualFullSha.equals(plan.fullApkSha256, ignoreCase = true)) {
+                runCatching { patchedApk.delete() }
+                return@withContext null
+            }
+
+            patchedApk
+        } catch (_: Exception) {
+            runCatching { patchFile.delete() }
+            runCatching { patchedApk.delete() }
+            null
+        }
     }
 
     private fun requestInstallOrLaunch(activity: Activity, apkFile: File, tvStatus: TextView) {
@@ -486,7 +710,6 @@ object InAppUpdater {
         if (lower.endsWith(".apk") || lower.contains(".apk?")) {
             return rawUrl
         }
-        // Automatically resolve GitHub releases page -> direct .apk asset download URL
         val ghRegex = Regex("https?://github\\.com/([^/]+)/([^/]+)/releases(?:/tag/([^/?#]+)|/latest)?", RegexOption.IGNORE_CASE)
         val match = ghRegex.find(rawUrl)
         if (match != null) {
@@ -528,18 +751,14 @@ object InAppUpdater {
         return null
     }
 
-    private suspend fun downloadApkWithProgress(
-        activity: Activity,
-        apkUrl: String,
+    private suspend fun downloadFileWithProgress(
+        url: String,
+        outFile: File,
         onProgress: (percent: Int, downloadedMb: Double, totalMb: Double) -> Unit
     ): File? = withContext(Dispatchers.IO) {
         try {
-            val updatesDir = File(activity.cacheDir, "updates").apply { mkdirs() }
-            updatesDir.listFiles()?.forEach { runCatching { it.delete() } }
-            val outFile = File(updatesDir, "reyzo_update.apk")
-
             val req = Request.Builder()
-                .url(apkUrl)
+                .url(url)
                 .header("User-Agent", "REYZO-Android-Updater")
                 .build()
 
@@ -584,6 +803,7 @@ object InAppUpdater {
             }
             outFile
         } catch (_: Exception) {
+            runCatching { outFile.delete() }
             null
         }
     }

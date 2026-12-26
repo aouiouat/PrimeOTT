@@ -22,8 +22,8 @@ android {
         applicationId = "com.primeott.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 44
-        versionName = "3.4.5"
+        versionCode = 45
+        versionName = "3.5.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
@@ -34,6 +34,19 @@ android {
         buildConfigField("String", "TMDB_API_KEY", "\"${secret("TMDB_API_KEY", "8265bd1679663a7ea12ac168da84d2e8")}\"")
         buildConfigField("String", "TMDB_API_KEY_ALT", "\"${secret("TMDB_API_KEY_ALT", "8476a7ab80ad76f0936744df0430e67c")}\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${secret("GOOGLE_WEB_CLIENT_ID", "")}\"")
+    }
+
+    // Build Native C++ streaming bspatch (libreyzopatch.so) automatically whenever Android NDK is available (always true in GitHub Actions)
+    val sdkRootPath = System.getenv("ANDROID_HOME") ?: System.getenv("ANDROID_SDK_ROOT") ?: ""
+    val hasInstalledNdk = (System.getenv("ANDROID_NDK_HOME")?.let { file(it).exists() } == true) ||
+        (sdkRootPath.isNotBlank() && file("$sdkRootPath/ndk").listFiles()?.any { it.isDirectory } == true)
+    if (hasInstalledNdk) {
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                version = "3.22.1"
+            }
+        }
     }
 
     signingConfigs {
@@ -111,6 +124,9 @@ dependencies {
     // OkHttp & Gson
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.code.gson:gson:2.11.0")
+
+    // Pure-JVM BZip2 fallback for BSDIFF40 Delta Patching (primary engine is Native C++ NDK libreyzopatch.so)
+    implementation("org.apache.commons:commons-compress:1.26.2")
 
     // Glide
     implementation("com.github.bumptech.glide:glide:4.16.0")

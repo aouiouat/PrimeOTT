@@ -605,4 +605,20 @@
     <string name="ai_voice_transcribing">جاري تحويل الصوت إلى نص…</string>
     <string name="ai_voice_perm_needed">يرجى السماح بصلاحية الميكروفون للتحدث مع REYZO AI</string>
     <string name="ai_voice_tap_stop">إرسال ✓</string>
+
+    <!-- v3.5.0 Delta Patch Updates & Per-Screen Maintenance -->
+    <string name="updater_delta_badge">⚡ تحديث ذكي بالفروقات</string>
+    <string name="updater_delta_badge_size">⚡ تحديث ذكي سريع • %1$s MB فقط</string>
+    <string name="updater_downloading_patch">جاري تحميل التحديث السريع (الفروقات)...</string>
+    <string name="updater_applying_patch">جاري دمج التحديث الذكي على جهازك...</string>
+    <string name="updater_verifying_sha">جاري التحقق من سلامة الملف (SHA-256)...</string>
+    <string name="section_maint_title">هذا القسم تحت الصيانة</string>
+    <string name="section_maint_default_msg">قسم %1$s تحت الصيانة حالياً لتقديم تجربة أفضل. يمكنك الاستمرار في استخدام باقي أقسام التطبيق بشكل طبيعي.</string>
+    <string name="section_maint_retry">إعادة المحاولة / تحديث</string>
+    <string name="section_maint_back">العودة</string>
+    <string name="section_name_live_tv">البث المباشر</string>
+    <string name="section_name_movies">الأفلام</string>
+    <string name="section_name_series">المسلسلات</string>
+    <string name="section_name_watch_together">المشاهدة الجماعية</string>
+    <string name="section_name_ai">مساعد REYZO AI</string>
 </resources>

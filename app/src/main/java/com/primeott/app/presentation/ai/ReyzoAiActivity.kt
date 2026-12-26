@@ -698,18 +698,38 @@ class ReyzoAiActivity : AppCompatActivity() {
         setContentView(root)
         ViewCompat.requestApplyInsets(root)
 
+        val contentHost = findViewById<ViewGroup>(android.R.id.content)
+        if (contentHost != null) {
+            aiMaintenanceOverlay = com.primeott.app.presentation.common.SectionMaintenanceOverlay(
+                context = this,
+                sectionKey = SessionManager.SECTION_AI_ASSISTANT,
+                bottomClearanceDp = 24,
+                showBackButton = true,
+                onBackClicked = { finish() }
+            ).also { it.attachTo(contentHost) }
+        }
+
         // Initial welcome + quota check
         resetConversation()
         refreshQuota()
 
         val initialPrompt = intent.getStringExtra(EXTRA_INITIAL_PROMPT)?.trim().orEmpty()
         val initialMode = intent.getStringExtra(EXTRA_INITIAL_MODE)?.trim().orEmpty().ifBlank { "chat" }
-        if (initialPrompt.isNotEmpty()) {
+        if (initialPrompt.isNotEmpty() && !SessionManager.isSectionInMaintenance(SessionManager.SECTION_AI_ASSISTANT)) {
             sendUserPrompt(initialPrompt, initialMode)
         }
     }
 
+    private var aiMaintenanceOverlay: com.primeott.app.presentation.common.SectionMaintenanceOverlay? = null
+
+    override fun onResume() {
+        super.onResume()
+        aiMaintenanceOverlay?.refresh()
+    }
+
     override fun onDestroy() {
+        aiMaintenanceOverlay?.detach()
+        aiMaintenanceOverlay = null
         voiceCapture?.release()
         voiceCapture = null
         orbPulseAnimator?.cancel()

@@ -299,13 +299,51 @@ class LiveTvFragment : Fragment() {
         )
     }
 
+    private var liveMaintenanceOverlay: com.primeott.app.presentation.common.SectionMaintenanceOverlay? = null
+    private var liveInnerContentView: View? = null
+
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
-        return inflater.inflate(R.layout.fragment_live_tv, container, false)
+        val ctx = requireContext()
+        val wrapper = android.widget.FrameLayout(ctx).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+        val content = inflater.inflate(R.layout.fragment_live_tv, wrapper, false)
+        liveInnerContentView = content
+        wrapper.addView(content)
+        return wrapper
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        _binding = FragmentLiveTvBinding.bind(view)
+        val content = liveInnerContentView ?: view
+        _binding = FragmentLiveTvBinding.bind(content)
+
+        if (view is ViewGroup) {
+            liveMaintenanceOverlay = com.primeott.app.presentation.common.SectionMaintenanceOverlay(
+                context = requireContext(),
+                sectionKey = SessionManager.SECTION_LIVE_TV,
+                bottomClearanceDp = 92,
+                showBackButton = false,
+                onStateChanged = { locked ->
+                    if (locked) {
+                        if (isInlineFullscreen) setFullscreenMode(false)
+                        livePlayerEngine?.pauseAndReleaseSocket()
+                        _binding?.btnInlinePlayPause?.setImageDrawable(
+                            VectorIcons.createPlayPauseIcon(requireContext(), isPlaying = false)
+                        )
+                    } else if (!isHidden && isResumed && currentPlayingChannel != null) {
+                        livePlayerEngine?.resume()
+                        _binding?.btnInlinePlayPause?.setImageDrawable(
+                            VectorIcons.createPlayPauseIcon(requireContext(), isPlaying = true)
+                        )
+                    }
+                    (activity as? com.primeott.app.MainActivity)?.ensureBottomNavState()
+                }
+            ).also { it.attachTo(view) }
+        }
 
         val livePrefs = requireContext().getSharedPreferences(PREF_LIVE_UI, Context.MODE_PRIVATE)
         isGridViewMode = livePrefs.getBoolean(KEY_GRID_MODE, false)
@@ -1570,13 +1608,16 @@ class LiveTvFragment : Fragment() {
             _binding?.btnInlinePlayPause?.setImageDrawable(VectorIcons.createPlayPauseIcon(requireContext(), isPlaying = false))
         } else {
             checkInstantCatalogSync()
-            if (currentPlayingChannel != null && livePlayerEngine?.isPlaying() == false) {
-                livePlayerEngine?.resume()
-                _binding?.btnInlinePlayPause?.setImageDrawable(VectorIcons.createPlayPauseIcon(requireContext(), isPlaying = true))
+            liveMaintenanceOverlay?.refresh()
+            if (!SessionManager.isSectionInMaintenance(SessionManager.SECTION_LIVE_TV)) {
+                if (currentPlayingChannel != null && livePlayerEngine?.isPlaying() == false) {
+                    livePlayerEngine?.resume()
+                    _binding?.btnInlinePlayPause?.setImageDrawable(VectorIcons.createPlayPauseIcon(requireContext(), isPlaying = true))
+                }
             }
             val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
             val isTv = com.primeott.app.presentation.common.DeviceDisplayUtils.isTv(requireContext())
-            if (isLandscape && !isTv && !isInlineFullscreen) {
+            if (isLandscape && !isTv && !isInlineFullscreen && !SessionManager.isSectionInMaintenance(SessionManager.SECTION_LIVE_TV)) {
                 setFullscreenMode(enterFullscreen = true, changeOrientation = false)
             }
         }
@@ -1587,13 +1628,16 @@ class LiveTvFragment : Fragment() {
         super.onResume()
         if (!isHidden) {
             checkInstantCatalogSync()
-            if (currentPlayingChannel != null && livePlayerEngine?.isPlaying() == false) {
-                livePlayerEngine?.resume()
-                _binding?.btnInlinePlayPause?.setImageDrawable(VectorIcons.createPlayPauseIcon(requireContext(), isPlaying = true))
+            liveMaintenanceOverlay?.refresh()
+            if (!SessionManager.isSectionInMaintenance(SessionManager.SECTION_LIVE_TV)) {
+                if (currentPlayingChannel != null && livePlayerEngine?.isPlaying() == false) {
+                    livePlayerEngine?.resume()
+                    _binding?.btnInlinePlayPause?.setImageDrawable(VectorIcons.createPlayPauseIcon(requireContext(), isPlaying = true))
+                }
             }
             val isLandscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
             val isTv = com.primeott.app.presentation.common.DeviceDisplayUtils.isTv(requireContext())
-            if (isLandscape && !isTv && !isInlineFullscreen) {
+            if (isLandscape && !isTv && !isInlineFullscreen && !SessionManager.isSectionInMaintenance(SessionManager.SECTION_LIVE_TV)) {
                 setFullscreenMode(enterFullscreen = true, changeOrientation = false)
             }
             (activity as? com.primeott.app.MainActivity)?.ensureBottomNavState()
@@ -1609,6 +1653,9 @@ class LiveTvFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        liveMaintenanceOverlay?.detach()
+        liveMaintenanceOverlay = null
+        liveInnerContentView = null
         SessionManager.removeCatalogSyncListener(catalogSyncListener)
         _binding?.inlineControlsOverlay?.removeCallbacks(autoHideRunnable)
         _binding?.inlinePlayerContainer?.removeCallbacks(hideGestureCardRunnable)

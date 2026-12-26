@@ -97,6 +97,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         OttRepository.initFavorites(this)
+        com.primeott.app.presentation.common.InAppUpdater.cleanupTempUpdateFiles(this)
         com.primeott.app.data.remote.SessionManager.getLanguage(this)
         com.primeott.app.data.remote.SessionManager.CURRENT_USER_ROLE =
             royalAuthPrefs.getString("current_role", "USER") ?: "USER"

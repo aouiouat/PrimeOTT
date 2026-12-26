@@ -207,6 +207,48 @@ const DEFAULT_TEXTS = {
   }
 };
 
+export const SECTION_MAINTENANCE_KEYS = [
+  "live_tv",
+  "movies",
+  "series",
+  "watch_together",
+  "ai_assistant"
+];
+
+export function defaultSectionMaintenance() {
+  const out = {};
+  for (const k of SECTION_MAINTENANCE_KEYS) {
+    out[k] = { enabled: false, message: "" };
+  }
+  return out;
+}
+
+export function sanitizeSectionMaintenance(raw) {
+  const base = defaultSectionMaintenance();
+  if (!raw || typeof raw !== "object") return base;
+  for (const k of SECTION_MAINTENANCE_KEYS) {
+    const entry = raw[k];
+    if (entry && typeof entry === "object") {
+      base[k] = {
+        enabled: !!entry.enabled,
+        message: (entry.message || "").toString().trim().slice(0, 400)
+      };
+    } else if (typeof entry === "boolean") {
+      base[k] = { enabled: entry, message: "" };
+    }
+  }
+  return base;
+}
+
+export function parseSectionMaintenance(rawJson) {
+  if (!rawJson) return defaultSectionMaintenance();
+  try {
+    return sanitizeSectionMaintenance(JSON.parse(rawJson));
+  } catch (_) {
+    return defaultSectionMaintenance();
+  }
+}
+
 export function buildStructuredConfig(cfgMap, updatedAt = 0, updatedBy = "", maskSecrets = false) {
   let featureFlags = { ...DEFAULT_FEATURE_FLAGS };
   if (cfgMap.feature_flags) {
@@ -217,6 +259,8 @@ export function buildStructuredConfig(cfgMap, updatedAt = 0, updatedBy = "", mas
       }
     } catch (_) {}
   }
+
+  const sectionMaintenance = parseSectionMaintenance(cfgMap.section_maintenance);
 
   const hasXtreamPass = !!(cfgMap.xtream_password && cfgMap.xtream_password.length > 0);
   const hasXtreamUser = !!(cfgMap.xtream_username && cfgMap.xtream_username.length > 0);
@@ -229,10 +273,18 @@ export function buildStructuredConfig(cfgMap, updatedAt = 0, updatedBy = "", mas
     maintenance_message: cfgMap.maintenance_message || DEFAULT_TEXTS.maintenance.ar,
     maintenance_message_en: cfgMap.maintenance_message_en || DEFAULT_TEXTS.maintenance.en,
     maintenance_message_fr: cfgMap.maintenance_message_fr || DEFAULT_TEXTS.maintenance.fr,
+    section_maintenance: sectionMaintenance,
     min_version_code: Math.max(1, parseInt(cfgMap.min_version_code || "1", 10) || 1),
-    latest_version_name: cfgMap.latest_version_name || "3.2.2",
+    latest_version_name: cfgMap.latest_version_name || "3.5.0",
     force_update: cfgMap.force_update === "true",
     update_url: cfgMap.update_url || "https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/latest",
+    full_apk_sha256: (cfgMap.full_apk_sha256 || "").trim().toLowerCase(),
+    full_apk_size_bytes: Math.max(0, parseInt(cfgMap.full_apk_size_bytes || "0", 10) || 0),
+    patch_url: (cfgMap.patch_url || "").trim(),
+    patch_from_version_code: Math.max(0, parseInt(cfgMap.patch_from_version_code || "0", 10) || 0),
+    patch_sha256: (cfgMap.patch_sha256 || "").trim().toLowerCase(),
+    patch_base_sha256: (cfgMap.patch_base_sha256 || "").trim().toLowerCase(),
+    patch_size_bytes: Math.max(0, parseInt(cfgMap.patch_size_bytes || "0", 10) || 0),
     update_message: cfgMap.update_message || DEFAULT_TEXTS.update.ar,
     update_message_en: cfgMap.update_message_en || DEFAULT_TEXTS.update.en,
     update_message_fr: cfgMap.update_message_fr || DEFAULT_TEXTS.update.fr,
@@ -292,6 +344,7 @@ export function resolveLocalizedConfig(cfg, rawLang = "ar") {
       ? (cfg.announcement_text_fr || cfg.announcement_text || "")
       : (cfg.announcement_text || "");
   const annText = cfg.announcement_enabled ? rawAnnText : "";
+  const sectionMaintenance = sanitizeSectionMaintenance(cfg.section_maintenance);
 
   return {
     maintenance: {
@@ -301,13 +354,23 @@ export function resolveLocalizedConfig(cfg, rawLang = "ar") {
         ar: cfg.maintenance_message || DEFAULT_TEXTS.maintenance.ar,
         en: cfg.maintenance_message_en || DEFAULT_TEXTS.maintenance.en,
         fr: cfg.maintenance_message_fr || DEFAULT_TEXTS.maintenance.fr
-      }
+      },
+      sections: sectionMaintenance
     },
+    section_maintenance: sectionMaintenance,
     update: {
       force: !!cfg.force_update,
       min_version_code: cfg.min_version_code,
       latest_version_name: cfg.latest_version_name,
       url: cfg.update_url,
+      full_apk_url: cfg.update_url,
+      full_apk_sha256: cfg.full_apk_sha256 || "",
+      full_apk_size_bytes: Number(cfg.full_apk_size_bytes || 0),
+      patch_url: cfg.patch_url || "",
+      patch_from_version_code: Number(cfg.patch_from_version_code || 0),
+      patch_sha256: cfg.patch_sha256 || "",
+      patch_base_sha256: cfg.patch_base_sha256 || "",
+      patch_size_bytes: Number(cfg.patch_size_bytes || 0),
       message: updMsg,
       messages: {
         ar: cfg.update_message || DEFAULT_TEXTS.update.ar,
@@ -432,6 +495,7 @@ export async function handlePublicAppConfig(request, env, helpers) {
       banner_stream_id: cfg.banner_stream_id
     },
     maintenance: localized.maintenance,
+    section_maintenance: localized.section_maintenance,
     update: localized.update,
     announcement_enabled: localized.announcement_enabled,
     announcement_text: localized.announcement_text,
@@ -441,6 +505,25 @@ export async function handlePublicAppConfig(request, env, helpers) {
     ai_daily_limit: localized.ai_daily_limit,
     feature_flags: localized.feature_flags,
     matches: [],
+    updated_at: cfg.updated_at
+  });
+}
+
+/**
+ * Public GET /api/update dedicated endpoint returning full + delta patch metadata.
+ */
+export async function handlePublicUpdateCheck(request, env, helpers) {
+  const { jsonResp } = helpers;
+  const url = new URL(request.url);
+  const lang = (url.searchParams.get("lang") || "ar").toLowerCase().slice(0, 2);
+  const { map, latestUpdatedAt, latestUpdatedBy } = await loadAppConfigMap(env.DB);
+  const cfg = buildStructuredConfig(map, latestUpdatedAt, latestUpdatedBy, false);
+  const localized = resolveLocalizedConfig(cfg, lang);
+  return jsonResp({
+    status: "success",
+    source: "reyzo-api-d1",
+    lang,
+    update: localized.update,
     updated_at: cfg.updated_at
   });
 }
@@ -1210,10 +1293,21 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
       if (body.maintenance_message !== undefined) setKey("maintenance_message", body.maintenance_message.toString().trim().slice(0, 500));
       if (body.maintenance_message_en !== undefined) setKey("maintenance_message_en", body.maintenance_message_en.toString().trim().slice(0, 500));
       if (body.maintenance_message_fr !== undefined) setKey("maintenance_message_fr", body.maintenance_message_fr.toString().trim().slice(0, 500));
+      if (body.section_maintenance && typeof body.section_maintenance === "object") {
+        const cleanSections = sanitizeSectionMaintenance(body.section_maintenance);
+        setKey("section_maintenance", JSON.stringify(cleanSections));
+      }
       if (body.min_version_code !== undefined) setKey("min_version_code", Math.max(1, parseInt(body.min_version_code, 10) || 1));
       if (body.latest_version_name !== undefined) setKey("latest_version_name", body.latest_version_name.toString().trim().slice(0, 40));
       if (body.force_update !== undefined) setKey("force_update", body.force_update ? "true" : "false");
       if (body.update_url !== undefined) setKey("update_url", body.update_url.toString().trim().slice(0, 500));
+      if (body.full_apk_sha256 !== undefined) setKey("full_apk_sha256", body.full_apk_sha256.toString().trim().toLowerCase().slice(0, 128));
+      if (body.full_apk_size_bytes !== undefined) setKey("full_apk_size_bytes", Math.max(0, parseInt(body.full_apk_size_bytes, 10) || 0));
+      if (body.patch_url !== undefined) setKey("patch_url", body.patch_url.toString().trim().slice(0, 500));
+      if (body.patch_from_version_code !== undefined) setKey("patch_from_version_code", Math.max(0, parseInt(body.patch_from_version_code, 10) || 0));
+      if (body.patch_sha256 !== undefined) setKey("patch_sha256", body.patch_sha256.toString().trim().toLowerCase().slice(0, 128));
+      if (body.patch_base_sha256 !== undefined) setKey("patch_base_sha256", body.patch_base_sha256.toString().trim().toLowerCase().slice(0, 128));
+      if (body.patch_size_bytes !== undefined) setKey("patch_size_bytes", Math.max(0, parseInt(body.patch_size_bytes, 10) || 0));
       if (body.update_message !== undefined) setKey("update_message", body.update_message.toString().trim().slice(0, 500));
       if (body.update_message_en !== undefined) setKey("update_message_en", body.update_message_en.toString().trim().slice(0, 500));
       if (body.update_message_fr !== undefined) setKey("update_message_fr", body.update_message_fr.toString().trim().slice(0, 500));
@@ -1259,11 +1353,16 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
         setKey("feature_flags", JSON.stringify(cleanFlags));
       }
 
-      // Auto-record Release History (last 5 unique releases) whenever version/URL changes
+      // Bump catalog_version whenever section maintenance, global maintenance, or flags change so apps apply instantly
+      if (body.section_maintenance !== undefined || body.maintenance_mode !== undefined || body.feature_flags !== undefined) {
+        setKey("catalog_version", String(now));
+      }
+
+      // Auto-record Release History (last 5 unique releases) whenever version/URL/patch changes
       const nextVer = (body.latest_version_name !== undefined ? body.latest_version_name.toString().trim() : (existingMap.latest_version_name || "")).slice(0, 40);
       const nextCode = body.min_version_code !== undefined ? Math.max(1, parseInt(body.min_version_code, 10) || 1) : (parseInt(existingMap.min_version_code || "1", 10) || 1);
       const nextUrl = (body.update_url !== undefined ? body.update_url.toString().trim() : (existingMap.update_url || "")).slice(0, 500);
-      const releaseTouched = body.latest_version_name !== undefined || body.update_url !== undefined || body.min_version_code !== undefined || body.changelog_ar !== undefined;
+      const releaseTouched = body.latest_version_name !== undefined || body.update_url !== undefined || body.min_version_code !== undefined || body.changelog_ar !== undefined || body.patch_url !== undefined;
       if (releaseTouched && nextVer && nextUrl) {
         const hist = parseReleaseHistory(existingMap.release_history_json);
         const entry = {
@@ -1271,6 +1370,13 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
           latest_version_name: nextVer,
           min_version_code: nextCode,
           update_url: nextUrl,
+          full_apk_sha256: (body.full_apk_sha256 !== undefined ? body.full_apk_sha256.toString().trim().toLowerCase() : (existingMap.full_apk_sha256 || "")).slice(0, 128),
+          full_apk_size_bytes: body.full_apk_size_bytes !== undefined ? Math.max(0, parseInt(body.full_apk_size_bytes, 10) || 0) : (parseInt(existingMap.full_apk_size_bytes || "0", 10) || 0),
+          patch_url: (body.patch_url !== undefined ? body.patch_url.toString().trim() : (existingMap.patch_url || "")).slice(0, 500),
+          patch_from_version_code: body.patch_from_version_code !== undefined ? Math.max(0, parseInt(body.patch_from_version_code, 10) || 0) : (parseInt(existingMap.patch_from_version_code || "0", 10) || 0),
+          patch_sha256: (body.patch_sha256 !== undefined ? body.patch_sha256.toString().trim().toLowerCase() : (existingMap.patch_sha256 || "")).slice(0, 128),
+          patch_base_sha256: (body.patch_base_sha256 !== undefined ? body.patch_base_sha256.toString().trim().toLowerCase() : (existingMap.patch_base_sha256 || "")).slice(0, 128),
+          patch_size_bytes: body.patch_size_bytes !== undefined ? Math.max(0, parseInt(body.patch_size_bytes, 10) || 0) : (parseInt(existingMap.patch_size_bytes || "0", 10) || 0),
           changelog_ar: (body.changelog_ar !== undefined ? body.changelog_ar.toString().trim() : (existingMap.changelog_ar || "")).slice(0, 1000),
           changelog_en: (body.changelog_en !== undefined ? body.changelog_en.toString().trim() : (existingMap.changelog_en || "")).slice(0, 1000),
           changelog_fr: (body.changelog_fr !== undefined ? body.changelog_fr.toString().trim() : (existingMap.changelog_fr || "")).slice(0, 1000),
@@ -1287,6 +1393,7 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
         await logAudit(env, auth.user, "CONFIG_UPDATED", "APP_CONFIG", "global", {
           changedKeys: safeChangedKeys,
           maintenance_mode: body.maintenance_mode,
+          section_maintenance_updated: body.section_maintenance !== undefined,
           force_update: body.force_update,
           latest_version_name: body.latest_version_name
         }, request);
@@ -1328,6 +1435,13 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
         setStmt("latest_version_name", target.latest_version_name),
         setStmt("min_version_code", target.min_version_code || 1),
         setStmt("update_url", target.update_url),
+        setStmt("full_apk_sha256", target.full_apk_sha256 || ""),
+        setStmt("full_apk_size_bytes", target.full_apk_size_bytes || 0),
+        setStmt("patch_url", target.patch_url || ""),
+        setStmt("patch_from_version_code", target.patch_from_version_code || 0),
+        setStmt("patch_sha256", target.patch_sha256 || ""),
+        setStmt("patch_base_sha256", target.patch_base_sha256 || ""),
+        setStmt("patch_size_bytes", target.patch_size_bytes || 0),
         setStmt("changelog_ar", target.changelog_ar || ""),
         setStmt("changelog_en", target.changelog_en || ""),
         setStmt("changelog_fr", target.changelog_fr || "")
@@ -1357,13 +1471,20 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
     try {
       const repo = "makhloufadel2002-dotcom/PrimeOTT";
       const webHeaders = {
-        "User-Agent": "Mozilla/5.0 (compatible; REYZO-Admin/3.3)",
+        "User-Agent": "Mozilla/5.0 (compatible; REYZO-Admin/3.5)",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
       };
 
       let tag = "";
       let versionName = "";
       let apkUrl = "";
+      let fullApkSha256 = "";
+      let fullApkSizeBytes = 0;
+      let patchUrl = "";
+      let patchFromVersionCode = 0;
+      let patchSha256 = "";
+      let patchBaseSha256 = "";
+      let patchSizeBytes = 0;
       let suggestedVersionCode = null;
       let publishedAt = "";
       let notes = "";
@@ -1406,24 +1527,55 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
           if (contentM && contentM[1]) {
             notes = contentM[1]
               .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/&quot;/g, '"')
-              .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1200);
+              .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 1600);
           }
         }
       } catch (_) {}
 
-      // 3) If tag resolved, fetch exact APK asset from expanded_assets + exact versionCode/versionName from build.gradle.kts in parallel
+      // 3) If tag resolved, fetch update-manifest.json + expanded_assets + build.gradle.kts in parallel
       if (tag) {
         versionName = tag.replace(/^v/i, "");
-        const [assetsRes, gradleRes] = await Promise.allSettled([
+        const [manifestRes, assetsRes, gradleRes] = await Promise.allSettled([
+          fetch(`https://github.com/${repo}/releases/download/${encodeURIComponent(tag)}/update-manifest.json`, {
+            headers: { "User-Agent": "REYZO-Admin/3.5", "Accept": "application/json" },
+            redirect: "follow"
+          }),
           fetch(`https://github.com/${repo}/releases/expanded_assets/${encodeURIComponent(tag)}`, { headers: webHeaders }),
           fetch(`https://raw.githubusercontent.com/${repo}/${encodeURIComponent(tag)}/app/build.gradle.kts`, { headers: webHeaders })
         ]);
 
+        if (manifestRes.status === "fulfilled" && manifestRes.value.ok) {
+          try {
+            const mf = await manifestRes.value.json();
+            if (mf && typeof mf === "object") {
+              if (mf.version_name) versionName = String(mf.version_name).trim();
+              if (mf.version_code) suggestedVersionCode = parseInt(mf.version_code, 10) || suggestedVersionCode;
+              if (mf.full_apk_url) apkUrl = String(mf.full_apk_url).trim();
+              if (mf.full_apk_sha256) fullApkSha256 = String(mf.full_apk_sha256).trim().toLowerCase();
+              if (mf.full_apk_size_bytes) fullApkSizeBytes = parseInt(mf.full_apk_size_bytes, 10) || 0;
+              if (mf.patch_url) patchUrl = String(mf.patch_url).trim();
+              if (mf.patch_from_version_code) patchFromVersionCode = parseInt(mf.patch_from_version_code, 10) || 0;
+              if (mf.patch_sha256) patchSha256 = String(mf.patch_sha256).trim().toLowerCase();
+              if (mf.patch_base_sha256) patchBaseSha256 = String(mf.patch_base_sha256).trim().toLowerCase();
+              if (mf.patch_size_bytes) patchSizeBytes = parseInt(mf.patch_size_bytes, 10) || 0;
+              source = "github-manifest";
+            }
+          } catch (_) {}
+        }
+
         if (assetsRes.status === "fulfilled" && assetsRes.value.ok) {
           const assetsHtml = await assetsRes.value.text();
-          const apkMatch = assetsHtml.match(/href="(\/[^"]+\/releases\/download\/[^"]+\.apk)"/i);
-          if (apkMatch && apkMatch[1]) {
-            apkUrl = `https://github.com${apkMatch[1]}`;
+          if (!apkUrl) {
+            const apkMatch = assetsHtml.match(/href="(\/[^"]+\/releases\/download\/[^"]+\.apk)"/i);
+            if (apkMatch && apkMatch[1]) {
+              apkUrl = `https://github.com${apkMatch[1]}`;
+            }
+          }
+          if (!patchUrl) {
+            const patchMatch = assetsHtml.match(/href="(\/[^"]+\/releases\/download\/[^"]+\.patch)"/i);
+            if (patchMatch && patchMatch[1]) {
+              patchUrl = `https://github.com${patchMatch[1]}`;
+            }
           }
         }
 
@@ -1431,13 +1583,33 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
           const gradleTxt = await gradleRes.value.text();
           const vcM = gradleTxt.match(/versionCode\s*=\s*(\d+)/);
           const vnM = gradleTxt.match(/versionName\s*=\s*"([^"]+)"/);
-          if (vcM && vcM[1]) suggestedVersionCode = parseInt(vcM[1], 10);
+          if (!suggestedVersionCode && vcM && vcM[1]) suggestedVersionCode = parseInt(vcM[1], 10);
           if (vnM && vnM[1]) versionName = vnM[1].trim();
         }
 
         if (!suggestedVersionCode && notes) {
           const vcNotes = notes.match(/versionCode\s*[:=]?\s*(\d+)/i);
           if (vcNotes && vcNotes[1]) suggestedVersionCode = parseInt(vcNotes[1], 10);
+        }
+
+        // Parse SHA-256 & patch hints from release notes if manifest wasn't present
+        if (notes) {
+          if (!fullApkSha256) {
+            const mFull = notes.match(/(?:full_apk_sha256|SHA-256)\s*[:=]?\s*([a-f0-9]{64})/i);
+            if (mFull && mFull[1]) fullApkSha256 = mFull[1].toLowerCase();
+          }
+          if (!patchSha256) {
+            const mPatch = notes.match(/patch_sha256\s*[:=]?\s*([a-f0-9]{64})/i);
+            if (mPatch && mPatch[1]) patchSha256 = mPatch[1].toLowerCase();
+          }
+          if (!patchBaseSha256) {
+            const mBase = notes.match(/(?:patch_base_sha256|base_sha256)\s*[:=]?\s*([a-f0-9]{64})/i);
+            if (mBase && mBase[1]) patchBaseSha256 = mBase[1].toLowerCase();
+          }
+        }
+        if (patchUrl && !patchFromVersionCode) {
+          const mFrom = patchUrl.match(/from-(\d+)-to-(\d+)\.patch/i);
+          if (mFrom && mFrom[1]) patchFromVersionCode = parseInt(mFrom[1], 10) || 0;
         }
 
         if (!apkUrl) {
@@ -1448,7 +1620,7 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
       // 4) Last-resort fallback to api.github.com (with optional GITHUB_TOKEN if configured)
       if (!tag) {
         const apiHeaders = {
-          "User-Agent": "REYZO-Admin/3.3",
+          "User-Agent": "REYZO-Admin/3.5",
           "Accept": "application/vnd.github+json"
         };
         if (env.GITHUB_TOKEN) apiHeaders["Authorization"] = `Bearer ${env.GITHUB_TOKEN}`;
@@ -1461,7 +1633,17 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
         versionName = tag.replace(/^v/i, "");
         if (Array.isArray(rel.assets)) {
           const apkAsset = rel.assets.find(a => (a.name || "").toLowerCase().endsWith(".apk"));
-          if (apkAsset && apkAsset.browser_download_url) apkUrl = apkAsset.browser_download_url;
+          if (apkAsset && apkAsset.browser_download_url) {
+            apkUrl = apkAsset.browser_download_url;
+            fullApkSizeBytes = Number(apkAsset.size || 0);
+          }
+          const patchAsset = rel.assets.find(a => (a.name || "").toLowerCase().endsWith(".patch"));
+          if (patchAsset && patchAsset.browser_download_url) {
+            patchUrl = patchAsset.browser_download_url;
+            patchSizeBytes = Number(patchAsset.size || 0);
+            const mFrom = patchAsset.name.match(/from-(\d+)-to-(\d+)\.patch/i);
+            if (mFrom && mFrom[1]) patchFromVersionCode = parseInt(mFrom[1], 10) || 0;
+          }
         }
         if (!apkUrl && tag) {
           const bodyText = String(rel.body || "");
@@ -1472,7 +1654,7 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
         suggestedVersionCode = vcMatch ? parseInt(vcMatch[1], 10) : null;
         publishedAt = rel.published_at || "";
         htmlUrl = rel.html_url || htmlUrl;
-        notes = String(rel.body || "").slice(0, 1200);
+        notes = String(rel.body || "").slice(0, 1600);
         source = "github-api";
       }
 
@@ -1485,6 +1667,13 @@ export async function handleAdminRoutes(request, env, url, path, helpers) {
         tag,
         versionName,
         apkUrl,
+        fullApkSha256,
+        fullApkSizeBytes,
+        patchUrl,
+        patchFromVersionCode,
+        patchSha256,
+        patchBaseSha256,
+        patchSizeBytes,
         suggestedVersionCode,
         publishedAt,
         htmlUrl,

@@ -439,17 +439,63 @@
                 <div class="field-row">
                   <div class="field">
                     <label for="cfgMinVersionCode" data-i18n="cfg_min_ver_code">أدنى Version Code مسموح</label>
-                    <input id="cfgMinVersionCode" type="number" min="1" value="31" dir="ltr" class="mono-input" />
+                    <input id="cfgMinVersionCode" type="number" min="1" value="44" dir="ltr" class="mono-input" />
                   </div>
                   <div class="field">
                     <label for="cfgLatestVersionName" data-i18n="cfg_latest_ver_name">اسم آخر نسخة</label>
-                    <input id="cfgLatestVersionName" type="text" value="3.3.2" placeholder="3.3.2" dir="ltr" class="mono-input" />
+                    <input id="cfgLatestVersionName" type="text" value="3.5.0" placeholder="3.5.0" dir="ltr" class="mono-input" />
                   </div>
                 </div>
                 <div class="field">
                   <label for="cfgUpdateUrl" data-i18n="cfg_update_url">رابط تحميل التحديث (APK / Releases)</label>
-                  <input id="cfgUpdateUrl" type="url" dir="ltr" placeholder="https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/download/v3.3.2/REYZO-v3.3.2.apk" />
+                  <input id="cfgUpdateUrl" type="url" dir="ltr" placeholder="https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/download/v3.5.0/REYZO-v3.5.0.apk" />
                 </div>
+
+                <!-- Delta Patch Update Metadata -->
+                <details class="advanced-box" open style="margin-bottom:14px">
+                  <summary style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                    <span data-i18n="cfg_delta_title">⚡ التحديث الذكي بالفروقات (Delta Patch + Full-APK Fallback)</span>
+                    <span id="deltaPatchSummaryBadge" class="test-result-pill hidden"></span>
+                  </summary>
+                  <p class="helper-note" data-i18n="cfg_delta_desc" style="margin-top:8px">
+                    تُملأ هذه الحقول تلقائياً عند الضغط على «جلب آخر إصدار من GitHub». يحمّل التطبيق ملف الفرق الصغير تلقائياً إذا تطابقت النسخة وبصمة SHA-256، ويرجع تلقائياً للـ APK الكامل عند أي اختلاف.
+                  </p>
+                  <div class="field">
+                    <label for="cfgPatchUrl" data-i18n="cfg_patch_url">رابط ملف الفرق (Delta Patch URL)</label>
+                    <input id="cfgPatchUrl" type="url" dir="ltr" class="mono-input" placeholder="https://github.com/.../REYZO-patch-from-44-to-45.patch" />
+                  </div>
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="cfgPatchFromCode" data-i18n="cfg_patch_from_code">من الإصدار (patch_from_version_code)</label>
+                      <input id="cfgPatchFromCode" type="number" min="0" value="0" dir="ltr" class="mono-input" />
+                    </div>
+                    <div class="field">
+                      <label for="cfgPatchSizeBytes" data-i18n="cfg_patch_size">حجم الـ Patch (بايت)</label>
+                      <input id="cfgPatchSizeBytes" type="number" min="0" value="0" dir="ltr" class="mono-input" />
+                    </div>
+                  </div>
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="cfgFullApkSha256" data-i18n="cfg_full_apk_sha256">بصمة الـ APK الكامل (full_apk_sha256)</label>
+                      <input id="cfgFullApkSha256" type="text" dir="ltr" class="mono-input" placeholder="64 hex chars" />
+                    </div>
+                    <div class="field">
+                      <label for="cfgFullApkSizeBytes" data-i18n="cfg_full_apk_size">حجم الـ APK الكامل (بايت)</label>
+                      <input id="cfgFullApkSizeBytes" type="number" min="0" value="0" dir="ltr" class="mono-input" />
+                    </div>
+                  </div>
+                  <div class="field-row">
+                    <div class="field">
+                      <label for="cfgPatchSha256" data-i18n="cfg_patch_sha256">بصمة ملف الفرق (patch_sha256)</label>
+                      <input id="cfgPatchSha256" type="text" dir="ltr" class="mono-input" placeholder="64 hex chars" />
+                    </div>
+                    <div class="field">
+                      <label for="cfgPatchBaseSha256" data-i18n="cfg_patch_base_sha256">بصمة النسخة السابقة (patch_base_sha256)</label>
+                      <input id="cfgPatchBaseSha256" type="text" dir="ltr" class="mono-input" placeholder="64 hex chars" />
+                    </div>
+                  </div>
+                </details>
+
                 <div class="field">
                   <label for="cfgUpdateMsg" data-i18n="cfg_update_msg">رسالة التحديث للمستخدم (العربية)</label>
                   <textarea id="cfgUpdateMsg" rows="2"></textarea>
@@ -497,6 +543,73 @@
 
             <!-- TAB 2: MAINTENANCE, ANNOUNCEMENT & ADS/BANNER -->
             <div id="configTab-maintenance" class="config-tab-panel config-grid hidden">
+              <!-- Per-Screen Maintenance Mode -->
+              <div class="panel" style="grid-column:1 / -1">
+                <div class="panel-header">
+                  <h2 data-i18n="cfg_section_maint_title">وضع الصيانة للأقسام (Per-Screen Maintenance)</h2>
+                  <span id="sectionMaintActiveBadge" class="count-chip">0 / 5</span>
+                </div>
+                <p class="helper-note" data-i18n="cfg_section_maint_desc">
+                  اقفل قسماً معيناً فقط أثناء صيانته مع بقاء باقي أقسام التطبيق تعمل بشكل طبيعي. يُطبّق القفل والفتح فوراً داخل التطبيق.
+                </p>
+                <div class="flag-list" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px">
+                  <div class="flag-item" style="flex-direction:column;align-items:stretch;gap:10px">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+                      <div>
+                        <div class="flag-title" data-i18n="sm_live_tv">📺 البث المباشر (Live TV)</div>
+                        <div class="flag-desc" data-i18n="sm_live_tv_desc">قفل شاشة القنوات المباشرة مؤقتاً</div>
+                      </div>
+                      <label class="switch"><input type="checkbox" id="smLiveTvEnabled" /><span class="slider"></span></label>
+                    </div>
+                    <input id="smLiveTvMsg" type="text" data-i18n-placeholder="sm_msg_placeholder" placeholder="رسالة صيانة مخصصة (اختياري)..." />
+                  </div>
+
+                  <div class="flag-item" style="flex-direction:column;align-items:stretch;gap:10px">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+                      <div>
+                        <div class="flag-title" data-i18n="sm_movies">🎬 الأفلام (Movies)</div>
+                        <div class="flag-desc" data-i18n="sm_movies_desc">قفل قسم وصفحة الأفلام مؤقتاً</div>
+                      </div>
+                      <label class="switch"><input type="checkbox" id="smMoviesEnabled" /><span class="slider"></span></label>
+                    </div>
+                    <input id="smMoviesMsg" type="text" data-i18n-placeholder="sm_msg_placeholder" placeholder="رسالة صيانة مخصصة (اختياري)..." />
+                  </div>
+
+                  <div class="flag-item" style="flex-direction:column;align-items:stretch;gap:10px">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+                      <div>
+                        <div class="flag-title" data-i18n="sm_series">🎞 المسلسلات (Series)</div>
+                        <div class="flag-desc" data-i18n="sm_series_desc">قفل قسم وصفحة المسلسلات مؤقتاً</div>
+                      </div>
+                      <label class="switch"><input type="checkbox" id="smSeriesEnabled" /><span class="slider"></span></label>
+                    </div>
+                    <input id="smSeriesMsg" type="text" data-i18n-placeholder="sm_msg_placeholder" placeholder="رسالة صيانة مخصصة (اختياري)..." />
+                  </div>
+
+                  <div class="flag-item" style="flex-direction:column;align-items:stretch;gap:10px">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+                      <div>
+                        <div class="flag-title" data-i18n="sm_watch_together">🎉 المشاهدة الجماعية (Watch Together)</div>
+                        <div class="flag-desc" data-i18n="sm_watch_together_desc">قفل الغرف واللوبي مؤقتاً</div>
+                      </div>
+                      <label class="switch"><input type="checkbox" id="smWatchTogetherEnabled" /><span class="slider"></span></label>
+                    </div>
+                    <input id="smWatchTogetherMsg" type="text" data-i18n-placeholder="sm_msg_placeholder" placeholder="رسالة صيانة مخصصة (اختياري)..." />
+                  </div>
+
+                  <div class="flag-item" style="flex-direction:column;align-items:stretch;gap:10px">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+                      <div>
+                        <div class="flag-title" data-i18n="sm_ai_assistant">✦ مساعد REYZO AI</div>
+                        <div class="flag-desc" data-i18n="sm_ai_assistant_desc">قفل شاشة الذكاء الاصطناعي مؤقتاً</div>
+                      </div>
+                      <label class="switch"><input type="checkbox" id="smAiAssistantEnabled" /><span class="slider"></span></label>
+                    </div>
+                    <input id="smAiAssistantMsg" type="text" data-i18n-placeholder="sm_msg_placeholder" placeholder="رسالة صيانة مخصصة (اختياري)..." />
+                  </div>
+                </div>
+              </div>
+
               <div class="panel">
                 <div class="panel-header">
                   <h2 data-i18n="cfg_maintenance_title">وضع الصيانة والإعلان العام</h2>

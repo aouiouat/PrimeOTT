@@ -664,6 +664,24 @@
 
 ---
 
+## REYZO v3.5.0 (`versionCode = 45`) — Delta Patch Updates + Per-Screen Maintenance Mode COMPLETED ✅
+- **Direct Full APK Link (`update_url`):** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/download/v3.5.0/REYZO-v3.5.0.apk
+- **Delta Patch Asset (from `v3.4.5` / `code 44` -> `v3.5.0` / `code 45`):** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/download/v3.5.0/REYZO-patch-from-44-to-45.patch
+- **Update Manifest JSON:** https://github.com/makhloufadel2002-dotcom/PrimeOTT/releases/download/v3.5.0/update-manifest.json
+- **Live Backend (`reyzo-api`):** `https://reyzo-api.reyzo-app.workers.dev` (Version ID `0283c36b-aba1-444e-9a80-9226ebfb5002`, Zero-KV D1 + Durable Objects)
+- **Live Admin Panel (`reyzo-admin`):** `https://reyzo-admin.pages.dev`
+- [x] **1. نظام التحديث الذكي بالفروقات (Delta Patch Updates) مع Fallback تلقائي للـ APK الكامل:**
+  - **GitHub Actions (`.github/workflows/release-apk.yml`):** يثبّت NDK + CMake + `bsdiff`، يبني `libreyzopatch.so` (`arm64-v8a` & `armeabi-v7a`)، يتحقق من بصمة المفتاح الأصلي (`SHA-1: 7E:A8:94:...`)، يجلب آخر APK رسمي سابق، يولّد ويتحقق ذاتياً (bit-for-bit SHA-256) من ملف `REYZO-patch-from-<OLD>-to-<NEW>.patch`، ويصدر `update-manifest.json` ويرفعها جميعاً معاً على GitHub Releases.
+  - **محرك الدمج الأصلي (`app/src/main/cpp/reyzo_bspatch.cpp`, `bzip2/`, `CMakeLists.txt`, `DeltaPatchEngine.kt`):** دمج `BSDIFF40` بتدفّق منخفض الذاكرة (< 2 MB RAM) عبر Native C++ NDK مع fallback نقي بلغة Kotlin (`commons-compress`) والتحقق التام من بصمات `SHA-256`.
+  - **محدّث التطبيق (`InAppUpdater.kt`, `SessionManager.kt`):** يتحقق من تطابق `versionCode == patch_from_version_code` وبصمة `patch_base_sha256` للـ APK المثبّت (`sourceDir`) والمساحة الكافية في `cacheDir`، يحمّل الـ Patch الصغير فقط مع شارة خضراء، يدمج ويطابق `full_apk_sha256`، وفي أي حالة عدم تطابق أو فشل يمسح الملفات المؤقتة ويرجع تلقائياً وبصمت إلى تحميل الـ APK الكامل (`full_apk_url`)، مع تنظيف تلقائي لمجلد `cacheDir/updates` عند بدء التشغيل.
+  - **الباكند ولوحة التحكم (`reyzo-api/src/admin.js`, `index.js`, `reyzo-admin/`):** تخزين وإرجاع حقول الفروقات ضمن `/api/app/config` و`/api/update` وسجل Rollback، وتطوير زر **«جلب آخر إصدار من GitHub»** ليقرأ `update-manifest.json` وملف `.patch` وجميع بصمات `SHA-256` تلقائياً.
+- [x] **2. قفل شاشات معينة أثناء الصيانة (Per-Screen Maintenance Mode — Zero-KV على D1):**
+  - **الباكند (`reyzo-api/src/admin.js`):** إضافة `section_maintenance` للأقسام الخمسة (`live_tv`, `movies`, `series`, `watch_together`, `ai_assistant`) مع `enabled` و`message` مخصصة، وبثها لحظياً ضمن `/api/app/config` والـ Heartbeat `liveConfig` مع ترقية `catalog_version` تلقائياً لتطبيق القفل/الفتح فوراً.
+  - **لوحة التحكم (`reyzo-admin/index.html`, `app.js`, `i18n.js`):** قسم كامل «وضع الصيانة للأقسام / Maintenance par section» بـ 5 أزرار Toggle مستقلة وحقول رسائل اختيارية باللغات الثلاث (AR/FR/EN).
+  - **التطبيق (`SectionMaintenanceOverlay.kt`, `LiveTvFragment.kt`, `AppSectionsFragments.kt`, `ContentDetailActivity.kt`, `WatchRoomsFragment.kt`, `WatchRoomActivity.kt`, `ReyzoAiActivity.kt`):** واجهة صيانة OLED أنيقة تحترم شريط التنقل السفلي (لا تقفل التطبيق بالكامل) وتدعم Android TV (D-Pad) مع زر «إعادة المحاولة / تحديث» وتحديث حي فوري.
+
+---
+
 ## Automated Official-Key APK Signing & Release CI/CD (GitHub Actions) COMPLETED ✅
 - **Workflow File:** `.github/workflows/release-apk.yml` (**Build & Publish Signed REYZO APK**)
 - **Verified Original Keystore SHA-1 Gate:** `7E:A8:94:FD:45:B8:01:C2:E5:1B:1C:00:69:A3:9F:EB:8C:23:71:73` (الـ workflow يتحقق تلقائياً عبر `apksigner` ويفشل فوراً إذا لم تطابق البصمة المفتاح الأصلي).
